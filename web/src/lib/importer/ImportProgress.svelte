@@ -1,8 +1,10 @@
 <script lang="ts">
-	import Button from '$lib/ui/Button.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
-	import Progress from '$lib/ui/Progress.svelte';
-	import Spinner from '$lib/ui/Spinner.svelte';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import Callout from '$lib/components/Callout.svelte';
+	import ProgressRow from '$lib/components/ProgressRow.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { plural } from '$lib/format';
 	import type { Status } from './api';
 
 	let { status, hubUrl }: { status: Status; hubUrl: string } = $props();
@@ -17,50 +19,33 @@
 	};
 </script>
 
-<div class="progress">
-	<h3>{#if running}<Spinner />{/if} {PHASES[status.phase ?? ''] ?? status.phase}</h3>
+<div class="grid gap-4">
+	<h3 class="flex items-center gap-2 font-medium">
+		{#if running}<LoaderCircle class="size-4 animate-spin" />{/if}
+		{PHASES[status.phase ?? ''] ?? status.phase}
+	</h3>
 	{#if status.total}
-		<Progress label="Analysed" value={(status.analyzed ?? 0) + (status.skipped ?? 0)} max={status.total} />
+		<ProgressRow label="Analysed" value={(status.analyzed ?? 0) + (status.skipped ?? 0)} max={status.total} />
 	{/if}
 	{#if status.to_upload}
-		<Progress label="Uploaded to the NAS" value={status.uploaded ?? 0} max={status.to_upload} />
+		<ProgressRow label="Uploaded to the NAS" value={status.uploaded ?? 0} max={status.to_upload} />
 	{/if}
-	{#if status.skipped}<p class="muted">{status.skipped} already imported before, skipped.</p>{/if}
+	{#if status.skipped}<p class="text-sm text-muted-foreground">{status.skipped} already imported before, skipped.</p>{/if}
 
 	{#if running}
-		<Notice tone="warn">Don't eject the card or let this computer sleep until uploads finish.</Notice>
+		<Callout tone="warn">Don't eject the card or let this computer sleep until uploads finish.</Callout>
 	{/if}
 	{#if status.event_id && (status.phase === 'analyzing' || status.phase === 'uploading' || status.phase === 'done')}
-		<div class="go">
-			<Button variant="primary" href={cullUrl}>{status.phase === 'done' ? 'Start culling' : 'You can start culling now'} →</Button>
+		<div>
+			<Button href={cullUrl} size="lg">
+				{status.phase === 'done' ? 'Start culling' : 'You can start culling now'}<ArrowRight />
+			</Button>
 		</div>
 	{/if}
 	{#if status.errors?.length}
-		<Notice tone="error">
-			<b>{status.errors.length} problem{status.errors.length === 1 ? '' : 's'}</b>
-			<ul>{#each status.errors as err, i (i)}<li>{err}</li>{/each}</ul>
+		<Callout tone="error" title={plural(status.errors.length, 'problem')}>
+			<ul class="my-1 list-disc pl-5 font-mono text-xs">{#each status.errors as err, i (i)}<li>{err}</li>{/each}</ul>
 			<p>Importing the same card again retries anything that didn't finish.</p>
-		</Notice>
+		</Callout>
 	{/if}
 </div>
-
-<style>
-	.progress {
-		display: grid;
-		gap: var(--space-3);
-	}
-	h3 {
-		display: flex;
-		gap: var(--space-2);
-		align-items: center;
-	}
-	p {
-		margin: 0;
-	}
-	ul {
-		margin: var(--space-1) 0;
-		padding-left: 1.2em;
-		font-family: var(--mono);
-		font-size: var(--text-sm);
-	}
-</style>

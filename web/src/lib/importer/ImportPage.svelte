@@ -1,15 +1,18 @@
 <script lang="ts">
-	import { APP_NAME } from '$lib/app';
-	import { errorMessage } from '$lib/api/client';
+		import { errorMessage } from '$lib/api/client';
 	import { bytes } from '$lib/format';
-	import Button from '$lib/ui/Button.svelte';
-	import Card from '$lib/ui/Card.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
-	import Spinner from '$lib/ui/Spinner.svelte';
+	import Brand from '$lib/components/Brand.svelte';
+	import Callout from '$lib/components/Callout.svelte';
+	import LoadingList from '$lib/components/LoadingList.svelte';
+	import PageShell from '$lib/components/PageShell.svelte';
+	import StatCard from '$lib/components/StatCard.svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { hubEvents, info, scan, sources, start, status as getStatus, type HubEvent, type ScanOut, type Source, type Status } from './api';
 	import EventPicker from './EventPicker.svelte';
 	import ImportProgress from './ImportProgress.svelte';
 	import SourcePicker from './SourcePicker.svelte';
+	import StepCard from './StepCard.svelte';
 
 	let hubUrl = $state('');
 	let cards = $state<Source[]>([]);
@@ -73,42 +76,44 @@
 	}
 </script>
 
-<main class="page">
-	<h1>{APP_NAME} · Import</h1>
-	{#if error}<Notice tone="error">{error}</Notice>{/if}
+<PageShell size="form">
+	<header class="flex items-center justify-between">
+		<h1 class="flex items-baseline gap-2 text-2xl"><Brand class="text-2xl" /><span class="text-muted-foreground">Import</span></h1>
+		<ThemeToggle />
+	</header>
+	{#if error}<Callout tone="error">{error}</Callout>{/if}
 	{#if !ready && !error}
-		<Spinner />
+		<LoadingList rows={2} class="h-32" />
 	{:else if status}
-		<Card title={running ? "Importing" : "Import"}>
+		<StepCard title={running ? 'Importing' : 'Import'}>
 			<ImportProgress {status} {hubUrl} />
-			{#if !running}<div><Button onclick={reset}>Import another card</Button></div>{/if}
-		</Card>
+			{#if !running}<div><Button variant="outline" onclick={reset}>Import another card</Button></div>{/if}
+		</StepCard>
 	{:else if ready}
-		<Card title="1. Choose a memory card">
+		<StepCard step={1} title="Choose a memory card">
 			<SourcePicker sources={cards} onpick={pick} />
 			{#if scanned}
-				<Notice tone="info">
-					<b>{scanned.path}</b>: {scanned.jpegs} JPEG + {scanned.raws} RAW, {bytes(scanned.bytes)}
-				</Notice>
+				<Callout tone="info">
+					<b class="break-all">{scanned.path}</b>
+					<div class="mt-2 flex gap-6">
+						<StatCard label="JPEG" value={scanned.jpegs} />
+						<StatCard label="RAW" value={scanned.raws} />
+						<StatCard label="total" value={bytes(scanned.bytes)} />
+					</div>
+				</Callout>
 			{/if}
-		</Card>
+		</StepCard>
 		{#if scanned}
-			<Card title="2. Choose the event">
+			<StepCard step={2} title="Choose the event">
 				<EventPicker {events} bind:selected={eventId} oncreated={(e) => ((events = [e, ...events]), (eventId = e.id))} />
-			</Card>
-			<Card title="3. Import">
-				<p class="muted">
+			</StepCard>
+			<StepCard step={3} title="Import">
+				<p class="text-sm text-muted-foreground">
 					Photos are analysed here, then uploaded to the NAS. Ones already imported (in any event) are skipped.
 					Nothing on the card is changed.
 				</p>
-				<div><Button variant="primary" size="lg" disabled={eventId === null} onclick={go}>Start import</Button></div>
-			</Card>
+				<div><Button size="lg" disabled={eventId === null} onclick={go}>Start import</Button></div>
+			</StepCard>
 		{/if}
 	{/if}
-</main>
-
-<style>
-	p {
-		margin: 0;
-	}
-</style>
+</PageShell>

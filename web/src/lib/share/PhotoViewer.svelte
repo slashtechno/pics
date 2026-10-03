@@ -1,32 +1,24 @@
 <script lang="ts">
-	import Button from '$lib/ui/Button.svelte';
-	import Dialog from '$lib/ui/Dialog.svelte';
+	import Download from '@lucide/svelte/icons/download';
+	import PhotoImage from '$lib/components/PhotoImage.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import { photoUrl, type SharePhoto } from './api';
 
 	let { token, photo = $bindable() }: { token: string; photo: SharePhoto | null } = $props();
-	let open = $state(false);
-	$effect(() => {
-		open = photo !== null;
-	});
-	$effect(() => {
-		if (!open) photo = null;
-	});
 </script>
 
-<Dialog bind:open title="Your photo" wide>
-	{#if photo}
-		<img src={photoUrl(token, photo.token, 'view')} alt="Full view" />
-	{/if}
-	{#snippet actions()}
-		<Button onclick={() => (open = false)}>Close</Button>
-		{#if photo}<Button variant="primary" href={photoUrl(token, photo.token, 'download')} download>Download</Button>{/if}
-	{/snippet}
-</Dialog>
-
-<style>
-	img {
-		width: 100%;
-		border-radius: var(--radius);
-		display: block;
-	}
-</style>
+<!-- Public page: only this viewer's own download, never the owner's export -->
+<Dialog.Root open={photo !== null} onOpenChange={(o) => !o && (photo = null)}>
+	<Dialog.Content class="dark bg-stage text-stage-foreground sm:max-w-3xl">
+		<Dialog.Header><Dialog.Title>Your photo</Dialog.Title></Dialog.Header>
+		{#if photo}
+			<div class="h-[65dvh]"><PhotoImage src={photoUrl(token, photo.token, 'view')} alt="Full view" fit="contain" lazy={false} /></div>
+		{/if}
+		<Dialog.Footer>
+			{#if photo}
+				<Button href={photoUrl(token, photo.token, 'download')} download size="lg"><Download />Download</Button>
+			{/if}
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

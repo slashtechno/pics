@@ -1,10 +1,16 @@
 <script lang="ts">
+	import LinkIcon from '@lucide/svelte/icons/link-2-off';
+	import SearchX from '@lucide/svelte/icons/search-x';
 	import { ApiError, errorMessage } from '$lib/api/client';
+	import Callout from '$lib/components/Callout.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import LoadingGrid from '$lib/components/LoadingGrid.svelte';
+	import LoadingList from '$lib/components/LoadingList.svelte';
+	import PageShell from '$lib/components/PageShell.svelte';
+	import { Separator } from '$lib/components/ui/separator';
+	import * as Card from '$lib/components/ui/card';
 	import { day } from '$lib/format';
-	import Card from '$lib/ui/Card.svelte';
-	import EmptyState from '$lib/ui/EmptyState.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
-	import Spinner from '$lib/ui/Spinner.svelte';
+	import { rise } from '$lib/motion';
 	import { eventInfo, gallery, searchNumber, searchSelfie, type EventInfo, type SharePhoto } from './api';
 	import NumberSearch from './NumberSearch.svelte';
 	import PhotoViewer from './PhotoViewer.svelte';
@@ -47,89 +53,60 @@
 	}
 </script>
 
-<main class="share">
+<PageShell size="default" class="gap-8">
 	{#if broken}
-		<EmptyState title="This link doesn't work">{broken}</EmptyState>
+		<div class="mx-auto w-full max-w-md">
+			<EmptyState title="This link doesn't work" icon={LinkIcon}>{broken}</EmptyState>
+		</div>
 	{:else if !info}
-		<Spinner />
+		<LoadingList rows={2} class="mx-auto h-40 w-full max-w-md" />
 	{:else}
-		<header>
-			<h1>{info.name}</h1>
-			<p class="muted">{day(info.date)} · {info.photo_count} photos</p>
+		<header class="grid gap-1 text-center">
+			<h1 class="text-3xl font-semibold tracking-tight">{info.name}</h1>
+			<p class="text-sm text-muted-foreground">{day(info.date)} · {info.photo_count} photos</p>
 		</header>
-		<Card>
-			<h2>Find photos of you</h2>
-			<SelfieSearch busy={searching} onsearch={(f) => search('selfie', () => searchSelfie(token, f))} />
-			{#if info.has_numbers}
-				<div class="or"><span>or</span></div>
-				<NumberSearch busy={searching} onsearch={(n) => search('number', () => searchNumber(token, n))} />
-			{/if}
-		</Card>
-		{#if searching}<p class="center"><Spinner /> Looking…</p>{/if}
-		{#if error}<Notice tone="error">{error}</Notice>{/if}
+		<Card.Root class="mx-auto w-full max-w-md">
+			<Card.Header><Card.Title class="text-center text-base">Find photos of you</Card.Title></Card.Header>
+			<Card.Content class="grid gap-4">
+				<SelfieSearch busy={searching} onsearch={(f) => search('selfie', () => searchSelfie(token, f))} />
+				{#if info.has_numbers}
+					<div class="flex items-center gap-3 text-sm text-muted-foreground">
+						<Separator class="flex-1" />or<Separator class="flex-1" />
+					</div>
+					<NumberSearch busy={searching} onsearch={(n) => search('number', () => searchNumber(token, n))} />
+				{/if}
+			</Card.Content>
+		</Card.Root>
+		{#if searching}
+			<div class="grid gap-3" in:rise>
+				<p class="text-center text-sm text-muted-foreground">Looking…</p>
+				<LoadingGrid />
+			</div>
+		{/if}
+		{#if error}<div class="mx-auto w-full max-w-md"><Callout tone="error">{error}</Callout></div>{/if}
 		{#if results}
-			{#if results.length}
-				<p>Found {results.length}. Tap one to view and download.</p>
-				<ResultsGrid {token} photos={results} onopen={(p) => (open = p)} />
-			{:else}
-				<EmptyState title="No photos found">
-					{lastSearch === 'selfie'
-						? 'Try another selfie in good light, facing the camera.'
-						: 'No shared photos with that number yet. Numbers are read automatically and can be missed; try a selfie too.'}
-				</EmptyState>
-			{/if}
+			<section class="grid gap-3" in:rise>
+				{#if results.length}
+					<p class="text-center text-sm">Found {results.length}. Tap one to view and download.</p>
+					<ResultsGrid {token} photos={results} onopen={(p) => (open = p)} />
+				{:else}
+					<div class="mx-auto w-full max-w-md">
+						<EmptyState title="No photos found" icon={SearchX}>
+							{lastSearch === 'selfie'
+								? 'Try another selfie in good light, facing the camera.'
+								: 'No shared photos with that number yet. Numbers are read automatically and can be missed; try a selfie too.'}
+						</EmptyState>
+					</div>
+				{/if}
+			</section>
 		{/if}
 		{#if info.gallery && all?.length}
-			<section class="gallery">
-				<h2>Browse all photos</h2>
+			<section class="grid gap-3">
+				<h2 class="text-lg font-semibold">Browse all photos</h2>
 				<ResultsGrid {token} photos={all} onopen={(p) => (open = p)} />
 			</section>
 		{/if}
 	{/if}
-</main>
+</PageShell>
 
 <PhotoViewer {token} bind:photo={open} />
-
-<style>
-	.share {
-		max-width: 640px;
-		margin: 0 auto;
-		padding: var(--space-5) var(--space-4);
-		display: grid;
-		gap: var(--space-4);
-	}
-	header {
-		text-align: center;
-	}
-	h1 {
-		font-size: 1.75rem;
-	}
-	h2 {
-		font-size: var(--text-lg);
-		text-align: center;
-	}
-	header p {
-		margin: var(--space-1) 0 0;
-	}
-	.or {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		color: var(--muted);
-		font-size: var(--text-sm);
-	}
-	.or::before,
-	.or::after {
-		content: '';
-		flex: 1;
-		border-top: 1px solid var(--border);
-	}
-	.center {
-		text-align: center;
-	}
-	.gallery {
-		display: grid;
-		gap: var(--space-3);
-		margin-top: var(--space-4);
-	}
-</style>
