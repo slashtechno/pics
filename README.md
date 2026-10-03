@@ -40,6 +40,7 @@ For frontend work, `bun run dev` in `web/` serves the pages with live reload aga
 | [architecture.md](docs/architecture.md) | What runs where, why, and how fast | `server/src/proofs/hub/app.py`, `importer/app.py` |
 | [storage.md](docs/storage.md) | NAS volumes and permissions, trash, backups, duplicates | `copyparty.py`, `hub/trash/` |
 | [importing.md](docs/importing.md) | Analysis: faces, numbers, bursts, exposure, RAW previews | `analysis/`, `importer/pipeline.py` |
+| [web.md](docs/web.md) | The web app: stack, theme, adding components | `web/src/` |
 | [export.md](docs/export.md) | Google Photos and Instagram export | `hub/export/` |
 | [security.md](docs/security.md) | Who can see what, alerts, canary | `hub/auth.py`, `hub/share/`, `hub/security/` |
 | [deploy.md](docs/deploy.md) | Running the hub, exposing share links, backups, recovery | `Dockerfile` |
