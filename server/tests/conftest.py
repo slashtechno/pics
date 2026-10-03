@@ -1,13 +1,18 @@
 """Shared fixtures. Storage tests run against a real copyparty, never a mock: its refusal to
 delete or overwrite is the safety property the whole app relies on."""
 
+import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
+
+# Before proofs is imported: never let a developer's real ~/.config/proofs/config.toml leak into a test
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
 
 import httpx
 import pytest

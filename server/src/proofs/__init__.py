@@ -7,7 +7,7 @@ from pathlib import Path
 
 from platformdirs import user_data_dir
 
-from proofs.config import APP_NAME, ENV_FILE
+from proofs.config import APP_NAME, CONFIG_FILE, warn_if_config_is_readable_by_others
 
 GENERATED = {
     "config": Path(__file__).resolve().parents[3] / "docs" / "config.md",
@@ -18,7 +18,7 @@ GENERATED = {
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        prog=APP_NAME, description=f"Settings are read from the environment and {ENV_FILE}"
+        prog=APP_NAME, description=f"Settings are read from the environment and {CONFIG_FILE}"
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("hub", help="run the hub: database, cull UI and public share pages")
@@ -31,6 +31,7 @@ def main() -> None:
     snap = sub.add_parser("snapshot-db", help="write a consistent copy of the hub database, for backups")
     snap.add_argument("dest", type=Path)
     args = parser.parse_args()
+    warn_if_config_is_readable_by_others()
 
     if args.command == "hub":
         _run_hub()

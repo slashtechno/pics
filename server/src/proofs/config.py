@@ -1,22 +1,37 @@
 """Every setting proofs reads. docs/config.md is generated from this file (`proofs gen`)."""
 
+import os
+import stat
+import sys
 from functools import lru_cache
 from pathlib import Path
 
-from platformdirs import user_config_dir, user_data_dir
+from platformdirs import user_data_dir
 from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    SettingsConfigDict,
+    TomlConfigSettingsSource,
+)
 
 APP_NAME = "proofs"
-ENV_FILE = Path(user_config_dir(APP_NAME)) / f"{APP_NAME}.env"
+# ~/.config/proofs/config.toml on every OS (XDG_CONFIG_HOME wins if set), not the macOS Library folder
+CONFIG_FILE = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP_NAME / "config.toml"
 
 
 class _Base(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
+    model_config = SettingsConfigDict(toml_file=CONFIG_FILE, extra="ignore")
+
+    @classmethod
+    def settings_customise_sources(
+        cls, settings_cls, init_settings, env_settings, dotenv_settings, file_secret_settings
+    ):
+        # Environment variables win over the file: the Docker image is configured through them
+        return init_settings, env_settings, TomlConfigSettingsSource(settings_cls)
 
 
 class CopypartySettings(_Base):
-    model_config = SettingsConfigDict(env_prefix="COPYPARTY_")
+    model_config = SettingsConfigDict(env_prefix="COPYPARTY_", toml_table_header=("copyparty",))
 
     url: str = Field(
         description="Copyparty base URL. Several, separated by spaces, are tried in order and the first that answers is used, e.g. `http://10.0.0.2:3923 http://nas.local:3923` (direct cable first, then LAN). On the NAS: `http://copyparty:3923`."
@@ -32,7 +47,7 @@ class CopypartySettings(_Base):
 
 
 class HubSettings(_Base):
-    model_config = SettingsConfigDict(env_prefix="HUB_")
+    model_config = SettingsConfigDict(env_prefix="HUB_", toml_table_header=("hub",))
 
     password: str = Field(
         min_length=12,
@@ -80,7 +95,7 @@ class HubSettings(_Base):
 
 
 class ImporterSettings(_Base):
-    model_config = SettingsConfigDict(env_prefix="IMPORTER_")
+    model_config = SettingsConfigDict(env_prefix="IMPORTER_", toml_table_header=("importer",))
 
     hub_url: str = Field(
         description="Where the hub runs, e.g. `http://nas.local:8000`. Several, separated by spaces, are tried in order like COPYPARTY_URL."
@@ -109,3 +124,12 @@ def importer_settings() -> ImporterSettings:
 
 
 ALL_SETTINGS = [CopypartySettings, HubSettings, ImporterSettings]
+
+
+def warn_if_config_is_readable_by_others() -> None:
+    """The file holds passwords. Say so on stderr rather than refuse to start."""
+    if CONFIG_FILE.exists() and CONFIG_FILE.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+        print(
+            f"warning: {CONFIG_FILE} holds passwords but other users can read it. Run: chmod 600 '{CONFIG_FILE}'",
+            file=sys.stderr,
+        )
