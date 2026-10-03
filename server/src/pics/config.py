@@ -21,11 +21,11 @@ CONFIG_FILE = Path(os.environ.get("PICS_CONFIG_FILE") or Path(user_config_dir(AP
 SAMPLE_CONFIG = """\
 [copyparty]
 url = "http://nas.local:3923"
-password = "..."
+password = "..."  # the copyparty `photos` account
 
 [importer]
 hub_url = "http://nas.local:8100"
-hub_password = "..."
+hub_password = "..."  # the hub's own login, not the copyparty one
 """
 
 

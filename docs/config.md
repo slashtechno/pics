@@ -6,11 +6,11 @@ Set these in `config.toml` in your user's settings folder for apps, or as enviro
 ```toml
 [copyparty]
 url = "http://nas.local:3923"
-password = "..."
+password = "..."  # the copyparty `photos` account
 
 [importer]
 hub_url = "http://nas.local:8100"
-hub_password = "..."
+hub_password = "..."  # the hub's own login, not the copyparty one
 ```
 
 ## Copyparty
