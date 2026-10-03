@@ -1,0 +1,34 @@
+"""Find photos in a folder and pair each RAW with its camera JPEG."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+JPEG_EXTS = {".jpg", ".jpeg"}
+RAW_EXTS = {".nef", ".nrw", ".cr2", ".cr3", ".arw", ".raf", ".rw2", ".orf", ".dng"}
+
+
+@dataclass
+class PhotoPair:
+    stem: str
+    jpeg: Path | None
+    raw: Path | None
+
+    @property
+    def files(self) -> list[tuple[str, Path]]:
+        return [(kind, p) for kind, p in (("jpeg", self.jpeg), ("raw", self.raw)) if p]
+
+
+def find_pairs(folder: Path) -> list[PhotoPair]:
+    """RAW+JPEG with the same name in the same folder become one photo. Hidden files are skipped."""
+    groups: dict[tuple[Path, str], dict[str, Path]] = defaultdict(dict)
+    for p in sorted(folder.rglob("*")):
+        if p.name.startswith(".") or not p.is_file():
+            continue
+        ext = p.suffix.lower()
+        kind = "jpeg" if ext in JPEG_EXTS else "raw" if ext in RAW_EXTS else None
+        if kind:
+            groups[(p.parent, p.stem.lower())][kind] = p
+    return [
+        PhotoPair(stem=(g.get("jpeg") or g["raw"]).stem, jpeg=g.get("jpeg"), raw=g.get("raw")) for g in groups.values()
+    ]

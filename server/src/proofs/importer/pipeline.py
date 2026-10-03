@@ -1,0 +1,185 @@
+"""One import: find photos in a folder, analyse them here, register them with the hub, upload.
+
+Analysis registers each photo as soon as it's done, so culling can start while the much slower
+upload is still running. See docs/importing.md.
+"""
+
+import hashlib
+import queue
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from proofs.analysis import faces, numbers, quality
+from proofs.analysis.files import PhotoPair, find_pairs
+from proofs.analysis.metadata import read_metadata
+from proofs.analysis.preview import THUMB_EDGE, encode_jpeg, load_working_image
+from proofs.copyparty import Copyparty, CopypartyError, join
+from proofs.hub.ingest.schemas import FaceIn, FileIn, PhotoIn
+from proofs.importer.hub_client import HubClient
+
+INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
+
+
+@dataclass
+class Status:
+    phase: str = "idle"  # idle | scanning | analyzing | uploading | done | failed
+    event_id: int | None = None
+    total: int = 0
+    skipped: int = 0  # already imported, in this or another event
+    analyzed: int = 0
+    to_upload: int = 0
+    uploaded: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+@dataclass
+class _Upload:
+    file_id: int
+    local: Path
+    sha512_prefix: str
+
+
+def hash_file(path: Path) -> tuple[str, str]:
+    """sha256 (our duplicate check) and the sha512 prefix copyparty reports, in one read."""
+    h256, h512 = hashlib.sha256(), hashlib.sha512()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h256.update(chunk)
+            h512.update(chunk)
+    return h256.hexdigest(), h512.hexdigest()[:56]
+
+
+def run_import(
+    folder: Path,
+    event_id: int,
+    hub: HubClient,
+    copyparty: Copyparty,
+    models_dir: Path,
+    status: Status,
+    nas_mount: Path | None = None,
+) -> None:
+    status.phase, status.event_id = "scanning", event_id
+    try:
+        event = hub.event(event_id)
+        pairs = find_pairs(folder)
+        status.total = len(pairs)
+        meta = read_metadata([p for pair in pairs for _, p in pair.files])
+        hashes = {p: hash_file(p) for pair in pairs for _, p in pair.files}
+        known = hub.known([h[0] for h in hashes.values()])
+
+        uploads: queue.Queue[_Upload | None] = queue.Queue()
+        uploader = threading.Thread(target=_upload_worker, args=(uploads, event["folder"], hub, copyparty, status))
+        uploader.start()
+        status.phase = "analyzing"
+        for pair in pairs:
+            seen = [known.get(hashes[p][0]) for _, p in pair.files]
+            if any(seen):
+                # Imported before. Resume any upload an earlier run didn't finish, analyse nothing.
+                for k, (_, local) in zip(seen, pair.files, strict=True):
+                    if k and not k.uploaded and not _nas_path(local, nas_mount, copyparty.root):
+                        uploads.put(_Upload(k.file_id, local, hashes[local][1]))
+                        status.to_upload += 1
+                status.skipped += 1
+                continue
+            try:
+                _analyze_one(pair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status)
+            except Exception as e:  # one bad file must not stop the other 499
+                status.errors.append(f"{pair.stem}: {e}")
+            status.analyzed += 1
+        status.phase = "uploading"
+        uploads.put(None)
+        uploader.join()
+        status.phase = "done"
+    except Exception as e:
+        status.errors.append(str(e))
+        status.phase = "failed"
+
+
+def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status):
+    jpeg_meta = meta.get(pair.jpeg) if pair.jpeg else None
+    raw_meta = meta.get(pair.raw) if pair.raw else None
+    m = raw_meta or jpeg_meta  # the RAW always has full EXIF; an edited or exported JPEG may not
+    img = load_working_image(pair.jpeg, pair.raw, raw_meta)
+    found = faces.detect(img, models_dir)
+    q = quality.measure(img, [f.box for f in found])
+    files = [
+        FileIn(
+            kind=kind,
+            name=p.name,
+            size=p.stat().st_size,
+            sha256=hashes[p][0],
+            path=_nas_path(p, nas_mount, copyparty.root),
+        )
+        for kind, p in pair.files
+    ]
+    # The camera writes its star rating to both files; take the higher in case only one was rated.
+    rating = max((x.rating for x in (raw_meta, jpeg_meta) if x), default=0)
+    registered = hub.register(
+        PhotoIn(
+            event_id=event_id,
+            stem=pair.stem,
+            captured_at=m.captured_at if m else None,
+            camera=m.camera if m else "",
+            serial=m.serial if m else "",
+            camera_rating=rating,
+            exposure=q.exposure,
+            mean_luma=q.mean_luma,
+            sharpness=q.sharpness,
+            dhash=q.dhash,
+            files=files,
+            faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in found],
+            numbers=numbers.read_numbers(img),
+        ),
+        thumb=encode_jpeg(img, THUMB_EDGE, quality=78),
+        large=encode_jpeg(img),
+    )
+    file_ids = {reg.sha256: reg.id for reg in registered.files}
+    for f, (_, local) in zip(files, pair.files, strict=True):
+        if not f.path:
+            uploads.put(_Upload(file_ids[f.sha256], local, hashes[local][1]))
+            status.to_upload += 1
+
+
+def _nas_path(local: Path, nas_mount: Path | None, root: str) -> str | None:
+    """A file inside the mounted photos volume is already on the NAS: index it where it is."""
+    if nas_mount and local.resolve().is_relative_to(nas_mount.resolve()):
+        return join(root, local.resolve().relative_to(nas_mount.resolve()).as_posix())
+    return None
+
+
+def _upload_worker(uploads: queue.Queue, event_folder: str, hub: HubClient, copyparty: Copyparty, status: Status):
+    while (item := uploads.get()) is not None:
+        try:
+            path = _upload_verified(item, event_folder, copyparty)
+            hub.mark_uploaded(item.file_id, path)
+            status.uploaded += 1
+        except Exception as e:
+            status.errors.append(f"upload {item.local.name}: {e}")
+
+
+def _upload_verified(item: _Upload, event_folder: str, copyparty: Copyparty, attempts: int = 3) -> str:
+    # An interrupted PUT leaves a truncated file under the requested name, and this account can't
+    # delete it. So upload to _incoming under a unique name, check the hash, and only then move
+    # the file into place. A final name can then only ever hold a complete, verified file.
+    for attempt in range(1, attempts + 1):
+        tmp = join(copyparty.root, INCOMING, f"{item.file_id}-{int(time.time())}-{item.local.name}")
+        try:
+            up = copyparty.upload(item.local, tmp)
+        except Exception:
+            if attempt == attempts:
+                raise
+            time.sleep(5 * attempt)
+            continue
+        if up.sha512_prefix != item.sha512_prefix:
+            raise CopypartyError(f"checksum mismatch after upload; bad copy left at {up.path}")
+        dest = join(event_folder, item.local.name)
+        try:
+            copyparty.move(up.path, dest)
+        except CopypartyError:
+            # Same name already there (a second camera, or a counter that wrapped): keep both.
+            dest = join(event_folder, f"{item.local.stem}-{item.file_id}{item.local.suffix}")
+            copyparty.move(up.path, dest)
+        return dest
+    raise AssertionError("unreachable")

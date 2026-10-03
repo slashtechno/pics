@@ -1,0 +1,144 @@
+"""The whole path, across every seam for real: memory card -> importer -> hub (HTTP) -> copyparty,
+then cull, apply, restore, and a stranger's selfie search and download."""
+
+import io
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from proofs.analysis import faces
+from proofs.importer import pipeline
+from proofs.importer.hub_client import HubClient
+from proofs.importer.pipeline import Status, run_import
+from tests.conftest import OWNER_PW, make_photo, make_raw_for
+
+# insightface's own sample: a group photo, so no real photos ship with the tests
+MODELS = Path.home() / ".insightface"
+T0 = datetime(2026, 10, 3, 18, 0, 0)
+
+
+@pytest.fixture
+def group_photo() -> Image.Image:
+    from insightface.data import get_image
+
+    return Image.fromarray(get_image("t1")[:, :, ::-1])
+
+
+@pytest.fixture
+def card(tmp_path, group_photo) -> Path:
+    dcim = tmp_path / "card" / "DCIM"
+    a, b = dcim / "100NIKON", dcim / "101NIKON"
+    make_raw_for(make_photo(a / "DSC_0001.JPG", base=group_photo, when=T0, rating=3))
+    make_photo(a / "DSC_0002.JPG", when=T0 + timedelta(seconds=10), text="23", color=(150, 40, 40))
+    make_photo(a / "DSC_0003.JPG", when=T0 + timedelta(seconds=10), subsec="20", text="23", color=(150, 40, 40))
+    make_photo(a / "DSC_0004.JPG", when=T0 + timedelta(seconds=30), color=(4, 4, 4))
+    make_photo(a / "DSC_0005.JPG", when=T0 + timedelta(seconds=60), color=(90, 140, 90))
+    # The counter wrapped onto a new folder: same name, different photo
+    make_photo(b / "DSC_0005.JPG", when=T0 + timedelta(seconds=90), color=(90, 90, 160))
+    return dcim
+
+
+@pytest.fixture
+def owner(live_hub) -> TestClient:
+    from httpx import Client
+
+    return Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+
+
+def do_import(card, event_id, live_hub, copyparty) -> Status:
+    status = Status()
+    run_import(card, event_id, HubClient(live_hub, OWNER_PW), copyparty, MODELS, status)
+    assert status.errors == [] and status.phase == "done", status
+    return status
+
+
+def by_stem(owner, event_id) -> dict:
+    return {p["stem"] + ("" if p["stem"] != "DSC_0005" else str(i)): p
+            for i, p in enumerate(owner.get(f"/api/events/{event_id}/photos").json())}
+
+
+def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings):
+    event = owner.post("/api/events", json={"name": "Final", "date": "2026-10-03"}).json()
+    status = do_import(card, event["id"], live_hub, copyparty)
+    assert (status.total, status.uploaded, status.skipped) == (6, 7, 0)
+
+    photos = by_stem(owner, event["id"])
+    p1 = photos["DSC_0001"]
+    assert p1["camera_rating"] == 3 and p1["face_count"] >= 4
+    assert {f["kind"] for f in p1["files"]} == {"jpeg", "raw"}
+    assert photos["DSC_0002"]["burst_id"] == photos["DSC_0003"]["burst_id"] is not None
+    assert "23" in photos["DSC_0002"]["numbers"]
+    assert photos["DSC_0004"]["exposure"] == "under"
+    assert all(f["state"] == "present" for p in photos.values() for f in p["files"])
+
+    names = {f["name"] for f in copyparty.list_files(event["folder"])}
+    assert {"DSC_0001.JPG", "DSC_0001.NEF", "DSC_0005.JPG"} <= names
+    assert any(n.startswith("DSC_0005-") for n in names)  # the clash kept both, under a new name
+    assert copyparty.list_files(f"{copyparty.root}/_incoming") == []  # everything verified and moved
+
+    # Importing the same card again changes nothing
+    again = do_import(card, event["id"], live_hub, copyparty)
+    assert (again.skipped, again.uploaded) == (6, 0)
+
+    # Cull: drop the RAW of a keeper, reject a dark frame, then review and apply
+    owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_jpeg"})
+    owner.patch(f"/api/photos/{photos['DSC_0004']['id']}", json={"decision": "reject"})
+    plan = owner.get(f"/api/events/{event['id']}/plan").json()
+    assert (plan["trash_count"], plan["restore_count"]) == (2, 0)
+    assert owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1, "restore_count": 0}).status_code == 409
+    result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2, "restore_count": 0}).json()
+    assert result == {"trashed": 2, "restored": 0, "errors": []}
+    names = {f["name"] for f in copyparty.list_files(event["folder"])}
+    assert "DSC_0001.NEF" not in names and "DSC_0001.JPG" in names
+    assert len(copyparty.list_files(f"{copyparty.root}/_trash/{event['folder'].rsplit('/', 1)[1]}")) == 2
+
+    # Change of mind: back from the trash
+    owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_raw"})
+    result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 0, "restore_count": 1}).json()
+    assert result["restored"] == 1
+    assert "DSC_0001.NEF" in {f["name"] for f in copyparty.list_files(event["folder"])}
+
+    # A stranger finds themselves by selfie and downloads
+    owner.patch(f"/api/events/{event['id']}", json={"is_public": True})
+    (hub_settings.data_dir / "models").symlink_to(MODELS)
+    face = faces.largest(faces.detect(Image.open(card / "100NIKON" / "DSC_0001.JPG"), MODELS))
+    group = Image.open(card / "100NIKON" / "DSC_0001.JPG")
+    x, y, w, h = face.box
+    W, H = group.size
+    selfie = group.crop((int((x - w / 2) * W), int((y - h / 2) * H), int((x + 1.5 * w) * W), int((y + 1.5 * h) * H)))
+    buf = io.BytesIO()
+    selfie.resize((selfie.width * 3, selfie.height * 3)).save(buf, "JPEG")
+    token = event["share_url"].rsplit("/", 1)[1]
+    from httpx import Client
+
+    stranger = Client(base_url=live_hub)
+    found = stranger.post(f"/api/share/{token}/search/selfie", files={"selfie": ("me.jpg", buf.getvalue())}).json()
+    assert "photos" in found, found
+    assert len(found["photos"]) == 1 and found["photos"][0]["score"] > 0.6
+    download = stranger.get(f"/api/share/{token}/photos/{found['photos'][0]['token']}/download")
+    img = Image.open(io.BytesIO(download.content))
+    assert max(img.size) <= 2400 and img.getexif().get(0x013B) == "Tester"
+    assert 0x8825 not in img.getexif()  # no GPS block
+
+
+def test_interrupted_upload_resumes(card, live_hub, owner, copyparty, monkeypatch):
+    event = owner.post("/api/events", json={"name": "Flaky", "date": "2026-10-03"}).json()
+    real_upload = copyparty.upload
+
+    def wifi_down(*args, **kwargs):
+        raise ConnectionError("wifi dropped")
+
+    monkeypatch.setattr(copyparty, "upload", wifi_down)
+    monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
+    status = Status()
+    run_import(card, event["id"], HubClient(live_hub, OWNER_PW), copyparty, MODELS, status)
+    assert status.uploaded == 0 and len(status.errors) == 7
+    assert all(f["state"] == "pending" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"])
+
+    monkeypatch.setattr(copyparty, "upload", real_upload)
+    resumed = do_import(card, event["id"], live_hub, copyparty)
+    assert (resumed.skipped, resumed.uploaded) == (6, 7)
+    assert all(f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"])

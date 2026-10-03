@@ -1,0 +1,93 @@
+"""Thin client for the copyparty HTTP API: the only code that touches photos on the NAS.
+
+The service account has rwm but no d. Copyparty then refuses deletes, renames instead of
+overwriting on upload, and refuses to move onto an existing file, so no call here can
+destroy a photo. See docs/storage.md.
+"""
+
+import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import BinaryIO
+from urllib.parse import quote, unquote, urlparse
+
+import httpx
+
+from proofs.config import CopypartySettings
+
+
+class CopypartyError(Exception):
+    pass
+
+
+@dataclass
+class Upload:
+    path: str  # where copyparty actually stored it; differs from the request on a name clash
+    sha512_prefix: str
+
+
+def join(*parts: str) -> str:
+    return "/" + "/".join(p.strip("/") for p in parts if p.strip("/"))
+
+
+def sha512_prefix(f: BinaryIO) -> str:
+    # copyparty returns the first 56 hex chars of the sha512
+    h = hashlib.sha512()
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
+    return h.hexdigest()[:56]
+
+
+class Copyparty:
+    def __init__(self, settings: CopypartySettings, timeout: float = 120):
+        self.root = settings.root
+        self._http = httpx.Client(
+            base_url=settings.url.rstrip("/"),
+            headers={"PW": settings.password},
+            timeout=timeout,
+        )
+
+    def _url(self, path: str) -> str:
+        return quote(path)
+
+    def list_files(self, folder: str) -> list[dict]:
+        """Files directly in `folder`, each with `name` and `size`. Missing folder: empty list."""
+        r = self._http.get(self._url(folder) + "/", params={"ls": ""})
+        if r.status_code == 404:
+            return []
+        self._check(r)
+        return [{"name": unquote(f["href"]), "size": f["sz"]} for f in r.json()["files"]]
+
+    def upload(self, local: Path, dest_path: str) -> Upload:
+        with local.open("rb") as f:
+            r = self._http.put(self._url(dest_path), params={"j": ""}, content=f)
+        self._check(r)
+        body = r.json()
+        return Upload(path=unquote(urlparse(body["fileurl"]).path), sha512_prefix=body["sha512"])
+
+    @contextmanager
+    def stream(self, path: str) -> Iterator[httpx.Response]:
+        with self._http.stream("GET", self._url(path)) as r:
+            self._check(r)
+            yield r
+
+    def read(self, path: str) -> bytes:
+        r = self._http.get(self._url(path))
+        self._check(r)
+        return r.content
+
+    def move(self, src: str, dest: str) -> None:
+        """Move a file. Creates missing folders. Fails if `dest` exists."""
+        r = self._http.post(self._url(src), params={"move": dest})
+        self._check(r)
+
+    def _check(self, r: httpx.Response) -> None:
+        if r.is_success:
+            return
+        detail = r.read().decode(errors="replace").strip()[:200]
+        raise CopypartyError(f"{r.request.method} {r.request.url.path}: {r.status_code} {detail}")
+
+    def close(self) -> None:
+        self._http.close()

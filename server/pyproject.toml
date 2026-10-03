@@ -1,0 +1,58 @@
+[project]
+name = "proofs"
+version = "0.1.0"
+description = "Cull event photos and let the people in them find their own"
+authors = [
+    { name = "slashtechno", email = "77907286+slashtechno@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.0",
+    "apprise>=2.0.0",
+    "fastapi>=0.142.2",
+    "httpx>=0.28.1",
+    "insightface>=2.0",
+    "itsdangerous>=2.2.0",
+    "numpy>=2.5.3",
+    "onnxruntime>=1.30.0",
+    "opencv-python-headless>=5.0.0.93",
+    "pillow>=12.3.0",
+    "platformdirs>=4.12.2",
+    "pydantic-settings>=2.15.0",
+    "python-multipart>=0.0.32",
+    "rapidocr>=3.9.2",
+    "sqlalchemy>=2.1.3",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+proofs = "proofs:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "copyparty>=1.20.24",
+    "pytest>=9.1.1",
+    "ruff>=0.16.10",
+]
+
+[tool.uv]
+# insightface and rapidocr depend on opencv-python, the GUI build, which needs libGL
+# and won't import in a slim Docker image. Drop it; opencv-python-headless provides
+# the same cv2 module.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["src/proofs/hub/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008", "E501"]  # B008: FastAPI's Depends() default idiom. E501: the formatter owns line length.

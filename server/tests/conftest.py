@@ -1,0 +1,148 @@
+"""Shared fixtures. Storage tests run against a real copyparty, never a mock: its refusal to
+delete or overwrite is the safety property the whole app relies on."""
+
+import socket
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+import httpx
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
+
+from proofs.config import CopypartySettings, HubSettings
+from proofs.copyparty import Copyparty
+from proofs.hub.app import create_app
+
+ADMIN_PW, APP_PW, OWNER_PW = "admin-pw", "app-pw", "owner-pw"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def wait_for(url: str, timeout: float = 30) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            httpx.get(url, timeout=1)
+            return
+        except httpx.TransportError:
+            time.sleep(0.2)
+    raise TimeoutError(url)
+
+
+@pytest.fixture(scope="session")
+def copyparty_server(tmp_path_factory):
+    """Mirrors the NAS: admin owns `/`, the photos account has rwm (no d) on `/photos`, with `daw` on both."""
+    root = tmp_path_factory.mktemp("copyparty")
+    (root / "files" / "photos").mkdir(parents=True)
+    conf = root / "cp.conf"
+    conf.write_text(f"""[global]
+  e2dsa
+  rproxy: 1
+[accounts]
+  admin: {ADMIN_PW}
+  photos: {APP_PW}
+[/]
+  {root / "files"}
+  accs:
+    A: admin
+  flags:
+    daw
+[/photos]
+  {root / "files" / "photos"}
+  accs:
+    A: admin
+    rwm: photos
+  flags:
+    daw
+""")
+    port = free_port()
+    proc = subprocess.Popen([sys.executable, "-m", "copyparty", "-c", str(conf), "-p", str(port), "-q"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    url = f"http://127.0.0.1:{port}"
+    wait_for(url)
+    yield {"url": url, "disk": root / "files" / "photos"}
+    proc.terminate()
+    proc.wait()
+
+
+@pytest.fixture
+def cp_settings(copyparty_server, request) -> CopypartySettings:
+    # Each test gets its own folder inside /photos so tests can't see each other's files.
+    name = request.node.name.replace("[", "_").replace("]", "")
+    return CopypartySettings(url=copyparty_server["url"], password=APP_PW, root=f"/photos/{name}")
+
+
+@pytest.fixture
+def copyparty(cp_settings) -> Copyparty:
+    return Copyparty(cp_settings)
+
+
+@pytest.fixture
+def hub_settings(tmp_path) -> HubSettings:
+    return HubSettings(password=OWNER_PW, secret_key="test-secret", data_dir=tmp_path / "hub",
+                       watermark_text="@tester", artist="Tester")
+
+
+@pytest.fixture
+def hub(hub_settings, cp_settings) -> TestClient:
+    """Hub API as the owner (bearer token, like the importer)."""
+    app = create_app(hub_settings, cp_settings, warm_models=False)
+    return TestClient(app, headers={"Authorization": f"Bearer {OWNER_PW}"})
+
+
+@pytest.fixture
+def anon(hub) -> TestClient:
+    """The same hub, as a stranger with no credentials."""
+    return TestClient(hub.app)
+
+
+@pytest.fixture
+def live_hub(hub_settings, cp_settings):
+    """The hub on a real port, for the importer, which talks HTTP."""
+    port = free_port()
+    server = uvicorn.Server(uvicorn.Config(create_app(hub_settings, cp_settings, warm_models=False),
+                                           host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{port}"
+    wait_for(url + "/api/auth/me")
+    yield url
+    server.should_exit = True
+    thread.join()
+
+
+def make_photo(path: Path, *, color=(120, 120, 120), when: datetime | None = None, subsec: str = "00",
+               rating: int = 0, serial: str = "1001", text: str | None = None, base: Image.Image | None = None,
+               size=(1600, 1067)) -> Path:
+    """A JPEG with the EXIF a camera would write. `base` lets a test use a real image (faces)."""
+    img = base.copy() if base else Image.new("RGB", size, color)
+    if text:
+        from PIL import ImageFont
+
+        font = ImageFont.load_default(size=int(img.height * 0.3))
+        ImageDraw.Draw(img).text((img.width * 0.35, img.height * 0.3), text, font=font, fill=(255, 255, 255))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, "JPEG", quality=90)
+    args = ["exiftool", "-q", "-overwrite_original", "-Model=TEST CAM", f"-SerialNumber={serial}",
+            f"-Rating={rating}", f"-SubSecTimeOriginal={subsec}"]
+    if when:
+        args.append(f"-DateTimeOriginal={when:%Y:%m:%d %H:%M:%S}")
+    subprocess.run([*args, str(path)], check=True)
+    return path
+
+
+def make_raw_for(jpeg: Path) -> Path:
+    """Stand-in RAW next to a JPEG: different bytes, same name. Its content is never decoded when a JPEG exists."""
+    raw = jpeg.with_suffix(".NEF")
+    raw.write_bytes(b"FAKE-RAW" + jpeg.read_bytes())
+    return raw

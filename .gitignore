@@ -1,0 +1,18 @@
+# Dependencies and build output
+server/.venv/
+web/node_modules/
+web/.svelte-kit/
+web/build/
+
+# Never commit photos, faces or the hub database: they're other people's personal data
+*.db
+*.db-wal
+*.db-shm
+data/
+benchmark-photos/
+*.NEF
+*.nef
+*.CR2
+*.CR3
+*.ARW
+*.DNG

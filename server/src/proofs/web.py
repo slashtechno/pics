@@ -1,0 +1,44 @@
+"""Serve the built SvelteKit app (web/build) from FastAPI, building it first if it's missing or stale."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+
+WEB_DIR = Path(__file__).resolve().parents[3] / "web"
+BUILD_DIR = WEB_DIR / "build"
+
+
+def ensure_built() -> None:
+    """In a source checkout, rebuild when anything under web/src is newer than the build.
+
+    The Docker image ships a prebuilt web/build and no web/src, so this is a no-op there.
+    """
+    src = WEB_DIR / "src"
+    if not src.exists():
+        return
+    index = BUILD_DIR / "index.html"
+    built_at = index.stat().st_mtime if index.exists() else 0
+    if built_at and all(p.stat().st_mtime <= built_at for p in src.rglob("*") if p.is_file()):
+        return
+    bun = shutil.which("bun")
+    if not bun:
+        raise SystemExit("The web app needs building and bun isn't installed: https://bun.sh, then rerun.")
+    print("Building the web app (only after it changes)...")
+    subprocess.run([bun, "install"], cwd=WEB_DIR, check=True)
+    subprocess.run([bun, "run", "build"], cwd=WEB_DIR, check=True)
+
+
+def mount_spa(app: FastAPI) -> None:
+    """Static files by path; any other non-API path gets index.html so client-side routes work."""
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        file = (BUILD_DIR / path).resolve()
+        if path and file.is_file() and file.is_relative_to(BUILD_DIR):
+            return FileResponse(file)
+        return FileResponse(BUILD_DIR / "index.html")

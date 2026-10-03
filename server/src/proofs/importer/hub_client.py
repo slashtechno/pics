@@ -1,0 +1,51 @@
+"""The importer's only way to reach the hub: its HTTP API, with the owner password as a bearer token."""
+
+import httpx
+
+from proofs.hub.ingest.schemas import (
+    KnownFile,
+    KnownIn,
+    PhotoIn,
+    Registered,
+    UploadedIn,
+)
+
+
+class HubClient:
+    def __init__(self, url: str, password: str):
+        self._http = httpx.Client(
+            base_url=url.rstrip("/") + "/api", headers={"Authorization": f"Bearer {password}"}, timeout=60
+        )
+
+    def _ok(self, r: httpx.Response) -> httpx.Response:
+        if r.is_error:
+            raise RuntimeError(f"hub: {r.request.method} {r.request.url.path} {r.status_code} {r.text[:200]}")
+        return r
+
+    def events(self) -> list[dict]:
+        return self._ok(self._http.get("/events")).json()
+
+    def event(self, event_id: int) -> dict:
+        return self._ok(self._http.get(f"/events/{event_id}")).json()
+
+    def create_event(self, name: str, date: str) -> dict:
+        return self._ok(self._http.post("/events", json={"name": name, "date": date})).json()
+
+    def known(self, hashes: list[str]) -> dict[str, KnownFile]:
+        known: dict[str, KnownFile] = {}
+        for i in range(0, len(hashes), 500):
+            body = KnownIn(sha256=hashes[i : i + 500]).model_dump()
+            for row in self._ok(self._http.post("/ingest/known", json=body)).json():
+                known[row["sha256"]] = KnownFile.model_validate(row)
+        return known
+
+    def register(self, photo: PhotoIn, thumb: bytes, large: bytes) -> Registered:
+        r = self._http.post(
+            "/ingest/photos",
+            data={"meta": photo.model_dump_json()},
+            files={"thumb": ("thumb.jpg", thumb, "image/jpeg"), "large": ("large.jpg", large, "image/jpeg")},
+        )
+        return Registered.model_validate(self._ok(r).json())
+
+    def mark_uploaded(self, file_id: int, path: str) -> None:
+        self._ok(self._http.post(f"/ingest/files/{file_id}/uploaded", json=UploadedIn(path=path).model_dump()))

@@ -1,0 +1,48 @@
+"""The hub: database, cull UI, apply step, and the public share pages."""
+
+import threading
+
+from fastapi import APIRouter, Depends, FastAPI
+from PIL import Image
+from sqlalchemy.orm import sessionmaker
+
+from proofs.analysis import faces
+from proofs.config import APP_NAME, CopypartySettings, HubSettings
+from proofs.copyparty import Copyparty
+from proofs.hub import auth
+from proofs.hub.apply.routes import router as apply_router
+from proofs.hub.db import make_engine, migrate
+from proofs.hub.deps import Previews
+from proofs.hub.events.routes import router as events_router
+from proofs.hub.ingest.routes import router as ingest_router
+from proofs.hub.photos.routes import router as photos_router
+from proofs.hub.share.routes import router as share_router
+from proofs.web import mount_spa
+
+
+def create_app(settings: HubSettings, copyparty_settings: CopypartySettings, *, warm_models: bool = True) -> FastAPI:
+    engine = make_engine(settings.data_dir)
+    migrate(engine)
+
+    app = FastAPI(title=f"{APP_NAME} hub")
+    app.state.settings = settings
+    app.state.sessions = sessionmaker(engine, expire_on_commit=False)
+    app.state.copyparty = Copyparty(copyparty_settings)
+    app.state.previews = Previews(settings.data_dir)
+
+    # Two routers so auth can't be forgotten: anything on `owner` requires login.
+    public = APIRouter(prefix="/api")
+    public.include_router(auth.public_router)
+    public.include_router(share_router)
+    owner = APIRouter(prefix="/api", dependencies=[Depends(auth.require_owner)])
+    for router in (events_router, photos_router, ingest_router, apply_router):
+        owner.include_router(router)
+    app.include_router(public)
+    app.include_router(owner)
+    mount_spa(app)
+
+    if warm_models:
+        # Load (and on first run download) the face model now, not during a stranger's first search.
+        blank = Image.new("RGB", (64, 64))
+        threading.Thread(target=faces.detect, args=(blank, settings.data_dir / "models"), daemon=True).start()
+    return app

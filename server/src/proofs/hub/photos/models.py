@@ -1,0 +1,93 @@
+from datetime import datetime
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+import numpy as np
+from sqlalchemy import BigInteger, ForeignKey, LargeBinary, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from proofs.hub.db import Base
+
+if TYPE_CHECKING:
+    from proofs.hub.events.models import Event
+
+
+class Decision(StrEnum):
+    undecided = "undecided"  # nothing happens to its files
+    keep_raw = "keep_raw"  # worth editing: keep RAW and JPEG
+    keep_jpeg = "keep_jpeg"  # fine as shot: RAW goes to trash
+    reject = "reject"  # both files go to trash
+
+
+class FileState(StrEnum):
+    pending = "pending"  # importer registered it; upload not finished
+    present = "present"  # at `path` on the NAS
+    trashed = "trashed"  # at `trash_path` on the NAS
+
+
+class Photo(Base):
+    __tablename__ = "photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    stem: Mapped[str]
+    captured_at: Mapped[datetime | None]
+    camera: Mapped[str]
+    serial: Mapped[str]
+    camera_rating: Mapped[int]  # stars set on the camera, never changed here
+    rating: Mapped[int]  # stars set while culling; starts at camera_rating
+    decision: Mapped[Decision] = mapped_column(default=Decision.undecided)
+    exposure: Mapped[str]
+    mean_luma: Mapped[float]
+    sharpness: Mapped[float]
+    dhash: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    event: Mapped["Event"] = relationship(back_populates="photos")
+    files: Mapped[list["PhotoFile"]] = relationship(
+        back_populates="photo", cascade="all, delete-orphan", passive_deletes=True
+    )
+    faces: Mapped[list["Face"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+    numbers: Mapped[list["PhotoNumber"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+
+    def file(self, kind: str) -> "PhotoFile | None":
+        return next((f for f in self.files if f.kind == kind), None)
+
+
+class PhotoFile(Base):
+    __tablename__ = "photo_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    photo_id: Mapped[int] = mapped_column(ForeignKey("photos.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str]  # "jpeg" | "raw"
+    name: Mapped[str]  # filename on the memory card
+    size: Mapped[int]
+    sha256: Mapped[str] = mapped_column(unique=True)  # the duplicate check: one file, one row, ever
+    state: Mapped[FileState] = mapped_column(default=FileState.pending)
+    path: Mapped[str | None]  # copyparty path while present
+    trash_path: Mapped[str | None]  # copyparty path while trashed
+
+    photo: Mapped[Photo] = relationship(back_populates="files")
+
+
+class Face(Base):
+    __tablename__ = "faces"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    photo_id: Mapped[int] = mapped_column(ForeignKey("photos.id", ondelete="CASCADE"), index=True)
+    x: Mapped[float]
+    y: Mapped[float]
+    w: Mapped[float]
+    h: Mapped[float]
+    score: Mapped[float]
+    embedding: Mapped[bytes] = mapped_column(LargeBinary)  # float32[512]
+
+    def vector(self) -> np.ndarray:
+        return np.frombuffer(self.embedding, dtype=np.float32)
+
+
+class PhotoNumber(Base):
+    __tablename__ = "photo_numbers"
+
+    photo_id: Mapped[int] = mapped_column(ForeignKey("photos.id", ondelete="CASCADE"), primary_key=True)
+    number: Mapped[str] = mapped_column(primary_key=True, index=True)

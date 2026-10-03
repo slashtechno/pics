@@ -1,0 +1,71 @@
+"""What the importer sends the hub. Both sides import these models, so the contract can't drift."""
+
+import base64
+from datetime import datetime
+from typing import Literal
+
+import numpy as np
+from pydantic import BaseModel
+
+
+class FileIn(BaseModel):
+    kind: Literal["jpeg", "raw"]
+    name: str
+    size: int
+    sha256: str
+    path: str | None = None  # set when the file is already on the NAS (indexed in place)
+
+
+class FaceIn(BaseModel):
+    box: tuple[float, float, float, float]
+    score: float
+    embedding_b64: str  # float32[512], base64: exact and a third the size of a JSON float list
+
+    @classmethod
+    def encode(cls, box, score: float, embedding: np.ndarray) -> "FaceIn":
+        return cls(
+            box=box, score=score, embedding_b64=base64.b64encode(embedding.astype(np.float32).tobytes()).decode()
+        )
+
+    def embedding(self) -> bytes:
+        return base64.b64decode(self.embedding_b64)
+
+
+class PhotoIn(BaseModel):
+    event_id: int
+    stem: str
+    captured_at: datetime | None
+    camera: str
+    serial: str
+    camera_rating: int
+    exposure: str
+    mean_luma: float
+    sharpness: float
+    dhash: int
+    files: list[FileIn]
+    faces: list[FaceIn]
+    numbers: list[str]
+
+
+class RegisteredFile(BaseModel):
+    id: int
+    sha256: str
+
+
+class Registered(BaseModel):
+    photo_id: int
+    files: list[RegisteredFile]
+
+
+class KnownIn(BaseModel):
+    sha256: list[str]
+
+
+class KnownFile(BaseModel):
+    sha256: str
+    file_id: int
+    uploaded: bool  # False: registered, but the upload never finished; the importer resumes it
+
+
+class UploadedIn(BaseModel):
+    path: str
