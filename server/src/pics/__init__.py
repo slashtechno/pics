@@ -22,6 +22,9 @@ def main() -> None:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("config", help="create the settings file (if there is none) and print where it is")
+    sub.add_parser(
+        "check", help="show where the importer's settings come from and whether the hub and copyparty accept them"
+    )
     sub.add_parser("hub", help="run the hub: database, cull UI and public share pages")
     sub.add_parser("importer", help="run the import page on this machine and open it in a browser")
     gen = sub.add_parser("gen", help="regenerate docs/config.md and the OpenAPI schemas the web app is typed from")
@@ -34,7 +37,9 @@ def main() -> None:
     args = parser.parse_args()
     warn_if_config_is_readable_by_others()
 
-    if args.command == "config":
+    if args.command == "check":
+        _check()
+    elif args.command == "config":
         _config()
     elif args.command == "hub":
         _run_hub()
@@ -46,6 +51,22 @@ def main() -> None:
         _reindex()
     elif args.command == "snapshot-db":
         _snapshot_db(args.dest)
+
+
+def _check() -> None:
+    from pydantic import ValidationError
+
+    from pics.check import run_check
+    from pics.config import copyparty_settings, importer_settings
+
+    try:
+        lines = run_check(importer_settings(), copyparty_settings())
+    except ValidationError as e:
+        missing = ", ".join(".".join(str(p) for p in err["loc"]) for err in e.errors())
+        raise SystemExit(
+            f"Missing or invalid settings: {missing}. Run `pics config` to find the settings file."
+        ) from None
+    print("\n".join(lines))
 
 
 def _config() -> None:

@@ -202,3 +202,29 @@ def test_a_wrong_hub_password_is_explained_not_a_500(live_hub, cp_settings, tmp_
     r = client.get("/api/import/events")
     assert r.status_code == 502
     assert "rejected the password" in r.json()["detail"] and live_hub in r.json()["detail"]
+
+
+def test_check_names_the_source_of_each_setting_and_never_prints_a_secret(
+    live_hub, cp_settings, copyparty, tmp_path, monkeypatch
+):
+    from pics.check import run_check
+    from pics.config import ImporterSettings
+
+    (tmp_path / "x.txt").write_text("x")
+    copyparty.upload(
+        tmp_path / "x.txt", f"{cp_settings.root}/x.txt"
+    )  # the test's root folder exists once it holds a file
+
+    good = ImporterSettings.model_construct(hub_url=live_hub, hub_password=OWNER_PW, nas_mount=None, port=0)
+    text = "\n".join(run_check(good, cp_settings))
+    assert "accepted the password" in text and "can see /photos" in text
+    assert OWNER_PW not in text and cp_settings.password not in text
+
+    monkeypatch.setenv("IMPORTER_HUB_PASSWORD", "from-the-shell")
+    bad = good.model_copy(update={"hub_password": "from-the-shell"})
+    text = "\n".join(run_check(bad, cp_settings))
+    assert "IMPORTER_HUB_PASSWORD, which overrides the settings file" in text
+    assert "rejected the password" in text and "from-the-shell" not in text
+
+    wrong_cp = cp_settings.model_copy(update={"password": "nope"})
+    assert "can't see /photos" in "\n".join(run_check(good, wrong_cp))

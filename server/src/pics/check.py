@@ -1,0 +1,65 @@
+"""`pics check`: where each importer setting came from, and whether the hub and Copyparty accept them.
+
+Never prints a secret, only its length, so the output is safe to paste.
+"""
+
+import os
+import tomllib
+
+from pics import config
+from pics.config import CopypartySettings, ImporterSettings
+from pics.copyparty import Copyparty
+from pics.importer.hub_client import HubClient, HubError
+
+SECRET_NAMES = {"password", "hub_password"}
+
+
+def _source(cls: type, name: str) -> str:
+    var = f"{cls.model_config['env_prefix']}{name.upper()}"
+    if var in os.environ:
+        return f"environment variable {var}, which overrides the settings file"
+    table = cls.model_config["toml_table_header"][0]
+    if config.CONFIG_FILE.exists() and name in tomllib.loads(config.CONFIG_FILE.read_text()).get(table, {}):
+        return "settings file"
+    return "default"
+
+
+def _describe(settings, names: list[str]) -> list[str]:
+    cls, table = type(settings), type(settings).model_config["toml_table_header"][0]
+    out = []
+    for name in names:
+        value = getattr(settings, name)
+        shown = f"{len(value)} character{'' if len(value) == 1 else 's'}" if name in SECRET_NAMES else value
+        out.append(f"  [{table}] {name}: {shown}  <- {_source(cls, name)}")
+    return out
+
+
+def _hub(settings: ImporterSettings) -> str:
+    try:
+        client = HubClient(settings.hub_url, settings.hub_password)
+        return f"  Hub at {client.url}: accepted the password ({len(client.events())} events)"
+    except HubError as e:
+        return f"  Hub: {e}"
+    except Exception as e:
+        return f"  Hub: can't reach {settings.hub_url}: {e}"
+
+
+def _copyparty(settings: CopypartySettings) -> str:
+    try:
+        client = Copyparty(settings)
+        if client.can_list(settings.root):
+            return f"  Copyparty at {client.url}: the account can see {settings.root}"
+        return f"  Copyparty at {client.url}: answered, but the account can't see {settings.root} (wrong password?)"
+    except Exception as e:
+        return f"  Copyparty: can't reach {settings.url}: {e}"
+
+
+def run_check(importer: ImporterSettings, copyparty: CopypartySettings) -> list[str]:
+    found = "found" if config.CONFIG_FILE.exists() else "not found"
+    return [
+        f"Settings file: {config.CONFIG_FILE} ({found})",
+        *_describe(importer, ["hub_url", "hub_password"]),
+        *_describe(copyparty, ["url", "password"]),
+        _hub(importer),
+        _copyparty(copyparty),
+    ]

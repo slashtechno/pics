@@ -71,6 +71,10 @@ class Copyparty:
                 h.update(chunk)
         return h.hexdigest()[:56]
 
+    def can_list(self, folder: str) -> bool:
+        """Whether this account may see `folder`. Copyparty hides what it may not see, so a wrong password looks like a missing folder."""
+        return self._http.get(self._url(folder) + "/", params={"ls": ""}).status_code == 200
+
     def upload(self, local: Path, dest_path: str) -> Upload:
         with local.open("rb") as f:
             r = self._http.put(self._url(dest_path), params={"j": ""}, content=f)
