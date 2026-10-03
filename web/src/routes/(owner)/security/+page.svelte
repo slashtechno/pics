@@ -1,10 +1,13 @@
 <script lang="ts">
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { errorMessage } from '$lib/api/client';
+	import Callout from '$lib/components/Callout.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import LoadingList from '$lib/components/LoadingList.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import PageShell from '$lib/components/PageShell.svelte';
 	import { listSecurityEvents, type SecurityEventOut } from '$lib/security/api';
 	import SecurityTable from '$lib/security/SecurityTable.svelte';
-	import EmptyState from '$lib/ui/EmptyState.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
-	import Spinner from '$lib/ui/Spinner.svelte';
 
 	let events = $state<SecurityEventOut[] | null>(null);
 	let error = $state('');
@@ -14,21 +17,17 @@
 	});
 </script>
 
-<main class="page">
-	<div>
-		<h1>Security</h1>
-		<p class="muted">
-			Logins, blocked requests, searches and downloads from the last 180 days. Rows marked “alert” also push a
-			notification when alerts are set up. Failed logins, link guessing and bulk downloads alert once they pass a
-			threshold.
-		</p>
-	</div>
-	{#if error}<Notice tone="error">{error}</Notice>{/if}
-	{#if events === null}
-		<Spinner />
-	{:else if events.length === 0}
-		<EmptyState title="Nothing recorded yet" />
-	{:else}
+<PageShell>
+	<PageHeader
+		title="Security"
+		description="Logins, blocked requests, searches and downloads from the last 180 days. Rows marked “alert” also push a notification when alerts are set up. Failed logins, link guessing and bulk downloads alert once they pass a threshold."
+	/>
+	{#if error}<Callout tone="error">{error}</Callout>{/if}
+	{#if events === null && !error}
+		<LoadingList rows={6} class="h-10" />
+	{:else if events?.length === 0}
+		<EmptyState title="Nothing recorded yet" icon={ShieldCheck}>Logins, searches and downloads will show up here.</EmptyState>
+	{:else if events}
 		<SecurityTable {events} />
 	{/if}
-</main>
+</PageShell>

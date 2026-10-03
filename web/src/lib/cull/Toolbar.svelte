@@ -1,15 +1,21 @@
 <script lang="ts">
-	import Button from '$lib/ui/Button.svelte';
-	import Dialog from '$lib/ui/Dialog.svelte';
-	import Toggle from '$lib/ui/Toggle.svelte';
+	import Keyboard from '@lucide/svelte/icons/keyboard';
+	import ListChecks from '@lucide/svelte/icons/list-checks';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import Kbd from '$lib/components/Kbd.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Label } from '$lib/components/ui/label';
+	import { Switch } from '$lib/components/ui/switch';
 	import type { Cull } from './cull.svelte';
-	import { FILTERS, hasJpeg, isKept } from './labels';
+	import FilterChips from './FilterChips.svelte';
+	import { hasJpeg, isKept } from './labels';
 
 	let { cull, onhelp }: { cull: Cull; onhelp: () => void } = $props();
 
 	// Bulk actions act on the photos the current filter shows; the dialog states the exact count first.
 	type Bulk = 'jpeg' | 'share';
-	let confirming = $state<Bulk | null>(null);
+	let confirming = $state<Bulk>('jpeg');
 	let open = $state(false);
 	const toJpeg = $derived(cull.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)).length);
 	const toShare = $derived(cull.filtered.filter((p) => isKept(p) && !p.shared).length);
@@ -22,83 +28,51 @@
 	async function run() {
 		open = false;
 		if (confirming === 'jpeg') await cull.undecidedToJpeg();
-		if (confirming === 'share') await cull.shareAllKept();
+		else await cull.shareAllKept();
 	}
 </script>
 
-<div class="toolbar">
-	<div class="chips" role="tablist" aria-label="Filter">
-		{#each FILTERS as f (f.id)}
-			<button
-				role="tab"
-				class="chip"
-				aria-selected={cull.filter === f.id}
-				disabled={f.id !== 'all' && cull.counts[f.id] === 0}
-				onclick={() => cull.setFilter(f.id)}>{f.label} <span class="n">{cull.counts[f.id]}</span></button
-			>
-		{/each}
-	</div>
-	<div class="row">
-		<Button size="sm" disabled={!toJpeg} onclick={() => ask('jpeg')}>Mark {toJpeg} undecided as JPEG only</Button>
-		<Button size="sm" disabled={!toShare} onclick={() => ask('share')}>Share {toShare} kept</Button>
-		<span class="spacer"></span>
-		<Toggle bind:checked={cull.autoAdvance} label="Advance after deciding" />
-		<Button size="sm" variant="ghost" onclick={onhelp}>Shortcuts <kbd>?</kbd></Button>
+<div class="sticky top-14 z-10 -mx-4 grid gap-2 bg-background/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
+	<FilterChips {cull} />
+	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} variant="outline" size="sm"><ListChecks />Bulk actions</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="start">
+				<DropdownMenu.Item disabled={!toJpeg} onSelect={() => ask('jpeg')}>
+					Mark {toJpeg} undecided as JPEG only
+				</DropdownMenu.Item>
+				<DropdownMenu.Item disabled={!toShare} onSelect={() => ask('share')}>Share {toShare} kept</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+		<div class="flex items-center gap-2">
+			<Switch id="advance" bind:checked={cull.autoAdvance} size="sm" />
+			<Label for="advance" class="font-normal">Advance after deciding</Label>
+		</div>
+		<Button variant="ghost" size="sm" class="ml-auto max-md:hidden" onclick={onhelp}>
+			<Keyboard />Shortcuts <Kbd>?</Kbd>
+		</Button>
 	</div>
 </div>
 
-<Dialog bind:open title={confirming === 'share' ? 'Share these photos?' : 'Mark these JPEG only?'}>
+<ConfirmDialog
+	bind:open
+	title={confirming === 'share' ? 'Share these photos?' : 'Mark these JPEG only?'}
+	confirmLabel={confirming === 'share' ? `Share ${toShare}` : `Mark ${toJpeg}`}
+	onconfirm={run}
+>
 	{#if confirming === 'share'}
 		<p>
-			<b>{toShare}</b> kept photo{toShare === 1 ? '' : 's'} in this view will become findable by anyone with
-			the event's share link (by selfie or jersey number).
+			<b class="text-foreground">{toShare}</b> kept photo{toShare === 1 ? '' : 's'} in this view will become findable by
+			anyone with the event's share link (by selfie or jersey number).
 		</p>
 	{:else}
 		<p>
-			<b>{toJpeg}</b> undecided photo{toJpeg === 1 ? '' : 's'} in this view will be marked JPEG only. Their RAW
-			files move to the trash the next time you apply.
+			<b class="text-foreground">{toJpeg}</b> undecided photo{toJpeg === 1 ? '' : 's'} in this view will be marked JPEG
+			only. Their RAW files move to the trash the next time you apply.
 		</p>
 	{/if}
-	{#snippet actions()}
-		<Button onclick={() => (open = false)}>Cancel</Button>
-		<Button variant="primary" onclick={run}>{confirming === 'share' ? `Share ${toShare}` : `Mark ${toJpeg}`}</Button>
-	{/snippet}
-</Dialog>
-
-<style>
-	.toolbar {
-		display: grid;
-		gap: var(--space-2);
-	}
-	.chips,
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		align-items: center;
-	}
-	.spacer {
-		flex: 1;
-	}
-	.chip {
-		border: 1px solid var(--border);
-		background: var(--surface);
-		border-radius: 999px;
-		padding: 3px 12px;
-		cursor: pointer;
-		font-size: var(--text-sm);
-	}
-	.chip[aria-selected='true'] {
-		background: var(--text);
-		color: var(--bg);
-		border-color: var(--text);
-	}
-	.chip:disabled {
-		opacity: 0.45;
-		cursor: default;
-	}
-	.n {
-		opacity: 0.65;
-		margin-left: 2px;
-	}
-</style>
+</ConfirmDialog>

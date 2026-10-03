@@ -1,29 +1,23 @@
 <script lang="ts">
-	import Badge from '$lib/ui/Badge.svelte';
+	import Smile from '@lucide/svelte/icons/smile';
+	import Star from '@lucide/svelte/icons/star';
+	import DecisionBadge from '$lib/components/DecisionBadge.svelte';
+	import Pill from '$lib/components/Pill.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
 	import type { PhotoOut } from './api';
-	import { DECISIONS, isGone, isInTrash } from './labels';
-	import Stars from './Stars.svelte';
+	import { isGone, isInTrash } from './labels';
 
-	let { photo, full = false }: { photo: PhotoOut; full?: boolean } = $props();
-	const d = $derived(DECISIONS[photo.decision]);
+	// Everything known about one photo, for the loupe header.
+	let { photo }: { photo: PhotoOut } = $props();
 </script>
 
-<div class="badges">
-	{#if photo.decision !== 'undecided' || full}<Badge color={d.color} solid>{full ? d.label : d.short}</Badge>{/if}
-	{#if photo.shared}<Badge color="var(--shared)" solid>Shared</Badge>{/if}
-	{#if isGone(photo)}<Badge color="var(--muted)">Deleted</Badge>{:else if isInTrash(photo)}<Badge color="var(--muted)">In trash</Badge>{/if}
-	{#if photo.exposure !== 'ok'}<Badge color="var(--warn)">{photo.exposure === 'under' ? 'Dark' : 'Bright'}</Badge>{/if}
-	{#if photo.camera_rating > 0 && full}<Badge color="#c78f00">Camera ★{photo.camera_rating}</Badge>{/if}
-	{#if photo.face_count > 0}<Badge>☺ {photo.face_count}</Badge>{/if}
-	{#each photo.numbers as n (n)}<Badge>#{n}</Badge>{/each}
-	<Stars rating={photo.rating} />
+<div class="flex flex-wrap items-center gap-1.5">
+	<DecisionBadge decision={photo.decision} full />
+	{#if photo.shared}<Pill dot="bg-shared">Shared</Pill>{/if}
+	{#if isGone(photo)}<Pill>Deleted</Pill>{:else if isInTrash(photo)}<Pill>In trash</Pill>{/if}
+	{#if photo.exposure !== 'ok'}<Pill>{photo.exposure === 'under' ? 'Dark' : 'Bright'}</Pill>{/if}
+	{#if photo.camera_rating > 0}<Pill><Star class="size-3 fill-star text-star" />Camera {photo.camera_rating}</Pill>{/if}
+	{#if photo.face_count > 0}<Pill><Smile class="size-3" />{photo.face_count}</Pill>{/if}
+	{#each photo.numbers as n (n)}<Pill>#{n}</Pill>{/each}
+	<StarRating value={photo.rating} />
 </div>
-
-<style>
-	.badges {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 3px;
-		align-items: center;
-	}
-</style>

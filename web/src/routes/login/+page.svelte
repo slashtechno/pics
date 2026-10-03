@@ -1,16 +1,10 @@
 <script lang="ts">
-	import { APP_NAME } from '$lib/app';
 	import LoginForm from '$lib/auth/LoginForm.svelte';
+	import Brand from '$lib/components/Brand.svelte';
+	import PageShell from '$lib/components/PageShell.svelte';
 </script>
 
-<main class="page narrow">
-	<h1>{APP_NAME}</h1>
+<PageShell size="narrow" class="mt-[10vh]">
+	<h1 class="text-center text-2xl"><Brand class="text-2xl" /></h1>
 	<LoginForm />
-</main>
-
-<style>
-	.narrow {
-		max-width: 400px;
-		margin-top: 10vh;
-	}
-</style>
+</PageShell>

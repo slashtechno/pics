@@ -1,9 +1,11 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
-	import Button from '$lib/ui/Button.svelte';
-	import Dialog from '$lib/ui/Dialog.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
+	import { notify } from '$lib/toast';
 	import { emptyTrash, trashSummary, type TrashOut } from './api';
 
 	// `refreshKey` changes when something elsewhere may have moved files into or out of the trash
@@ -12,9 +14,8 @@
 	let trash = $state<TrashOut | null>(null);
 	let confirming = $state(false);
 	let busy = $state(false);
-	let message = $state<{ tone: 'success' | 'warn' | 'error'; text: string } | null>(null);
 
-	const load = () => trashSummary().then((t) => (trash = t), (e) => (message = { tone: 'error', text: errorMessage(e) }));
+	const load = () => trashSummary().then((t) => (trash = t), (e) => notify('error', errorMessage(e)));
 	$effect(() => {
 		void refreshKey;
 		load();
@@ -32,15 +33,15 @@
 		try {
 			const r = await emptyTrash(trash.file_count);
 			confirming = false;
-			message = r.errors.length
-				? { tone: 'warn', text: `Deleted ${r.deleted}; ${r.errors.length} couldn't be deleted: ${r.errors[0]}` }
-				: { tone: 'success', text: `Deleted ${plural(r.deleted, 'file')} for good.` };
+			if (r.errors.length) notify('warn', `Deleted ${r.deleted}; ${r.errors.length} couldn't be deleted`, r.errors[0]);
+			else notify('success', `Deleted ${plural(r.deleted, 'file')} for good.`);
 		} catch (e) {
-			message =
-				e instanceof ApiError && e.status === 409
-					? { tone: 'warn', text: 'The trash changed since you looked. Check the new numbers and try again.' }
-					: { tone: 'error', text: errorMessage(e) };
-			if (!(e instanceof ApiError && e.status === 409)) confirming = false;
+			if (e instanceof ApiError && e.status === 409) {
+				notify('warn', 'The trash changed since you looked. Check the new numbers and try again.');
+			} else {
+				confirming = false;
+				notify('error', errorMessage(e));
+			}
 		} finally {
 			busy = false;
 			await load();
@@ -48,45 +49,39 @@
 	}
 </script>
 
-<div class="trash">
-	{#if trash}
-		{#if trash.file_count}
+<div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-3 py-2 text-sm">
+	<div class="flex min-w-0 flex-1 items-start gap-2">
+		<Trash2 class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+		{#if !trash}
+			<Skeleton class="h-4 w-40" />
+		{:else if trash.file_count}
 			<span>
 				Trash: <b>{plural(trash.file_count, 'file')}</b> ({bytes(trash.bytes)}).
-				{#if purgeIn}<span class="muted">Deleted for good {purgeIn}.</span>{/if}
+				{#if purgeIn}<span class="text-muted-foreground">Deleted for good {purgeIn}.</span>{/if}
 			</span>
-			<Button size="sm" variant="danger" onclick={() => (confirming = true)}>Empty trash now…</Button>
 		{:else}
-			<span class="muted">Trash is empty.</span>
+			<span class="text-muted-foreground">Trash is empty.</span>
 		{/if}
+	</div>
+	{#if trash?.file_count}
+		<Button size="sm" variant="destructive" onclick={() => (confirming = true)}>Empty trash now…</Button>
 	{/if}
 </div>
-{#if message}<Notice tone={message.tone} ondismiss={() => (message = null)}>{message.text}</Notice>{/if}
 
-<Dialog bind:open={confirming} title="Empty the trash?">
+<ConfirmDialog
+	bind:open={confirming}
+	title="Empty the trash?"
+	confirmLabel="Delete {trash?.file_count ?? ''} files"
+	busyLabel="Deleting…"
+	destructive
+	{busy}
+	onconfirm={empty}
+>
 	{#if trash}
 		<p>
-			<b>{plural(trash.file_count, 'file')}</b> ({bytes(trash.bytes)}) will be deleted from the NAS for good. This frees
-			the space and can't be undone.
+			<b class="text-foreground">{plural(trash.file_count, 'file')}</b> ({bytes(trash.bytes)}) will be deleted from the
+			NAS for good. This frees the space and can't be undone.
 		</p>
-		<p class="muted">
-			Only culled files are in the trash. Nightly backups may still hold them for a while.
-		</p>
+		<p>Only culled files are in the trash. Nightly backups may still hold them for a while.</p>
 	{/if}
-	{#snippet actions()}
-		<Button onclick={() => (confirming = false)}>Cancel</Button>
-		<Button variant="danger" disabled={busy} onclick={empty}>{busy ? 'Deleting…' : `Delete ${trash?.file_count ?? ''} files`}</Button>
-	{/snippet}
-</Dialog>
-
-<style>
-	.trash {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-3);
-	}
-	p {
-		margin: 0;
-	}
-</style>
+</ConfirmDialog>

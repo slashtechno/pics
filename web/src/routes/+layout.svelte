@@ -1,7 +1,8 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.svg';
 	import { APP_NAME } from '$lib/app';
-	import '$lib/ui/tokens.css';
+	import { Toaster } from '$lib/components/ui/sonner';
+	import '../app.css';
 
 	let { children } = $props();
 </script>
@@ -12,3 +13,4 @@
 </svelte:head>
 
 {@render children()}
+<Toaster position="bottom-center" />

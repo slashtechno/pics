@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { ApiError, errorMessage } from '$lib/api/client';
-	import Button from '$lib/ui/Button.svelte';
-	import Card from '$lib/ui/Card.svelte';
-	import Field from '$lib/ui/Field.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
+	import Callout from '$lib/components/Callout.svelte';
+	import FormField from '$lib/components/FormField.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import * as Card from '$lib/components/ui/card';
+	import { Input } from '$lib/components/ui/input';
 	import { login } from './api';
 
 	let password = $state('');
@@ -30,20 +31,16 @@
 	}
 </script>
 
-<Card title="Log in">
-	<form onsubmit={submit}>
-		<Field label="Password">
-			<!-- svelte-ignore a11y_autofocus -->
-			<input type="password" bind:value={password} autocomplete="current-password" required autofocus />
-		</Field>
-		{#if error}<Notice tone="error">{error}</Notice>{/if}
-		<Button variant="primary" type="submit" disabled={busy || !password}>Log in</Button>
-	</form>
-</Card>
-
-<style>
-	form {
-		display: grid;
-		gap: var(--space-3);
-	}
-</style>
+<Card.Root>
+	<Card.Header><Card.Title class="text-base">Log in</Card.Title></Card.Header>
+	<Card.Content>
+		<form onsubmit={submit} class="grid gap-4">
+			<FormField label="Password">
+				<!-- svelte-ignore a11y_autofocus -->
+				<Input type="password" bind:value={password} autocomplete="current-password" required autofocus />
+			</FormField>
+			{#if error}<Callout tone="error">{error}</Callout>{/if}
+			<Button type="submit" size="lg" disabled={busy || !password}>Log in</Button>
+		</form>
+	</Card.Content>
+</Card.Root>

@@ -18,11 +18,14 @@ export const SHORTCUTS: [string, string][] = [
 	['?', 'This help']
 ];
 
+// bits-ui marks the content of every open dialog, sheet, menu and select. (The loupe is not one of them.)
+const OVERLAY_OPEN = '[data-slot$="-content"][data-state="open"]';
+
 const isTyping = (t: EventTarget | null) =>
 	t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
 export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
-	if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector('dialog[open]')) return;
+	if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector(OVERLAY_OPEN)) return;
 	const burstEntry = cull.entries.find((en) => en.kind === 'burst' && en.cover.id === cull.cursor);
 	const actions: Record<string, () => void> = {
 		ArrowLeft: () => cull.move(-1),

@@ -1,11 +1,12 @@
 import type { Decision, PhotoOut } from './api';
 
-export const DECISIONS: Record<Decision, { label: string; short: string; key: string; color: string }> = {
-	undecided: { label: 'Undecided', short: 'Undecided', key: 'U', color: 'var(--d-undecided)' },
-	keep_both: { label: 'Keep both', short: 'Both', key: 'B', color: 'var(--d-keep_both)' },
-	keep_jpeg: { label: 'JPEG only', short: 'JPEG', key: 'J', color: 'var(--d-keep_jpeg)' },
-	keep_raw: { label: 'RAW only', short: 'RAW', key: 'R', color: 'var(--d-keep_raw)' },
-	reject: { label: 'Reject', short: 'Reject', key: 'X', color: 'var(--d-reject)' }
+/** `dot` is the Tailwind class for the decision's colour; the colours themselves are in app.css. */
+export const DECISIONS: Record<Decision, { label: string; short: string; key: string; dot: string }> = {
+	undecided: { label: 'Undecided', short: 'Undecided', key: 'U', dot: 'bg-d-undecided' },
+	keep_both: { label: 'Keep both', short: 'Both', key: 'B', dot: 'bg-d-keep-both' },
+	keep_jpeg: { label: 'JPEG only', short: 'JPEG', key: 'J', dot: 'bg-d-keep-jpeg' },
+	keep_raw: { label: 'RAW only', short: 'RAW', key: 'R', dot: 'bg-d-keep-raw' },
+	reject: { label: 'Reject', short: 'Reject', key: 'X', dot: 'bg-d-reject' }
 };
 
 export const hasJpeg = (p: PhotoOut) => p.files.some((f) => f.kind === 'jpeg');

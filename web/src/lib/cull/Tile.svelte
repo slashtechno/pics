@@ -1,96 +1,70 @@
 <script lang="ts">
+	import Share2 from '@lucide/svelte/icons/share-2';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import DecisionBadge from '$lib/components/DecisionBadge.svelte';
+	import PhotoTile from '$lib/components/PhotoTile.svelte';
+	import Pill from '$lib/components/Pill.svelte';
+	import StarRating from '$lib/components/StarRating.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { thumbUrl } from './api';
 	import type { Cull } from './cull.svelte';
 	import type { Entry } from './entries';
 	import { entryPhoto } from './entries';
-	import PhotoBadges from './PhotoBadges.svelte';
-	import Thumb from './Thumb.svelte';
+	import { isGone, isInTrash } from './labels';
 
 	let { entry, cull }: { entry: Entry; cull: Cull } = $props();
 	const photo = $derived(entryPhoto(entry));
 	const selected = $derived(cull.cursor === photo.id);
-	let el: HTMLElement;
+	const details = $derived(
+		[
+			photo.face_count > 0 && `${photo.face_count} ${photo.face_count === 1 ? 'face' : 'faces'}`,
+			...photo.numbers.map((n) => `#${n}`),
+			photo.exposure !== 'ok' && (photo.exposure === 'under' ? 'Dark' : 'Bright'),
+			isGone(photo) ? 'Deleted' : isInTrash(photo) && 'In trash'
+		].filter(Boolean)
+	);
+	let el = $state<HTMLElement>();
 
 	$effect(() => {
-		if (selected) el.scrollIntoView({ block: 'nearest' });
+		if (selected) el?.scrollIntoView({ block: 'nearest' });
 	});
+
+	const open = () => ((cull.cursor = photo.id), (cull.loupe = true));
 </script>
 
-<div
-	bind:this={el}
-	class="tile"
-	class:stack={entry.kind === 'burst'}
-	class:frame={entry.kind === 'frame'}
-	role="gridcell"
-	tabindex="-1"
-	aria-selected={selected}
+<PhotoTile
+	bind:ref={el}
+	src={thumbUrl(photo.id)}
+	alt={photo.stem}
+	fit="contain"
+	{selected}
+	dimmed={photo.decision === 'reject'}
+	stacked={entry.kind === 'burst'}
 	onclick={() => (cull.cursor = photo.id)}
-	ondblclick={() => ((cull.cursor = photo.id), (cull.loupe = true))}
-	onkeydown={() => {}}
+	ondblclick={open}
+	onopen={open}
 >
-	<Thumb {photo} {selected} />
-	<div class="meta">
-		<span class="name">{photo.stem}</span>
-		{#if entry.kind === 'burst'}
-			<button class="burst" onclick={(e) => (e.stopPropagation(), cull.toggleBurst(entry.burstId))}>
-				Burst · {entry.frames.length} ▸
-			</button>
-		{:else if entry.kind === 'frame'}
-			<button class="burst" onclick={(e) => (e.stopPropagation(), cull.toggleBurst(entry.burstId))}>
-				{entry.index + 1}/{entry.count}{photo.burst_best ? ' · sharpest' : ''} ◂
-			</button>
-		{/if}
-	</div>
-	<PhotoBadges {photo} />
-</div>
-
-<style>
-	.tile {
-		display: grid;
-		gap: var(--space-1);
-		padding: var(--space-2);
-		border-radius: var(--radius-lg);
-		cursor: pointer;
-		user-select: none;
-		align-content: start;
-	}
-	.tile:hover {
-		background: var(--surface-2);
-	}
-	.tile[aria-selected='true'] {
-		background: color-mix(in srgb, var(--accent) 12%, transparent);
-	}
-	/* A collapsed burst looks like a small pile of prints */
-	.stack :global(.thumb) {
-		box-shadow:
-			4px -4px 0 -1px var(--surface),
-			4px -4px 0 0 var(--border),
-			8px -8px 0 -1px var(--surface),
-			8px -8px 0 0 var(--border);
-	}
-	.frame {
-		background: color-mix(in srgb, var(--d-keep_raw) 6%, transparent);
-	}
-	.meta {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: var(--space-1);
-		font-size: var(--text-sm);
-	}
-	.name {
-		font-family: var(--mono);
-		font-size: 0.75rem;
-		color: var(--muted);
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.burst {
-		border: 1px solid var(--border);
-		background: var(--surface);
-		border-radius: 999px;
-		font-size: 0.72rem;
-		padding: 0 8px;
-		cursor: pointer;
-		white-space: nowrap;
-	}
-</style>
+	{#snippet badges()}
+		{#if photo.decision !== 'undecided'}<DecisionBadge decision={photo.decision} overlay />{/if}
+		{#if photo.shared}<Pill overlay dot="bg-shared"><Share2 class="size-3" />Shared</Pill>{/if}
+	{/snippet}
+	{#snippet corner()}
+		{#if photo.rating > 0}<Pill overlay class="px-1.5"><StarRating value={photo.rating} /></Pill>{/if}
+	{/snippet}
+	{#snippet footer()}
+		<div class="flex items-center justify-between gap-1 text-xs">
+			<span class="truncate font-mono text-muted-foreground">{photo.stem}</span>
+			{#if entry.kind === 'burst'}
+				<Button variant="outline" size="xs" class="rounded-full" onclick={() => cull.toggleBurst(entry.burstId)}>
+					Burst · {entry.frames.length}<ChevronRight />
+				</Button>
+			{:else if entry.kind === 'frame'}
+				<Button variant="outline" size="xs" class="rounded-full" onclick={() => cull.toggleBurst(entry.burstId)}>
+					<ChevronLeft />{entry.index + 1}/{entry.count}{photo.burst_best ? ' · sharpest' : ''}
+				</Button>
+			{/if}
+		</div>
+		{#if details.length}<p class="truncate text-[11px] text-muted-foreground">{details.join(' · ')}</p>{/if}
+	{/snippet}
+</PhotoTile>

@@ -1,51 +1,37 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { APP_NAME } from '$lib/app';
-	import Button from '$lib/ui/Button.svelte';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import Brand from '$lib/components/Brand.svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { cn } from '$lib/utils';
 	import { logout } from './api';
 
 	async function signOut() {
 		await logout();
 		await goto('/login');
 	}
+
+	const links = $derived([
+		{ href: '/', label: 'Events', active: page.url.pathname === '/' || page.url.pathname.startsWith('/events') },
+		{ href: '/security', label: 'Security', active: page.url.pathname === '/security' }
+	]);
 </script>
 
-<nav>
-	<a class="brand" href="/">{APP_NAME}</a>
-	<a href="/" class:active={page.url.pathname === '/' || page.url.pathname.startsWith('/events')}>Events</a>
-	<a href="/security" class:active={page.url.pathname === '/security'}>Security</a>
-	<span class="spacer"></span>
-	<Button variant="ghost" size="sm" onclick={signOut}>Log out</Button>
+<nav class="sticky top-0 z-20 flex h-14 items-center gap-1 border-b bg-background/90 px-4 backdrop-blur sm:px-6">
+	<a href="/" class="mr-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"><Brand /></a>
+	{#each links as l (l.href)}
+		<a
+			href={l.href}
+			aria-current={l.active ? 'page' : undefined}
+			class={cn(
+				'rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+				l.active && 'bg-muted text-foreground'
+			)}>{l.label}</a
+		>
+	{/each}
+	<span class="flex-1"></span>
+	<ThemeToggle />
+	<Button variant="ghost" size="icon" aria-label="Log out" onclick={signOut}><LogOut /></Button>
 </nav>
-
-<style>
-	nav {
-		display: flex;
-		align-items: center;
-		gap: var(--space-4);
-		padding: var(--space-2) var(--space-4);
-		border-bottom: 1px solid var(--border);
-		background: var(--surface);
-		position: sticky;
-		top: 0;
-		z-index: 10;
-	}
-	a {
-		color: var(--muted);
-		text-decoration: none;
-		font-weight: 550;
-	}
-	a.active,
-	a:hover {
-		color: var(--text);
-	}
-	.brand {
-		color: var(--text);
-		font-weight: 800;
-		letter-spacing: -0.02em;
-	}
-	.spacer {
-		flex: 1;
-	}
-</style>

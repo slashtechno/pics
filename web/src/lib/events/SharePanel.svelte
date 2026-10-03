@@ -1,17 +1,25 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
+	import Copy from '@lucide/svelte/icons/copy';
+	import Download from '@lucide/svelte/icons/download';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import Share2 from '@lucide/svelte/icons/share-2';
 	import QRCode from 'qrcode';
+	import Callout from '$lib/components/Callout.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import SettingSwitch from '$lib/components/SettingSwitch.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { Input } from '$lib/components/ui/input';
+	import { Separator } from '$lib/components/ui/separator';
+	import * as Sheet from '$lib/components/ui/sheet';
 	import { errorMessage } from '$lib/api/client';
-	import Button from '$lib/ui/Button.svelte';
-	import Card from '$lib/ui/Card.svelte';
-	import Dialog from '$lib/ui/Dialog.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
-	import Toggle from '$lib/ui/Toggle.svelte';
+	import { notify } from '$lib/toast';
 	import { rotateLink, updateEvent, type EventOut } from './api';
 
 	let { event = $bindable(), sharedCount, total }: { event: EventOut; sharedCount: number; total: number } = $props();
 
 	let qr = $state('');
-	let error = $state('');
 	let copied = $state(false);
 	let confirmRotate = $state(false);
 	let showQr = $state(false);
@@ -20,12 +28,14 @@
 		QRCode.toDataURL(event.share_url, { width: 640, margin: 1 }).then((url) => (qr = url));
 	});
 
+	/** Saves one setting. Returns false on failure so the switch flips back. */
 	async function save(patch: Partial<Pick<EventOut, 'link_active' | 'watermark' | 'gallery' | 'reduce_downloads'>>) {
-		error = '';
 		try {
 			event = await updateEvent(event.id, patch);
+			return true;
 		} catch (e) {
-			error = errorMessage(e);
+			notify('error', errorMessage(e));
+			return false;
 		}
 	}
 
@@ -33,8 +43,9 @@
 		confirmRotate = false;
 		try {
 			event = await rotateLink(event.id);
+			notify('success', 'New share link made. The old one no longer works.');
 		} catch (e) {
-			error = errorMessage(e);
+			notify('error', errorMessage(e));
 		}
 	}
 
@@ -45,87 +56,70 @@
 	}
 </script>
 
-<Card title="Sharing">
-	<p class="summary"><b>{sharedCount}</b> of {total} photos shared. Strangers only ever see shared photos.</p>
-	<Toggle checked={event.link_active} label="Share link on" onchange={(v) => save({ link_active: v })} />
-	<Toggle
-		checked={event.gallery}
-		label="Gallery"
-		hint="Guests can browse all shared photos, e.g. if their face isn't in them."
-		onchange={(v) => save({ gallery: v })}
-	/>
-	<Toggle
-		checked={event.reduce_downloads}
-		label="Smaller downloads (recommended)"
-		hint="Guests get a 2400px copy; you keep the originals."
-		onchange={(v) => save({ reduce_downloads: v })}
-	/>
-	<Toggle checked={event.watermark} label="Watermark downloads" onchange={(v) => save({ watermark: v })} />
-	<a class="small" href="/api/watermark.png" download>Download watermark (for RapidRAW etc.)</a>
-	<div class="url">
-		<input readonly value={event.share_url} aria-label="Share link" onfocus={(e) => e.currentTarget.select()} />
-		<Button size="sm" onclick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
-	</div>
-	{#if qr}
-		<button class="qr" onclick={() => (showQr = true)} title="Show big, for people at the event">
-			<img src={qr} alt="QR code for the share link" />
-		</button>
-	{/if}
-	{#if !event.link_active}<Notice tone="info">The link is off: it shows nothing until you turn it on.</Notice>{/if}
-	{#if error}<Notice tone="error">{error}</Notice>{/if}
-	<div><Button size="sm" variant="ghost" onclick={() => (confirmRotate = true)}>New link…</Button></div>
-</Card>
+<Sheet.Root>
+	<Sheet.Trigger>
+		{#snippet child({ props })}
+			<Button {...props} variant="outline">
+				<Share2 />Share
+				{#if event.link_active}<span class="size-1.5 rounded-full bg-shared" title="Link is on"></span>{/if}
+			</Button>
+		{/snippet}
+	</Sheet.Trigger>
+	<Sheet.Content side="right" class="data-[side=right]:w-full sm:max-w-md">
+		<Sheet.Header>
+			<Sheet.Title>Sharing</Sheet.Title>
+			<Sheet.Description>
+				<b class="text-foreground">{sharedCount}</b> of {total} photos shared. Strangers only ever see shared photos.
+			</Sheet.Description>
+		</Sheet.Header>
+		<div class="grid content-start gap-4 overflow-y-auto px-4 pb-4">
+			<SettingSwitch bind:checked={event.link_active} label="Share link on" onchange={(v) => save({ link_active: v })} />
+			<SettingSwitch
+				bind:checked={event.gallery}
+				label="Gallery"
+				hint="Guests can browse all shared photos, e.g. if their face isn't in them."
+				onchange={(v) => save({ gallery: v })}
+			/>
+			<SettingSwitch
+				bind:checked={event.reduce_downloads}
+				label="Smaller downloads (recommended)"
+				hint="Guests get a 2400px copy; you keep the originals."
+				onchange={(v) => save({ reduce_downloads: v })}
+			/>
+			<SettingSwitch bind:checked={event.watermark} label="Watermark downloads" onchange={(v) => save({ watermark: v })} />
+			<a class="inline-flex items-center gap-1.5 text-sm text-primary underline-offset-4 hover:underline" href="/api/watermark.png" download>
+				<Download class="size-3.5" />Download watermark (for RapidRAW etc.)
+			</a>
+			<Separator />
+			{#if !event.link_active}<Callout tone="info">The link is off: it shows nothing until you turn it on.</Callout>{/if}
+			<div class="flex gap-2">
+				<Input readonly value={event.share_url} aria-label="Share link" class="font-mono text-xs" onfocus={(e) => e.currentTarget.select()} />
+				<Button variant="outline" onclick={copy}>{#if copied}<Check />Copied{:else}<Copy />Copy{/if}</Button>
+			</div>
+			{#if qr}
+				<button
+					class="w-36 cursor-zoom-in rounded-lg bg-white p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+					onclick={() => (showQr = true)}
+					title="Show big, for people at the event"
+				>
+					<img src={qr} alt="QR code for the share link" class="block w-full [image-rendering:pixelated]" />
+				</button>
+			{/if}
+			<div><Button variant="ghost" size="sm" onclick={() => (confirmRotate = true)}><RefreshCw />New link…</Button></div>
+		</div>
+	</Sheet.Content>
+</Sheet.Root>
 
-<Dialog bind:open={confirmRotate} title="Make a new share link?">
+<ConfirmDialog bind:open={confirmRotate} title="Make a new share link?" confirmLabel="Make new link" destructive onconfirm={rotate}>
 	<p>The current link and QR code stop working immediately. Anyone you gave them to will need the new one.</p>
-	{#snippet actions()}
-		<Button onclick={() => (confirmRotate = false)}>Cancel</Button>
-		<Button variant="danger" onclick={rotate}>Make new link</Button>
-	{/snippet}
-</Dialog>
+</ConfirmDialog>
 
-<Dialog bind:open={showQr} title={event.name} wide>
-	<img class="big" src={qr} alt="QR code for the share link" />
-	<p class="muted">Scan to find your photos</p>
-</Dialog>
-
-<style>
-	.summary {
-		margin: 0;
-	}
-	.small {
-		font-size: var(--text-sm);
-	}
-	.url {
-		display: flex;
-		gap: var(--space-2);
-	}
-	.url input {
-		flex: 1;
-		min-width: 0;
-		padding: 4px 8px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--surface-2);
-		font-family: var(--mono);
-		font-size: 0.75rem;
-	}
-	.qr {
-		border: 0;
-		padding: 0;
-		background: #fff;
-		border-radius: var(--radius);
-		cursor: zoom-in;
-		width: 140px;
-	}
-	.qr img,
-	.big {
-		width: 100%;
-		display: block;
-		image-rendering: pixelated;
-	}
-	.big {
-		background: #fff;
-		border-radius: var(--radius);
-	}
-</style>
+<Dialog.Root bind:open={showQr}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{event.name}</Dialog.Title>
+			<Dialog.Description>Scan to find your photos</Dialog.Description>
+		</Dialog.Header>
+		<img src={qr} alt="QR code for the share link" class="w-full rounded-lg bg-white [image-rendering:pixelated]" />
+	</Dialog.Content>
+</Dialog.Root>

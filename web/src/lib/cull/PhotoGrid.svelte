@@ -1,5 +1,8 @@
 <script lang="ts">
-	import EmptyState from '$lib/ui/EmptyState.svelte';
+	import Images from '@lucide/svelte/icons/images';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import PhotoGrid from '$lib/components/PhotoGrid.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import type { Cull } from './cull.svelte';
 	import Tile from './Tile.svelte';
 
@@ -18,19 +21,16 @@
 </script>
 
 {#if cull.loaded && cull.entries.length === 0}
-	<EmptyState title="Nothing here">No photos match this filter.</EmptyState>
+	<EmptyState title="Nothing here" icon={Images}>
+		No photos match this filter.
+		{#snippet action()}
+			<Button variant="outline" onclick={() => cull.setFilter('all')}>Show all photos</Button>
+		{/snippet}
+	</EmptyState>
 {:else}
-	<div class="grid" role="grid" bind:this={grid}>
+	<PhotoGrid bind:ref={grid}>
 		{#each cull.entries as entry (entry.kind === 'burst' ? `b${entry.burstId}` : entry.photo.id)}
 			<Tile {entry} {cull} />
 		{/each}
-	</div>
+	</PhotoGrid>
 {/if}
-
-<style>
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-		gap: var(--space-2);
-	}
-</style>

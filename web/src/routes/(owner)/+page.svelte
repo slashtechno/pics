@@ -1,16 +1,22 @@
 <script lang="ts">
+	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { errorMessage } from '$lib/api/client';
+	import Callout from '$lib/components/Callout.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import LoadingList from '$lib/components/LoadingList.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import PageShell from '$lib/components/PageShell.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import EventCard from '$lib/events/EventCard.svelte';
 	import NewEventForm from '$lib/events/NewEventForm.svelte';
 	import { createEvent, listEvents, type EventOut } from '$lib/events/api';
-	import Card from '$lib/ui/Card.svelte';
-	import EmptyState from '$lib/ui/EmptyState.svelte';
-	import Notice from '$lib/ui/Notice.svelte';
-	import Spinner from '$lib/ui/Spinner.svelte';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
 
 	let events = $state<EventOut[] | null>(null);
 	let error = $state('');
+	let creating = $state(false);
 
 	const load = () => listEvents().then((e) => (events = e), (e) => (error = errorMessage(e)));
 	$effect(() => {
@@ -18,36 +24,33 @@
 	});
 </script>
 
-<main class="page">
-	<header>
-		<h1>Events</h1>
-		<TrashSummary />
-	</header>
-	{#if error}<Notice tone="error">{error}</Notice>{/if}
-	{#if events === null}
-		<Spinner />
-	{:else if events.length === 0}
-		<EmptyState title="No events yet">
+<PageShell>
+	<PageHeader title="Events">
+		{#snippet actions()}
+			<Button onclick={() => (creating = true)}><Plus />New event</Button>
+		{/snippet}
+	</PageHeader>
+	<TrashSummary />
+	{#if error}<Callout tone="error">{error}</Callout>{/if}
+	{#if events === null && !error}
+		<LoadingList rows={3} class="h-28" />
+	{:else if events?.length === 0}
+		<EmptyState title="No events yet" icon={CalendarPlus}>
 			Create one here, or import a memory card with the import page on your Mac.
+			{#snippet action()}
+				<Button onclick={() => (creating = true)}><Plus />Create your first event</Button>
+			{/snippet}
 		</EmptyState>
-	{:else}
-		<div class="grid">
+	{:else if events}
+		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 			{#each events as event (event.id)}<EventCard {event} />{/each}
 		</div>
 	{/if}
-	<Card title="New event">
-		<NewEventForm create={(name, date) => createEvent(name, date).then(load)} />
-	</Card>
-</main>
+</PageShell>
 
-<style>
-	header {
-		display: grid;
-		gap: var(--space-2);
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-		gap: var(--space-4);
-	}
-</style>
+<Dialog.Root bind:open={creating}>
+	<Dialog.Content>
+		<Dialog.Header><Dialog.Title>New event</Dialog.Title></Dialog.Header>
+		<NewEventForm create={(name, date) => createEvent(name, date).then(load).then(() => (creating = false))} />
+	</Dialog.Content>
+</Dialog.Root>

@@ -1,5 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { errorMessage } from '$lib/api/client';
+import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
 import { buildEntries, entryPhoto } from './entries';
 import { FILTERS, hasJpeg, isKept, refusal, type FilterId } from './labels';
@@ -16,7 +17,6 @@ export class Cull {
 	zoom = $state(false);
 	autoAdvance = $state(true);
 	columns = $state(1); // set by the grid, for ↑/↓
-	notice = $state<{ tone: 'error' | 'success' | 'info'; text: string } | null>(null);
 	loaded = $state(false);
 
 	constructor(public eventId: number) {}
@@ -53,7 +53,6 @@ export class Cull {
 		const next = Math.max(0, Math.min(this.order.length - 1, (i < 0 ? 0 : i) + delta));
 		this.cursor = this.order[next];
 		this.zoom = false;
-		this.notice = null;
 	}
 
 	/** In the grid: one row. In the loupe: the next burst or lone photo. */
@@ -116,7 +115,6 @@ export class Cull {
 	/** Optimistic: show the change now, put it back if the server refuses. */
 	private async change(targets: PhotoOut[], patch: Patch, advance: boolean) {
 		if (!targets.length) return;
-		this.notice = null;
 		const before = new Map(targets.map((p) => [p.id, { ...p }]));
 		const next = advance ? this.neighbour() : null;
 		for (const p of targets) {
@@ -145,7 +143,7 @@ export class Cull {
 	}
 
 	say(tone: 'error' | 'success' | 'info', text: string) {
-		this.notice = { tone, text };
+		notify(tone, text);
 	}
 
 	private fail(e: unknown) {

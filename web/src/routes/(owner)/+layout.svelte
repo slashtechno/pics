@@ -2,8 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { me } from '$lib/auth/api';
 	import OwnerNav from '$lib/auth/OwnerNav.svelte';
+	import LoadingList from '$lib/components/LoadingList.svelte';
+	import PageShell from '$lib/components/PageShell.svelte';
 	import { info } from '$lib/importer/api';
-	import Spinner from '$lib/ui/Spinner.svelte';
 
 	let { children } = $props();
 	let ready = $state(false);
@@ -27,5 +28,5 @@
 	<OwnerNav />
 	{@render children()}
 {:else}
-	<div class="page"><Spinner /></div>
+	<PageShell><LoadingList rows={2} /></PageShell>
 {/if}
