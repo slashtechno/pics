@@ -1,0 +1,50 @@
+import type { Decision, PhotoOut } from './api';
+
+export const DECISIONS: Record<Decision, { label: string; short: string; key: string; color: string }> = {
+	undecided: { label: 'Undecided', short: 'Undecided', key: 'U', color: 'var(--d-undecided)' },
+	keep_both: { label: 'Keep both', short: 'Both', key: 'B', color: 'var(--d-keep_both)' },
+	keep_jpeg: { label: 'JPEG only', short: 'JPEG', key: 'J', color: 'var(--d-keep_jpeg)' },
+	keep_raw: { label: 'RAW only', short: 'RAW', key: 'R', color: 'var(--d-keep_raw)' },
+	reject: { label: 'Reject', short: 'Reject', key: 'X', color: 'var(--d-reject)' }
+};
+
+export const hasJpeg = (p: PhotoOut) => p.files.some((f) => f.kind === 'jpeg');
+export const hasRaw = (p: PhotoOut) => p.files.some((f) => f.kind === 'raw');
+/** What a stranger can see: the server's rule in share/access.py, mirrored for counts. */
+export const isVisibleToStrangers = (p: PhotoOut) => p.shared && p.decision !== 'reject';
+export const isKept = (p: PhotoOut) => ['keep_both', 'keep_jpeg', 'keep_raw'].includes(p.decision);
+export const isInTrash = (p: PhotoOut) => p.files.some((f) => f.state === 'trashed');
+/** Every file was culled and the trash has since been emptied: only the preview is left. */
+export const isGone = (p: PhotoOut) => p.files.length > 0 && p.files.every((f) => f.state === 'deleted');
+
+/** Why the server would refuse this decision for this photo, or null if it's allowed. */
+export function refusal(p: PhotoOut, d: Decision): string | null {
+	if (d === 'keep_jpeg' && !hasJpeg(p)) return 'This photo has no JPEG, so it can\'t be JPEG only';
+	if (d === 'keep_raw' && !hasRaw(p)) return 'This photo has no RAW, so it can\'t be RAW only';
+	return null;
+}
+
+export type FilterId =
+	| 'all'
+	| 'undecided'
+	| 'flagged'
+	| 'camera'
+	| 'keep_both'
+	| 'keep_jpeg'
+	| 'keep_raw'
+	| 'reject'
+	| 'shared'
+	| 'bursts';
+
+export const FILTERS: { id: FilterId; label: string; test: (p: PhotoOut) => boolean }[] = [
+	{ id: 'all', label: 'All', test: () => true },
+	{ id: 'undecided', label: 'Undecided', test: (p) => p.decision === 'undecided' },
+	{ id: 'flagged', label: 'Flagged exposure', test: (p) => p.exposure !== 'ok' },
+	{ id: 'camera', label: 'Rated in camera', test: (p) => p.camera_rating > 0 },
+	{ id: 'keep_both', label: 'Keep both', test: (p) => p.decision === 'keep_both' },
+	{ id: 'keep_jpeg', label: 'JPEG only', test: (p) => p.decision === 'keep_jpeg' },
+	{ id: 'keep_raw', label: 'RAW only', test: (p) => p.decision === 'keep_raw' },
+	{ id: 'reject', label: 'Rejected', test: (p) => p.decision === 'reject' },
+	{ id: 'shared', label: 'Shared', test: isVisibleToStrangers },
+	{ id: 'bursts', label: 'Bursts only', test: (p) => p.burst_size > 1 }
+];

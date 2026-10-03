@@ -1,0 +1,23 @@
+import '$lib/api/client';
+import {
+	createEventApiEventsPost,
+	deleteEventApiEventsEventIdDelete,
+	listEventsApiEventsGet,
+	readEventApiEventsEventIdGet,
+	rotateShareLinkApiEventsEventIdRotateLinkPost,
+	updateEventApiEventsEventIdPatch
+} from '$lib/api/hub/sdk.gen';
+import type { EventOut, EventPatch } from '$lib/api/hub/types.gen';
+
+export type { EventOut };
+
+export const listEvents = () => listEventsApiEventsGet({ throwOnError: true });
+export const getEvent = (id: number) => readEventApiEventsEventIdGet({ path: { event_id: id }, throwOnError: true });
+export const createEvent = (name: string, date: string) =>
+	createEventApiEventsPost({ body: { name, date }, throwOnError: true });
+export const updateEvent = (id: number, patch: EventPatch) =>
+	updateEventApiEventsEventIdPatch({ path: { event_id: id }, body: patch, throwOnError: true });
+export const rotateLink = (id: number) =>
+	rotateShareLinkApiEventsEventIdRotateLinkPost({ path: { event_id: id }, throwOnError: true });
+export const deleteEvent = (id: number) =>
+	deleteEventApiEventsEventIdDelete({ path: { event_id: id }, throwOnError: true });

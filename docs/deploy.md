@@ -21,7 +21,12 @@ Point a public hostname (for example a Cloudflare tunnel) at the hub, forwarding
 
 ## Backups
 
-Back up the data folder, but not the live `proofs.db` (a copy taken while it's written can be corrupt): snapshot it first with `docker exec proofs proofs snapshot-db /data/backup/proofs.db` and back up that file. `models/` can be skipped; it downloads again. Leave the trash volume out of backups, or emptying the trash frees nothing.
+Don't back up the live `proofs.db` while the hub runs. SQLite writes recent changes to `proofs.db-wal` first and folds them in later, so copying `proofs.db` alone can miss them, and copying mid-write can give a backup that won't open. Either:
+
+- snapshot it while the hub keeps running: `docker exec proofs proofs snapshot-db /data/backup/proofs.db` (SQLite's backup API, same as `sqlite3 proofs.db ".backup"`), then back up that file; or
+- stop the hub, copy `proofs.db` and any `proofs.db-wal`/`-shm` next to it, and start it again.
+
+`models/` can be skipped; it downloads again. Leave the trash volume out of backups, or emptying the trash frees nothing.
 
 ## Recovery
 

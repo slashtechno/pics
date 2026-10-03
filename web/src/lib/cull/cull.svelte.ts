@@ -1,0 +1,154 @@
+import { SvelteSet } from 'svelte/reactivity';
+import { errorMessage } from '$lib/api/client';
+import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
+import { buildEntries, entryPhoto } from './entries';
+import { FILTERS, hasJpeg, isKept, refusal, type FilterId } from './labels';
+
+type Patch = { decision?: Decision; rating?: number; shared?: boolean };
+
+/** Everything the cull screen knows and does. Components read it; only methods here change it. */
+export class Cull {
+	photos = $state<PhotoOut[]>([]);
+	filter = $state<FilterId>('all');
+	cursor = $state<number | null>(null); // photo id
+	expanded = new SvelteSet<number>(); // burst ids shown frame by frame
+	loupe = $state(false);
+	zoom = $state(false);
+	autoAdvance = $state(true);
+	columns = $state(1); // set by the grid, for ↑/↓
+	notice = $state<{ tone: 'error' | 'success' | 'info'; text: string } | null>(null);
+	loaded = $state(false);
+
+	constructor(public eventId: number) {}
+
+	filtered = $derived(this.photos.filter(FILTERS.find((f) => f.id === this.filter)!.test));
+	entries = $derived(buildEntries(this.filtered, this.expanded));
+	order = $derived(this.entries.map((e) => entryPhoto(e).id));
+	current = $derived(this.photos.find((p) => p.id === this.cursor) ?? null);
+	counts = $derived(Object.fromEntries(FILTERS.map((f) => [f.id, this.photos.filter(f.test).length])));
+	pendingFiles = $derived(this.photos.reduce((n, p) => n + p.files.filter((f) => f.state === 'pending').length, 0));
+	/** Every frame of the current photo's burst, regardless of filter, for side-by-side comparison. */
+	burst = $derived(
+		this.current?.burst_id == null ? [] : this.photos.filter((p) => p.burst_id === this.current!.burst_id)
+	);
+
+	async load() {
+		try {
+			this.photos = await listPhotos(this.eventId);
+			this.loaded = true;
+			if (this.cursor === null || !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
+		} catch (e) {
+			this.fail(e);
+		}
+	}
+
+	setFilter(id: FilterId) {
+		this.filter = id;
+		if (this.cursor === null || !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
+	}
+
+	move(delta: number) {
+		if (!this.order.length) return;
+		const i = this.cursor === null ? -1 : this.order.indexOf(this.cursor);
+		const next = Math.max(0, Math.min(this.order.length - 1, (i < 0 ? 0 : i) + delta));
+		this.cursor = this.order[next];
+		this.zoom = false;
+		this.notice = null;
+	}
+
+	/** In the grid: one row. In the loupe: the next burst or lone photo. */
+	moveRow(delta: number) {
+		if (!this.loupe) return this.move(delta * this.columns);
+		const i = this.order.indexOf(this.cursor ?? -1);
+		const group = (id: number) => this.photos.find((p) => p.id === id)?.burst_id ?? `p${id}`;
+		let j = i;
+		while (j + delta >= 0 && j + delta < this.order.length && group(this.order[j + delta]) === group(this.order[i]))
+			j += delta;
+		this.move(j - i + delta);
+	}
+
+	toggleBurst(burstId: number) {
+		if (this.expanded.has(burstId)) this.expanded.delete(burstId);
+		else this.expanded.add(burstId);
+	}
+
+	decide(decision: Decision) {
+		const p = this.current;
+		if (!p) return;
+		const why = refusal(p, decision);
+		if (why) return this.say('error', why);
+		this.change([p], { decision }, this.autoAdvance);
+	}
+
+	rate(rating: number) {
+		if (this.current) this.change([this.current], { rating }, false);
+	}
+
+	toggleShared() {
+		const p = this.current;
+		if (!p) return;
+		if (p.decision === 'reject') return this.say('error', "Rejected photos can't be shared");
+		this.change([p], { shared: !p.shared }, false);
+	}
+
+	/** K: keep the current frame, reject the rest of its burst. */
+	async keepOnlyThis() {
+		const p = this.current;
+		if (!p || this.burst.length < 2) return this.say('info', 'K works on bursts: this photo is on its own');
+		const others = this.burst.filter((f) => f.id !== p.id);
+		await this.change([p], { decision: 'keep_both' }, false);
+		await this.change(others, { decision: 'reject' }, false);
+		this.say('success', `Kept ${p.stem}, rejected ${others.length} other frame${others.length === 1 ? '' : 's'}`);
+	}
+
+	undecidedToJpeg() {
+		return this.change(
+			this.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)),
+			{ decision: 'keep_jpeg' },
+			false
+		);
+	}
+
+	shareAllKept() {
+		return this.change(this.filtered.filter((p) => isKept(p) && !p.shared), { shared: true }, false);
+	}
+
+	/** Optimistic: show the change now, put it back if the server refuses. */
+	private async change(targets: PhotoOut[], patch: Patch, advance: boolean) {
+		if (!targets.length) return;
+		this.notice = null;
+		const before = new Map(targets.map((p) => [p.id, { ...p }]));
+		const next = advance ? this.neighbour() : null;
+		for (const p of targets) {
+			Object.assign(p, patch);
+			if (p.decision === 'reject') p.shared = false; // the server does the same
+		}
+		if (next !== null) this.cursor = next;
+		else if (this.cursor !== null && !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
+		try {
+			if (targets.length === 1) await updatePhoto(targets[0].id, patch);
+			else {
+				const r = await bulkUpdate({ photo_ids: targets.map((p) => p.id), ...patch });
+				if (r.skipped) await this.load(); // the server knows which ones it refused
+			}
+		} catch (e) {
+			for (const p of targets) Object.assign(p, before.get(p.id));
+			this.fail(e);
+		}
+	}
+
+	/** The photo to land on after the current one is decided (it may leave the filter). */
+	private neighbour(): number | null {
+		const i = this.order.indexOf(this.cursor ?? -1);
+		if (i < 0) return null;
+		return this.order[i + 1] ?? this.order[i - 1] ?? null;
+	}
+
+	say(tone: 'error' | 'success' | 'info', text: string) {
+		this.notice = { tone, text };
+	}
+
+	private fail(e: unknown) {
+		this.say('error', errorMessage(e));
+	}
+}
