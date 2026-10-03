@@ -1,10 +1,14 @@
 import io
 import re
+import zipfile
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
 
+from proofs.copyparty import join
 from proofs.hub.ingest.schemas import FileIn, PhotoIn
+from proofs.hub.trash.plan import trash_path
 from tests.conftest import OWNER_PW
 
 PUBLIC_PREFIXES = ("/api/auth/", "/api/share/")
@@ -176,3 +180,57 @@ def test_deleting_an_event_removes_rows_and_previews(hub, event, hub_settings):
     assert hub.delete(f"/api/events/{event['id']}").status_code == 204
     assert not preview_dir.exists()
     assert hub.post("/api/ingest/known", json={"sha256": ["a-jpeg"]}).json() == []  # cascaded
+
+
+def store(hub, copyparty, tmp_path, event, pid, color=(90, 90, 90)):
+    """Put each of the photo's files on the NAS and report it uploaded, like the importer does."""
+    photo = next(p for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid)
+    paths = {}
+    for f in photo["files"]:
+        local = tmp_path / f["name"]
+        local.write_bytes(jpeg_bytes(color))
+        paths[f["kind"]] = copyparty.upload(local, join(event["folder"], f["name"])).path
+        assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": paths[f["kind"]]}).status_code == 204
+    return paths
+
+
+def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, copyparty, tmp_path, cp_settings):
+    pid = register(hub, event["id"], decision="keep_jpeg")
+    paths = store(hub, copyparty, tmp_path, event, pid)
+    raw = next(f for f in hub.get(f"/api/events/{event['id']}/photos").json()[0]["files"] if f["kind"] == "raw")
+    # The NAS move happened, then the hub died before recording it
+    copyparty.move(
+        paths["raw"],
+        trash_path(cp_settings.root, cp_settings.trash_root, SimpleNamespace(id=raw["id"], path=paths["raw"])),
+    )
+
+    result = hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()
+    assert result == {"trashed": 1, "restored": 0, "errors": []}
+    assert hub.get("/api/trash").json()["file_count"] == 1
+
+
+def test_export_one_and_many(hub, event, copyparty, tmp_path):
+    good = register(hub, event["id"], stem="GOOD", sha="g", kinds=("jpeg",))
+    meh = register(hub, event["id"], stem="MEH", sha="m", kinds=("jpeg",))
+    bad = register(hub, event["id"], stem="BAD", sha="b", kinds=("jpeg",), decision="reject")
+    for pid in (good, meh, bad):
+        store(hub, copyparty, tmp_path, event, pid)
+    hub.patch(f"/api/photos/{good}", json={"rating": 5})
+    hub.patch(f"/api/photos/{meh}", json={"rating": 1})
+
+    assert hub.get(f"/api/photos/{good}/export/full").content == jpeg_bytes()  # the camera file, untouched
+    small = Image.open(io.BytesIO(hub.get(f"/api/photos/{good}/export/instagram").content))
+    assert small.size == (64, 48) and not small.getexif().get(0x8825)  # never upscaled, no GPS tag
+    assert hub.get(f"/api/photos/{bad}/export/full").status_code == 404
+
+    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "full", "min_rating": 4})
+    assert z.headers["content-disposition"].endswith('.zip"')
+    assert zipfile.ZipFile(io.BytesIO(z.content)).namelist() == ["GOOD.jpg"]
+    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "instagram"})
+    assert sorted(zipfile.ZipFile(io.BytesIO(z.content)).namelist()) == ["GOOD.jpg", "MEH.jpg"]  # BAD is rejected
+    assert (
+        hub.get(
+            f"/api/events/{event['id']}/export", params={"target": "full", "min_rating": 5, "ids": str(meh)}
+        ).status_code
+        == 404
+    )

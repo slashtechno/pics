@@ -64,6 +64,11 @@ class HubSettings(_Base):
         ge=0,
         description="Days culled files stay restorable in the trash before they're deleted for good. 0: only when you press Empty trash.",
     )
+    backups_keep: int = Field(
+        7,
+        ge=0,
+        description="Daily database snapshots kept in `<data dir>/backups`. 0: no automatic snapshots.",
+    )
     alert_urls: str = Field(
         "",
         description="Where security alerts go: one or more [Apprise URLs](https://github.com/caronc/apprise/wiki), separated by spaces, e.g. `discord://id/token mailto://user:pass@gmail.com`. Empty: alerts only appear on the Security page.",

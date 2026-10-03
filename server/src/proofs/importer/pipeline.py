@@ -17,7 +17,7 @@ from proofs.analysis.metadata import read_metadata
 from proofs.analysis.preview import THUMB_EDGE, encode_jpeg, load_working_image
 from proofs.copyparty import Copyparty, CopypartyError, join
 from proofs.hub.ingest.schemas import FaceIn, FileIn, PhotoIn
-from proofs.importer.hub_client import HubClient
+from proofs.importer.hub_client import AlreadyImported, HubClient
 
 INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
 _status_lock = threading.Lock()
@@ -41,6 +41,7 @@ class _Upload:
     file_id: int
     local: Path
     sha512_prefix: str
+    resumed: bool = False  # an earlier run may have stored it without telling the hub
 
 
 def hash_file(path: Path) -> tuple[str, str]:
@@ -85,12 +86,15 @@ def run_import(
                 # Imported before. Resume any upload an earlier run didn't finish, analyse nothing.
                 for k, (_, local) in zip(seen, pair.files, strict=True):
                     if k and not k.uploaded and not _nas_path(local, nas_mount, copyparty.root):
-                        uploads.put(_Upload(k.file_id, local, hashes[local][1]))
+                        uploads.put(_Upload(k.file_id, local, hashes[local][1], resumed=True))
                         status.to_upload += 1
                 status.skipped += 1
                 continue
             try:
                 _analyze_one(pair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status)
+            except AlreadyImported:
+                status.skipped += 1
+                continue
             except Exception as e:  # one bad file must not stop the other 499
                 status.errors.append(f"{pair.stem}: {e}")
             status.analyzed += 1
@@ -164,12 +168,26 @@ def _nas_path(local: Path, nas_mount: Path | None, root: str) -> str | None:
 def _upload_worker(uploads: queue.Queue, event_folder: str, hub: HubClient, copyparty: Copyparty, status: Status):
     while (item := uploads.get()) is not None:
         try:
-            path = _upload_verified(item, event_folder, copyparty)
+            path = (item.resumed and _stored_copy(item, event_folder, copyparty)) or _upload_verified(
+                item, event_folder, copyparty
+            )
             hub.mark_uploaded(item.file_id, path)
             with _status_lock:  # `+=` isn't atomic across the upload threads
                 status.uploaded += 1
         except Exception as e:
             status.errors.append(f"upload {item.local.name}: {e}")
+
+
+def _stored_copy(item: _Upload, event_folder: str, copyparty: Copyparty) -> str | None:
+    """Where this file already sits in the event folder, if a run died after the move but before telling
+    the hub. Uploading it again would leave a second copy."""
+    names = {item.local.name, f"{item.local.stem}-{item.file_id}{item.local.suffix}"}
+    size = item.local.stat().st_size
+    for f in copyparty.list_files(event_folder):
+        path = join(event_folder, f["name"])
+        if f["name"] in names and f["size"] == size and copyparty.sha512_of(path) == item.sha512_prefix:
+            return path
+    return None
 
 
 def _upload_verified(item: _Upload, event_folder: str, copyparty: Copyparty, attempts: int = 3) -> str:

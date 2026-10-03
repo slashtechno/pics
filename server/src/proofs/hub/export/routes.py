@@ -1,0 +1,136 @@
+"""Take photos out of proofs for Google Photos or Instagram: one JPEG, or a zip of many.
+
+`full` is the camera JPEG untouched (the JPEG embedded in the RAW if that's all that was kept), so
+Google Photos keeps full quality and the capture date. `instagram` is smaller, without camera metadata,
+and carries the event's watermark. Rejected photos are never exported.
+"""
+
+import io
+import re
+import zipfile
+from collections.abc import Iterator
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response, StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from proofs.analysis.metadata import extract_preview, read_metadata_bytes
+from proofs.analysis.preview import open_jpeg
+from proofs.config import HubSettings
+from proofs.copyparty import Copyparty
+from proofs.hub.db import get_db
+from proofs.hub.deps import get_copyparty, get_settings
+from proofs.hub.events.models import Event
+from proofs.hub.events.routes import get_event
+from proofs.hub.photos.models import Decision, FileState, Photo
+from proofs.hub.photos.routes import get_photo
+from proofs.hub.share.render import render
+from proofs.hub.share.watermark import settings_watermark
+
+router = APIRouter(tags=["export"])
+
+Target = Literal["full", "instagram"]
+INSTAGRAM_EDGE = 2048  # Instagram shows at most 1440 px wide; this leaves room for its own recompression
+
+
+def _jpeg_bytes(photo: Photo, copyparty: Copyparty) -> bytes:
+    jpeg, raw = photo.file("jpeg"), photo.file("raw")
+    if jpeg and jpeg.state == FileState.present:
+        return copyparty.read(jpeg.path)
+    if raw and raw.state == FileState.present:
+        data = copyparty.read(raw.path)
+        return extract_preview(data, read_metadata_bytes(data).preview_tag)
+    raise HTTPException(404, f"{photo.stem} has no file on the NAS to export")
+
+
+def export_jpeg(photo: Photo, target: Target, copyparty: Copyparty, settings: HubSettings, watermark: bool) -> bytes:
+    data = _jpeg_bytes(photo, copyparty)
+    if target == "full":
+        return data
+    mark = settings_watermark(settings) if watermark else None
+    return render(open_jpeg(data, INSTAGRAM_EDGE), mark, settings.artist, reduced=True)
+
+
+@router.get("/photos/{photo_id}/export/{target}", response_class=Response)
+def export_one(
+    target: Target,
+    photo: Photo = Depends(get_photo),
+    db: Session = Depends(get_db),
+    copyparty: Copyparty = Depends(get_copyparty),
+    settings: HubSettings = Depends(get_settings),
+):
+    event = db.get(Event, photo.event_id)
+    if event.is_canary or photo.decision == Decision.reject:
+        raise HTTPException(404, "No such photo")
+    body = export_jpeg(photo, target, copyparty, settings, event.watermark)
+    return Response(
+        body, media_type="image/jpeg", headers={"Content-Disposition": f'attachment; filename="{photo.stem}.jpg"'}
+    )
+
+
+class _Sink(io.RawIOBase):
+    """Collects what zipfile writes so it can be sent as it's produced. Unseekable on purpose: zipfile
+    then writes sizes after each file instead of going back, which a stream can't do."""
+
+    def __init__(self):
+        self.chunks: list[bytes] = []
+        self.pos = 0
+
+    def writable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def write(self, b):
+        self.chunks.append(bytes(b))
+        self.pos += len(b)
+        return len(b)
+
+    def drain(self) -> bytes:
+        out, self.chunks = b"".join(self.chunks), []
+        return out
+
+
+def _zip(
+    photos: list[Photo], target: Target, copyparty: Copyparty, settings: HubSettings, watermark: bool
+) -> Iterator[bytes]:
+    sink, used = _Sink(), set()
+    with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:  # JPEGs don't compress
+        for photo in photos:
+            name = f"{photo.stem}.jpg" if f"{photo.stem}.jpg" not in used else f"{photo.stem}-{photo.id}.jpg"
+            used.add(name)
+            zf.writestr(name, export_jpeg(photo, target, copyparty, settings, watermark))
+            yield sink.drain()
+    yield sink.drain()
+
+
+@router.get("/events/{event_id}/export", response_class=StreamingResponse)
+def export_many(
+    target: Target,
+    min_rating: int = 0,
+    ids: str = "",
+    event: Event = Depends(get_event),
+    db: Session = Depends(get_db),
+    copyparty: Copyparty = Depends(get_copyparty),
+    settings: HubSettings = Depends(get_settings),
+):
+    """A zip of the event's photos rated at least `min_rating`, or of the comma-separated `ids`."""
+    query = select(Photo).where(Photo.event_id == event.id, Photo.decision != Decision.reject)
+    if ids:
+        query = query.where(Photo.id.in_([int(i) for i in ids.split(",") if i.isdigit()]))
+    photos = list(
+        db.scalars(
+            query.where(Photo.rating >= min_rating).options(selectinload(Photo.files)).order_by(Photo.captured_at)
+        )
+    )
+    if not photos:
+        raise HTTPException(404, "No photos match")
+    filename = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{event.name}-{target}").strip("-") + ".zip"
+    return StreamingResponse(
+        _zip(photos, target, copyparty, settings, event.watermark),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

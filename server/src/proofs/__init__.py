@@ -1,7 +1,6 @@
 """Command line entry point. `proofs --help` lists the commands."""
 
 import argparse
-import sqlite3
 import sys
 import webbrowser
 from pathlib import Path
@@ -112,11 +111,7 @@ def _gen(check: bool) -> int:
 
 def _snapshot_db(dest: Path) -> None:
     from proofs.config import hub_settings
+    from proofs.hub.backup import snapshot
 
-    # sqlite's backup API copies a consistent snapshot even while the hub is writing
-    src = sqlite3.connect(hub_settings().data_dir / "proofs.db")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(dest) as out:
-        src.backup(out)
-    src.close()
+    snapshot(hub_settings().data_dir, dest)
     print(f"wrote {dest}")

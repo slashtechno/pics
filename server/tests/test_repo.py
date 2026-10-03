@@ -1,9 +1,12 @@
 """Checks on the repo itself: migrations run both ways and match the models, generated files are current."""
 
-from sqlalchemy import inspect
+from datetime import date
+
+from sqlalchemy import create_engine, inspect
 
 import proofs.hub.models  # noqa: F401  registers every table on Base.metadata
 from proofs import _gen
+from proofs.hub.backup import daily_backup
 from proofs.hub.db import Base, dbmate, make_engine, migrate
 
 
@@ -25,3 +28,14 @@ def test_migrations_match_the_models(tmp_path):
 
 def test_generated_files_are_current():
     assert _gen(check=True) == 0, "run `uv run proofs gen`"
+
+
+def test_daily_backup_is_written_once_and_pruned(tmp_path):
+    migrate(tmp_path)
+    days = [date(2026, 10, d) for d in (1, 2, 3, 4)]
+    assert [daily_backup(tmp_path, keep=3, today=d) for d in days] == [True] * 4
+    assert daily_backup(tmp_path, keep=3, today=days[-1]) is False  # idempotent within a day
+    kept = sorted(p.name for p in (tmp_path / "backups").iterdir())
+    assert kept == ["proofs-2026-10-02.db", "proofs-2026-10-03.db", "proofs-2026-10-04.db"]
+    restored = create_engine(f"sqlite:///{tmp_path / 'backups' / kept[0]}")
+    assert "photos" in inspect(restored).get_table_names()

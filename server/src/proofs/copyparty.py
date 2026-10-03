@@ -59,6 +59,18 @@ class Copyparty:
         self._check(r)
         return [{"name": unquote(f["href"]), "size": f["sz"]} for f in r.json()["files"]]
 
+    def exists(self, path: str) -> bool:
+        folder, _, name = path.rpartition("/")
+        return any(f["name"] == name for f in self.list_files(folder))
+
+    def sha512_of(self, path: str) -> str:
+        """sha512 prefix of a file already on the NAS, to compare with `sha512_prefix`."""
+        with self.stream(path) as r:
+            h = hashlib.sha512()
+            for chunk in r.iter_bytes(1 << 20):
+                h.update(chunk)
+        return h.hexdigest()[:56]
+
     def upload(self, local: Path, dest_path: str) -> Upload:
         with local.open("rb") as f:
             r = self._http.put(self._url(dest_path), params={"j": ""}, content=f)

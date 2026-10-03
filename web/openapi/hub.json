@@ -1225,6 +1225,75 @@
         ]
       }
     },
+    "/api/events/{event_id}/export": {
+      "get": {
+        "description": "A zip of the event's photos rated at least `min_rating`, or of the comma-separated `ids`.",
+        "operationId": "export_many_api_events__event_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "enum": [
+                "full",
+                "instagram"
+              ],
+              "title": "Target",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_rating",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Min Rating",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Ids",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Many",
+        "tags": [
+          "export"
+        ]
+      }
+    },
     "/api/events/{event_id}/photos": {
       "get": {
         "operationId": "list_photos_api_events__event_id__photos_get",
@@ -1571,6 +1640,54 @@
         "summary": "Update Photo",
         "tags": [
           "photos"
+        ]
+      }
+    },
+    "/api/photos/{photo_id}/export/{target}": {
+      "get": {
+        "operationId": "export_one_api_photos__photo_id__export__target__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "enum": [
+                "full",
+                "instagram"
+              ],
+              "title": "Target",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export One",
+        "tags": [
+          "export"
         ]
       }
     },

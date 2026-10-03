@@ -168,3 +168,24 @@ def test_interrupted_upload_resumes(card, live_hub, owner, copyparty, monkeypatc
     assert all(
         f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
     )
+
+
+def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, owner, copyparty, monkeypatch):
+    event = owner.post("/api/events", json={"name": "Hub died", "date": "2026-10-03"}).json()
+
+    def hub_unreachable(self, file_id, path):
+        raise ConnectionError("hub went away after the move")
+
+    with monkeypatch.context() as m:
+        m.setattr(HubClient, "mark_uploaded", hub_unreachable)
+        first = Status()
+        run_import(card, event["id"], HubClient(live_hub, OWNER_PW), copyparty, MODELS, first)
+    assert len(first.errors) == 7
+    stored = sorted(f["name"] for f in copyparty.list_files(event["folder"]))
+
+    resumed = do_import(card, event["id"], live_hub, copyparty)
+    assert resumed.errors == []
+    assert sorted(f["name"] for f in copyparty.list_files(event["folder"])) == stored
+    assert all(
+        f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
+    )

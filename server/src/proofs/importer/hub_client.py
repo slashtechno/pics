@@ -12,6 +12,10 @@ from proofs.hub.ingest.schemas import (
 from proofs.net import first_reachable
 
 
+class AlreadyImported(Exception):
+    """The hub has this file already, e.g. another import got there first."""
+
+
 class HubClient:
     def __init__(self, url: str, password: str):
         self.url = first_reachable(url.split())
@@ -47,6 +51,8 @@ class HubClient:
             data={"meta": photo.model_dump_json()},
             files={"thumb": ("thumb.jpg", thumb, "image/jpeg"), "large": ("large.jpg", large, "image/jpeg")},
         )
+        if r.status_code == 409:
+            raise AlreadyImported
         return Registered.model_validate(self._ok(r).json())
 
     def mark_uploaded(self, file_id: int, path: str) -> None:

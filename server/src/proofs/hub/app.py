@@ -10,9 +10,11 @@ from proofs.analysis import faces
 from proofs.config import APP_NAME, CopypartySettings, HubSettings
 from proofs.copyparty import Copyparty
 from proofs.hub import auth
+from proofs.hub.backup import start_backups
 from proofs.hub.db import make_engine, migrate
 from proofs.hub.deps import Previews
 from proofs.hub.events.routes import router as events_router
+from proofs.hub.export.routes import router as export_router
 from proofs.hub.ingest.routes import router as ingest_router
 from proofs.hub.photos.routes import router as photos_router
 from proofs.hub.security.canary import ensure_canary
@@ -47,13 +49,22 @@ def create_app(
     app.add_middleware(SecurityHeaders)
     if start_background:
         start_purger(sessions, app.state.copyparty, app.state.previews, settings.trash_days)
+        start_backups(settings.data_dir, settings.backups_keep)
 
     # Two routers so auth can't be forgotten: anything on `owner` requires login.
     public = APIRouter(prefix="/api")
     public.include_router(auth.public_router)
     public.include_router(share_router)
     owner = APIRouter(prefix="/api", dependencies=[Depends(auth.require_owner)])
-    for router in (events_router, photos_router, ingest_router, trash_router, security_router, watermark_router):
+    for router in (
+        events_router,
+        photos_router,
+        export_router,
+        ingest_router,
+        trash_router,
+        security_router,
+        watermark_router,
+    ):
         owner.include_router(router)
     app.include_router(public)
     app.include_router(owner)

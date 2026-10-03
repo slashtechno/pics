@@ -93,8 +93,10 @@ def apply_plan(
         try:
             copyparty.move(move.src, move.dest)
         except CopypartyError as e:
-            result.errors.append(f"{move.name}: {e}")
-            continue
+            # A crash after the move but before the commit leaves the file at its destination already
+            if not (copyparty.exists(move.dest) and not copyparty.exists(move.src)):
+                result.errors.append(f"{move.name}: {e}")
+                continue
         # Record each move as soon as it happens, so a crash mid-way leaves the DB truthful.
         f = db.get(PhotoFile, move.file_id)
         if move.to_trash:

@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from proofs.hub.db import get_db
@@ -70,7 +71,11 @@ def register_photo(
         numbers=[PhotoNumber(number=n) for n in data.numbers],
     )
     db.add(photo)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:  # two imports of the same file at once: the other one won
+        db.rollback()
+        raise HTTPException(409, "Already imported") from None
     previews.save(photo.id, thumb.file.read(), large.file.read())
     db.commit()
     return Registered(photo_id=photo.id, files=[RegisteredFile(id=f.id, sha256=f.sha256) for f in photo.files])

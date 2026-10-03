@@ -26,6 +26,7 @@ Set these as environment variables, or as `NAME=value` lines in `proofs.env` in 
 | `HUB_WATERMARK_FILE` | `None` | Your own watermark PNG (transparent background). Download the one in use from /api/watermark.png. |
 | `HUB_ARTIST` | `` | Written to the EXIF Artist/Copyright tags of public downloads. |
 | `HUB_TRASH_DAYS` | `14` | Days culled files stay restorable in the trash before they're deleted for good. 0: only when you press Empty trash. |
+| `HUB_BACKUPS_KEEP` | `7` | Daily database snapshots kept in `<data dir>/backups`. 0: no automatic snapshots. |
 | `HUB_ALERT_URLS` | `` | Where security alerts go: one or more [Apprise URLs](https://github.com/caronc/apprise/wiki), separated by spaces, e.g. `discord://id/token mailto://user:pass@gmail.com`. Empty: alerts only appear on the Security page. |
 | `HUB_OWNER_OVER_INTERNET` | `False` | Allow the owner login and cull UI through the Cloudflare tunnel or any proxy. Off: owner pages work only on your LAN or tailnet, and the internet sees only share pages. |
 
