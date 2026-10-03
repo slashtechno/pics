@@ -1,7 +1,7 @@
-<!-- Generated from server/src/proofs/config.py by `uv run proofs gen`. Edit that file, not this one. -->
+<!-- Generated from server/src/pics/config.py by `uv run pics gen`. Edit that file, not this one. -->
 # Configuration
 
-Set these in `config.toml` in your user's settings folder for apps, or as environment variables, which win over the file and are how the Docker image is configured. `uv run proofs config` creates the file with permissions that keep other users out (it holds passwords) and prints where it is. In the file, each section below is a table, and a key is the variable name without its prefix, lowercase: `COPYPARTY_URL` is `url` under `[copyparty]`. Settings marked required have no default.
+Set these in `config.toml` in your user's settings folder for apps, or as environment variables, which win over the file and are how the Docker image is configured. `uv run pics config` creates the file with permissions that keep other users out (it holds passwords) and prints where it is. In the file, each section below is a table, and a key is the variable name without its prefix, lowercase: `COPYPARTY_URL` is `url` under `[copyparty]`. Settings marked required have no default.
 
 ```toml
 [copyparty]

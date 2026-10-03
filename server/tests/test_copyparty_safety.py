@@ -4,7 +4,7 @@ the copyparty config before running the app against real photos."""
 import httpx
 import pytest
 
-from proofs.copyparty import CopypartyError, join
+from pics.copyparty import CopypartyError, join
 
 
 @pytest.fixture

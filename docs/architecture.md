@@ -19,20 +19,20 @@ flowchart LR
 
 | Piece | Runs on | Does |
 |---|---|---|
-| Importer (`proofs importer`) | The machine with the memory card | Finds photos, analyses them, registers them with the hub, uploads originals to copyparty |
-| Hub (`proofs hub`) | The NAS, in Docker ([deploy.md](deploy.md)) | Database, cull UI, apply/trash, public share pages, selfie matching |
+| Importer (`pics importer`) | The machine with the memory card | Finds photos, analyses them, registers them with the hub, uploads originals to copyparty |
+| Hub (`pics hub`) | The NAS, in Docker ([deploy.md](deploy.md)) | Database, cull UI, apply/trash, public share pages, selfie matching |
 | copyparty | The NAS | Stores every photo; the hub and importer use a service account that can't delete photos |
 | Web app (`web/`) | Browser | One SvelteKit build serves both the hub's pages and the import page |
 
 ## Why it's split this way
 
-Analysis is heavy and the Pi is slow, so it runs on the Mac while reading the card. Share pages must be up when the Mac sleeps, so the hub lives on the NAS. Both halves share `server/src/proofs/analysis/`.
+Analysis is heavy and the Pi is slow, so it runs on the Mac while reading the card. Share pages must be up when the Mac sleeps, so the hub lives on the NAS. Both halves share `server/src/pics/analysis/`.
 
 The backend is one Python package (FastAPI) because face recognition, OCR and RAW handling are Python libraries, and the hub needs the importer's face code to match selfies. The web app's client is generated from the hub's OpenAPI schema (`web/openapi/`).
 
 ## The database is disposable
 
-The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `proofs reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. The hub snapshots the database daily ([deploy.md](deploy.md#backups)), which keeps decisions and sharing. Sharing is never inferred from folders, so moving a folder can't publish anything.
+The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `pics reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. The hub snapshots the database daily ([deploy.md](deploy.md#backups)), which keeps decisions and sharing. Sharing is never inferred from folders, so moving a folder can't publish anything.
 
 ## How fast
 
@@ -47,8 +47,8 @@ Measured on an M4 MacBook Air, per photo (20 MP Nikon JPEG):
 
 So roughly 1 to 2 s a photo, or 10 to 15 minutes for a 500-photo day. Upload runs alongside; its speed isn't measured. copyparty's own web uploader reaches about 47 MB/s over the direct cable and about 4 MB/s on wifi, and the importer sends three whole files at a time, so expect somewhat less.
 
-A Raspberry Pi would be roughly 6 to 10 times slower than the M4 at analysis (an estimate, not measured), which is why the NAS doesn't do it. Moving imports to a faster server needs no code change: run `proofs importer` there.
+A Raspberry Pi would be roughly 6 to 10 times slower than the M4 at analysis (an estimate, not measured), which is why the NAS doesn't do it. Moving imports to a faster server needs no code change: run `pics importer` there.
 
 ## Code map
 
-`server/src/proofs/` is organised by feature: `analysis/` (shared by both halves), `importer/`, and `hub/<feature>/` with each feature's models, routes and logic together (`events`, `photos`, `ingest`, `trash`, `share`, `security`). `copyparty.py` is the only code that touches the NAS. Schema changes go in `server/db/migrations/` (dbmate, plain SQL, up and down).
+`server/src/pics/` is organised by feature: `analysis/` (shared by both halves), `importer/`, and `hub/<feature>/` with each feature's models, routes and logic together (`events`, `photos`, `ingest`, `trash`, `share`, `security`). `copyparty.py` is the only code that touches the NAS. Schema changes go in `server/db/migrations/` (dbmate, plain SQL, up and down).

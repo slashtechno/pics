@@ -1,1 +1,1 @@
-export const APP_NAME = 'proofs';
+export const APP_NAME = 'pics';

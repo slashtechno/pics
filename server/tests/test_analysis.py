@@ -2,11 +2,11 @@ from datetime import datetime, timedelta
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from proofs.analysis.bursts import Frame, group
-from proofs.analysis.files import find_pairs
-from proofs.analysis.metadata import read_metadata
-from proofs.analysis.numbers import read_numbers
-from proofs.analysis.quality import measure
+from pics.analysis.bursts import Frame, group
+from pics.analysis.files import find_pairs
+from pics.analysis.metadata import read_metadata
+from pics.analysis.numbers import read_numbers
+from pics.analysis.quality import measure
 from tests.conftest import make_photo
 
 T0 = datetime(2026, 10, 3, 12, 0, 0)

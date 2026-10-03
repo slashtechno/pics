@@ -3,8 +3,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
-// In dev, API calls go to the hub (or set PROOFS_API=http://127.0.0.1:5180 to work on the import page).
-const api = process.env.PROOFS_API ?? 'http://127.0.0.1:8000';
+// In dev, API calls go to the hub (or set PICS_API=http://127.0.0.1:5180 to work on the import page).
+const api = process.env.PICS_API ?? 'http://127.0.0.1:8000';
 
 export default defineConfig({
 	plugins: [

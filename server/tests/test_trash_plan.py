@@ -1,5 +1,5 @@
-from proofs.hub.photos.models import Decision, FileState, Photo, PhotoFile
-from proofs.hub.trash.plan import make_plan
+from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
+from pics.hub.trash.plan import make_plan
 
 P, T, W, D = FileState.present, FileState.trashed, FileState.pending, FileState.deleted
 

@@ -1,4 +1,4 @@
-# The hub, for the NAS. Build from this folder: docker build -t proofs-hub .
+# The hub, for the NAS. Build from this folder: docker build -t pics-hub .
 # Works on arm64 (Raspberry Pi 4/5) and amd64 without a compiler: every native dependency ships a wheel.
 
 FROM oven/bun:1 AS web
@@ -20,13 +20,13 @@ COPY server/pyproject.toml server/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY server/ ./
 RUN uv sync --frozen --no-dev
-# Same layout as the repo (server/ next to web/build), which is where proofs/web.py looks
+# Same layout as the repo (server/ next to web/build), which is where pics/web.py looks
 COPY --from=web /app/web/build /app/web/build
 
-RUN useradd --system --uid 10001 proofs && mkdir /data && chown proofs /data
-USER proofs
+RUN useradd --system --uid 10001 pics && mkdir /data && chown pics /data
+USER pics
 ENV HUB_HOST=0.0.0.0 HUB_PORT=8000 HUB_DATA_DIR=/data PATH="/app/server/.venv/bin:$PATH"
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/auth/me')"
-CMD ["proofs", "hub"]
+CMD ["pics", "hub"]

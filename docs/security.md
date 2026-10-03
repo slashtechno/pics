@@ -18,7 +18,7 @@ Downloads have all camera metadata stripped (GPS, serial numbers), carry your wa
 |---|---|
 | Public hostname | Should forward only `/e/…`, `/api/share/…` and static assets, 404 for the rest ([deploy.md](deploy.md)) |
 | Hub | Refuses owner routes and login on any request carrying a proxy header (`CF-Connecting-IP`, `X-Forwarded-For`, …), unless `HUB_OWNER_OVER_INTERNET` is on |
-| Login | One password (12+ characters), 5 tries a minute per IP, `SameSite=Strict` cookie, and same-origin checks on every change |
+| Login | One password (12+ characters), 5 tries a minute per IP, `SameSite=Strict` cookie (marked `Secure` only when `HUB_OWNER_OVER_INTERNET` is on, because owners log in over plain http on the LAN, where a `Secure` cookie is dropped), and same-origin checks on every change |
 
 The hub never trusts `X-Forwarded-For` for a client's address: it can be forged to look like a LAN address.
 
@@ -44,4 +44,4 @@ The hub creates one decoy event, with a live-looking share link that is never sh
 
 ## Biometric data
 
-Face embeddings of everyone photographed are stored in the hub's database. Some places regulate this (Illinois' BIPA, the EU's GDPR). Keep the database private, and delete an event in proofs when you no longer share it: that removes its faces and previews but leaves the photos on the NAS.
+Face embeddings of everyone photographed are stored in the hub's database. Some places regulate this (Illinois' BIPA, the EU's GDPR). Keep the database private, and delete an event in pics when you no longer share it: that removes its faces and previews but leaves the photos on the NAS.

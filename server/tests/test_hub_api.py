@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from proofs.copyparty import join
-from proofs.hub.ingest.schemas import FileIn, PhotoIn
-from proofs.hub.trash.plan import trash_path
+from pics.copyparty import join
+from pics.hub.ingest.schemas import FileIn, PhotoIn
+from pics.hub.trash.plan import trash_path
 from tests.conftest import OWNER_PW
 
 PUBLIC_PREFIXES = ("/api/auth/", "/api/share/")

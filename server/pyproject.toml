@@ -1,5 +1,5 @@
 [project]
-name = "proofs"
+name = "pics"
 version = "0.1.0"
 description = "Cull event photos and let the people in them find their own"
 authors = [
@@ -26,7 +26,7 @@ dependencies = [
 ]
 
 [project.scripts]
-proofs = "proofs:main"
+pics = "pics:main"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]

@@ -2,8 +2,8 @@
 
 | copyparty volume | Holds | Service account | Why |
 |---|---|---|---|
-| `/photos` | One folder per event, files as named on the card | `rwm`, no delete | Without `d`, copyparty refuses deletes, renames instead of overwriting, and won't move onto an existing file. No bug in proofs can destroy a photo here. |
-| `/photos-trash` | Culled files, same folder layout, prefixed with a file id | `rwmd` | The only place proofs may delete. Files reach it only through an apply you confirmed. |
+| `/photos` | One folder per event, files as named on the card | `rwm`, no delete | Without `d`, copyparty refuses deletes, renames instead of overwriting, and won't move onto an existing file. No bug in pics can destroy a photo here. |
+| `/photos-trash` | Culled files, same folder layout, prefixed with a file id | `rwmd` | The only place pics may delete. Files reach it only through an apply you confirmed. |
 
 `copyparty.py` also refuses `delete()` outside the trash volume, before copyparty would. These properties are tested against a real copyparty in `server/tests/test_copyparty_safety.py`.
 

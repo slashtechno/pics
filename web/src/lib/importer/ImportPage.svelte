@@ -27,7 +27,7 @@
 
 	$effect(() => {
 		info().catch(() => {
-			error = 'The import page runs on the computer with the memory card: start it there with `proofs importer`.';
+			error = 'The import page runs on the computer with the memory card: start it there with `pics importer`.';
 		});
 		Promise.all([info(), sources(), hubEvents(), getStatus()])
 			.then(([i, s, e, st]) => {

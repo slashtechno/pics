@@ -9,9 +9,9 @@ import sys
 import time
 from pathlib import Path
 
-from proofs.analysis import faces
-from proofs.analysis.numbers import read_numbers
-from proofs.analysis.preview import load_working_image
+from pics.analysis import faces
+from pics.analysis.numbers import read_numbers
+from pics.analysis.preview import load_working_image
 
 MODELS = Path.home() / ".insightface"
 

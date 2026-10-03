@@ -1,4 +1,4 @@
-# proofs
+# pics
 
 Cull event photos, keep only the files worth keeping, and let the people in them find their own photos by selfie or jersey number, without DMs.
 
@@ -12,7 +12,7 @@ Cull event photos, keep only the files worth keeping, and let the people in them
 Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`brew install exiftool`). Copyparty needs a `photos` service account with `rwm` on a `/photos` volume and `rwmd` on `/photos-trash`; see [docs/storage.md](docs/storage.md) for why.
 
 
-1. Run `uv run --project server proofs config`. It creates the settings file readable only by you (it holds passwords) and prints where it is (on macOS, `~/Library/Application Support/proofs/config.toml`). Fill it in; every setting is in [docs/config.md](docs/config.md), and environment variables override the file.
+1. Run `uv run --project server pics config`. It creates the settings file readable only by you (it holds passwords) and prints where it is (on macOS, `~/Library/Application Support/pics/config.toml`). Fill it in; every setting is in [docs/config.md](docs/config.md), and environment variables override the file.
 
    ```toml
    [copyparty]
@@ -24,22 +24,22 @@ Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`bre
    hub_password = "..."                                   # the hub's login password
    ```
 
-2. Run `uv run --project server proofs importer`. It opens the import page in your browser; everything after that happens there. The first run downloads the face model (about 280 MB).
+2. Run `uv run --project server pics importer`. It opens the import page in your browser; everything after that happens there. The first run downloads the face model (about 280 MB).
 3. Cull and share from the hub's own address, `http://nas.local:8100`.
 
-To run the hub on your Mac instead (development), add a `[hub]` table with `password` (12+ characters) and `secret_key` (`openssl rand -base64 48`), point `hub_url` at `http://127.0.0.1:8000`, and run `uv run --project server proofs hub` in another terminal. Let its first start finish before importing, since both use the same model folder.
+To run the hub on your Mac instead (development), add a `[hub]` table with `password` (12+ characters) and `secret_key` (`openssl rand -base64 48`), point `hub_url` at `http://127.0.0.1:8000`, and run `uv run --project server pics hub` in another terminal. Let its first start finish before importing, since both use the same model folder.
 
 For frontend work, `bun run dev` in `web/` serves the pages with live reload against the running hub.
 
 ## Tests
 
-`uv run --project server pytest`. Tests start their own copyparty. `uv run --project server proofs gen` regenerates docs/config.md and the API schemas after changing settings or routes; a test fails if you forget.
+`uv run --project server pytest`. Tests start their own copyparty. `uv run --project server pics gen` regenerates docs/config.md and the API schemas after changing settings or routes; a test fails if you forget.
 
 ## Docs
 
 | Doc | Covers | Code |
 |---|---|---|
-| [architecture.md](docs/architecture.md) | What runs where, why, and how fast | `server/src/proofs/hub/app.py`, `importer/app.py` |
+| [architecture.md](docs/architecture.md) | What runs where, why, and how fast | `server/src/pics/hub/app.py`, `importer/app.py` |
 | [storage.md](docs/storage.md) | NAS volumes and permissions, trash, backups, duplicates | `copyparty.py`, `hub/trash/` |
 | [importing.md](docs/importing.md) | Analysis: faces, numbers, bursts, exposure, RAW previews | `analysis/`, `importer/pipeline.py` |
 | [web.md](docs/web.md) | The web app: stack, theme, adding components | `web/src/` |

@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from proofs.config import HubSettings
-from proofs.hub.app import create_app
-from proofs.hub.events.models import Event
+from pics.config import HubSettings
+from pics.hub.app import create_app
+from pics.hub.events.models import Event
 from tests.conftest import OWNER_PW, free_port
 
 TUNNEL = {"CF-Connecting-IP": "203.0.113.9"}

@@ -11,8 +11,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-# Before proofs is imported: never let a developer's real settings file leak into a test
-os.environ["PROOFS_CONFIG_FILE"] = str(Path(tempfile.mkdtemp()) / "config.toml")
+# Before pics is imported: never let a developer's real settings file leak into a test
+os.environ["PICS_CONFIG_FILE"] = str(Path(tempfile.mkdtemp()) / "config.toml")
 
 import httpx
 import pytest
@@ -20,9 +20,9 @@ import uvicorn
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from proofs.config import CopypartySettings, HubSettings
-from proofs.copyparty import Copyparty
-from proofs.hub.app import create_app
+from pics.config import CopypartySettings, HubSettings
+from pics.copyparty import Copyparty
+from pics.hub.app import create_app
 
 ADMIN_PW, APP_PW, OWNER_PW = "admin-pw", "app-pw", "owner-password-for-tests"
 
@@ -47,8 +47,8 @@ def wait_for(url: str, timeout: float = 30) -> None:
 @pytest.fixture(autouse=True)
 def fresh_rate_limits():
     """Limiters live for the whole process; every test client looks like the same IP."""
-    from proofs.hub.auth import login_limit
-    from proofs.hub.share.routes import image_limit, search_limit
+    from pics.hub.auth import login_limit
+    from pics.hub.share.routes import image_limit, search_limit
 
     for limit in (login_limit, search_limit, image_limit):
         limit._hits.clear()

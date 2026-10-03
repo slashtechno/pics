@@ -904,7 +904,7 @@ wheels = [
 ]
 
 [[package]]
-name = "proofs"
+name = "pics"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

@@ -7,10 +7,10 @@ from datetime import date
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import create_engine, inspect
 
-import proofs.hub.models  # noqa: F401  registers every table on Base.metadata
-from proofs import _gen
-from proofs.hub.backup import daily_backup
-from proofs.hub.db import Base, dbmate, make_engine, migrate
+import pics.hub.models  # noqa: F401  registers every table on Base.metadata
+from pics import _gen
+from pics.hub.backup import daily_backup
+from pics.hub.db import Base, dbmate, make_engine, migrate
 
 
 def test_migrations_run_down_and_up(tmp_path):
@@ -30,7 +30,7 @@ def test_migrations_match_the_models(tmp_path):
 
 
 def test_generated_files_are_current():
-    assert _gen(check=True) == 0, "run `uv run proofs gen`"
+    assert _gen(check=True) == 0, "run `uv run pics gen`"
 
 
 def test_daily_backup_is_written_once_and_pruned(tmp_path):
@@ -39,13 +39,13 @@ def test_daily_backup_is_written_once_and_pruned(tmp_path):
     assert [daily_backup(tmp_path, keep=3, today=d) for d in days] == [True] * 4
     assert daily_backup(tmp_path, keep=3, today=days[-1]) is False  # idempotent within a day
     kept = sorted(p.name for p in (tmp_path / "backups").iterdir())
-    assert kept == ["proofs-2026-10-02.db", "proofs-2026-10-03.db", "proofs-2026-10-04.db"]
+    assert kept == ["pics-2026-10-02.db", "pics-2026-10-03.db", "pics-2026-10-04.db"]
     restored = create_engine(f"sqlite:///{tmp_path / 'backups' / kept[0]}")
     assert "photos" in inspect(restored).get_table_names()
 
 
 def test_settings_come_from_the_toml_file_and_the_environment_wins(tmp_path, monkeypatch):
-    from proofs.config import CopypartySettings
+    from pics.config import CopypartySettings
 
     file = tmp_path / "config.toml"
     file.write_text(
@@ -61,7 +61,7 @@ def test_settings_come_from_the_toml_file_and_the_environment_wins(tmp_path, mon
 
 
 def test_warns_when_the_settings_file_is_readable_by_others(tmp_path, monkeypatch, capsys):
-    from proofs import config
+    from pics import config
 
     file = tmp_path / "config.toml"
     file.write_text("")
@@ -75,7 +75,7 @@ def test_warns_when_the_settings_file_is_readable_by_others(tmp_path, monkeypatc
 
 
 def test_config_command_creates_a_private_starter_file_once(tmp_path, monkeypatch):
-    from proofs import config
+    from pics import config
 
     file = tmp_path / "nested" / "config.toml"
     monkeypatch.setattr(config, "CONFIG_FILE", file)

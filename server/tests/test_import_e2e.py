@@ -9,10 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from proofs.analysis import faces
-from proofs.importer import pipeline
-from proofs.importer.hub_client import HubClient
-from proofs.importer.pipeline import Status, run_import
+from pics.analysis import faces
+from pics.importer import pipeline
+from pics.importer.hub_client import HubClient
+from pics.importer.pipeline import Status, run_import
 from tests.conftest import OWNER_PW, make_photo, make_raw_for
 
 # insightface's own sample: a group photo, so no real photos ship with the tests
