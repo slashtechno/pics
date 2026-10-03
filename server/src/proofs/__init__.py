@@ -7,7 +7,7 @@ from pathlib import Path
 
 from platformdirs import user_data_dir
 
-from proofs.config import APP_NAME, CONFIG_FILE, warn_if_config_is_readable_by_others
+from proofs.config import APP_NAME, CONFIG_FILE, create_config_file, warn_if_config_is_readable_by_others
 
 GENERATED = {
     "config": Path(__file__).resolve().parents[3] / "docs" / "config.md",
@@ -21,6 +21,7 @@ def main() -> None:
         prog=APP_NAME, description=f"Settings are read from the environment and {CONFIG_FILE}"
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("config", help="create the settings file (if there is none) and print where it is")
     sub.add_parser("hub", help="run the hub: database, cull UI and public share pages")
     sub.add_parser("importer", help="run the import page on this machine and open it in a browser")
     gen = sub.add_parser("gen", help="regenerate docs/config.md and the OpenAPI schemas the web app is typed from")
@@ -33,7 +34,9 @@ def main() -> None:
     args = parser.parse_args()
     warn_if_config_is_readable_by_others()
 
-    if args.command == "hub":
+    if args.command == "config":
+        _config()
+    elif args.command == "hub":
         _run_hub()
     elif args.command == "importer":
         _run_importer()
@@ -43,6 +46,12 @@ def main() -> None:
         _reindex()
     elif args.command == "snapshot-db":
         _snapshot_db(args.dest)
+
+
+def _config() -> None:
+    made = create_config_file()
+    print(f"{'Created' if made else 'Already there'}: {CONFIG_FILE}")
+    print("Edit it with any text editor; the settings are listed in docs/config.md.")
 
 
 def _run_hub() -> None:

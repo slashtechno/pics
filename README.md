@@ -12,7 +12,7 @@ Cull event photos, keep only the files worth keeping, and let the people in them
 Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`brew install exiftool`). Copyparty needs a `photos` service account with `rwm` on a `/photos` volume and `rwmd` on `/photos-trash`; see [docs/storage.md](docs/storage.md) for why.
 
 
-1. Create `~/.config/proofs/config.toml` and `chmod 600` it, since it holds passwords. Every setting is in [docs/config.md](docs/config.md); environment variables override the file.
+1. Run `uv run --project server proofs config`. It creates the settings file readable only by you (it holds passwords) and prints where it is (on macOS, `~/Library/Application Support/proofs/config.toml`). Fill it in; every setting is in [docs/config.md](docs/config.md), and environment variables override the file.
 
    ```toml
    [copyparty]

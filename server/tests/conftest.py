@@ -11,8 +11,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-# Before proofs is imported: never let a developer's real ~/.config/proofs/config.toml leak into a test
-os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
+# Before proofs is imported: never let a developer's real settings file leak into a test
+os.environ["PROOFS_CONFIG_FILE"] = str(Path(tempfile.mkdtemp()) / "config.toml")
 
 import httpx
 import pytest

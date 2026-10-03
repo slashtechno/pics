@@ -6,7 +6,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from platformdirs import user_data_dir
+from platformdirs import user_config_dir, user_data_dir
 from pydantic import Field
 from pydantic_settings import (
     BaseSettings,
@@ -15,8 +15,18 @@ from pydantic_settings import (
 )
 
 APP_NAME = "proofs"
-# ~/.config/proofs/config.toml on every OS (XDG_CONFIG_HOME wins if set), not the macOS Library folder
-CONFIG_FILE = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP_NAME / "config.toml"
+# The OS's own place for per-user app settings (~/.config on Linux, Library/Application Support on macOS,
+# AppData on Windows). PROOFS_CONFIG_FILE points elsewhere, e.g. to keep tests off the real file.
+CONFIG_FILE = Path(os.environ.get("PROOFS_CONFIG_FILE") or Path(user_config_dir(APP_NAME)) / "config.toml")
+SAMPLE_CONFIG = """\
+[copyparty]
+url = "http://nas.local:3923"
+password = "..."
+
+[importer]
+hub_url = "http://nas.local:8100"
+hub_password = "..."
+"""
 
 
 class _Base(BaseSettings):
@@ -127,9 +137,19 @@ ALL_SETTINGS = [CopypartySettings, HubSettings, ImporterSettings]
 
 
 def warn_if_config_is_readable_by_others() -> None:
-    """The file holds passwords. Say so on stderr rather than refuse to start."""
-    if CONFIG_FILE.exists() and CONFIG_FILE.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+    """The file holds passwords. Say so on stderr rather than refuse to start. (Windows has no such mode bits.)"""
+    if sys.platform != "win32" and CONFIG_FILE.exists() and CONFIG_FILE.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
         print(
             f"warning: {CONFIG_FILE} holds passwords but other users can read it. Run: chmod 600 '{CONFIG_FILE}'",
             file=sys.stderr,
         )
+
+
+def create_config_file() -> bool:
+    """Write a starter settings file readable only by you. False, touching nothing, if one exists."""
+    if CONFIG_FILE.exists():
+        return False
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with os.fdopen(os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(SAMPLE_CONFIG)
+    return True

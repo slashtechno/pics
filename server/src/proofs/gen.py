@@ -6,6 +6,7 @@ from pathlib import Path
 
 from proofs.config import (
     ALL_SETTINGS,
+    SAMPLE_CONFIG,
     CopypartySettings,
     HubSettings,
     ImporterSettings,
@@ -17,20 +18,14 @@ def render_config_doc() -> str:
         "<!-- Generated from server/src/proofs/config.py by `uv run proofs gen`. Edit that file, not this one. -->",
         "# Configuration",
         "",
-        "Set these in `~/.config/proofs/config.toml` (`$XDG_CONFIG_HOME/proofs/config.toml` if that is set), or as "
-        "environment variables, which win over the file and are how the Docker image is configured. "
+        "Set these in `config.toml` in your user's settings folder for apps, or as environment variables, which win "
+        "over the file and are how the Docker image is configured. `uv run proofs config` creates the file with "
+        "permissions that keep other users out (it holds passwords) and prints where it is. "
         "In the file, each section below is a table, and a key is the variable name without its prefix, lowercase: "
-        "`COPYPARTY_URL` is `url` under `[copyparty]`. It holds passwords, so `chmod 600` it. "
-        "Settings marked required have no default.",
+        "`COPYPARTY_URL` is `url` under `[copyparty]`. Settings marked required have no default.",
         "",
         "```toml",
-        "[copyparty]",
-        'url = "http://nas.local:3923"',
-        'password = "..."',
-        "",
-        "[importer]",
-        'hub_url = "http://nas.local:8100"',
-        'hub_password = "..."',
+        *SAMPLE_CONFIG.splitlines(),
         "```",
         "",
     ]

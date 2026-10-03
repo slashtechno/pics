@@ -1,6 +1,7 @@
 """Checks on the repo itself: migrations run both ways and match the models, generated files are current."""
 
 import stat
+import sys
 from datetime import date
 
 from pydantic_settings import SettingsConfigDict
@@ -71,3 +72,16 @@ def test_warns_when_the_settings_file_is_readable_by_others(tmp_path, monkeypatc
     file.chmod(stat.S_IRUSR | stat.S_IWUSR)
     config.warn_if_config_is_readable_by_others()
     assert capsys.readouterr().err == ""
+
+
+def test_config_command_creates_a_private_starter_file_once(tmp_path, monkeypatch):
+    from proofs import config
+
+    file = tmp_path / "nested" / "config.toml"
+    monkeypatch.setattr(config, "CONFIG_FILE", file)
+    assert config.create_config_file() is True
+    assert "[copyparty]" in file.read_text()
+    if sys.platform != "win32":
+        assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    file.write_text("mine")
+    assert config.create_config_file() is False and file.read_text() == "mine"
