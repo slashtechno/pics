@@ -1,0 +1,6 @@
+server/.venv
+web/node_modules
+web/.svelte-kit
+web/build
+benchmark-photos
+**/__pycache__

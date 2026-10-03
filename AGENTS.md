@@ -1,0 +1,12 @@
+# Agent notes for proofs
+
+For AI agents, not humans; humans read README.md. Keep this short: one line per rule, details live in docs/.
+
+- Never weaken the storage safety model: the service account has no delete on `/photos`, `copyparty.py` refuses deletes outside the trash volume, and uploads go through `_incoming/` with a checksum. See docs/storage.md.
+- A guest sees a photo only if the link is on, the owner shared it, and it isn't rejected. All of that lives in `hub/share/access.py`; never infer sharing from folders or anything else. See docs/security.md.
+- Owner routes go on the `owner` router in `hub/app.py`; public routes only under `/api/share/` or `/api/auth/`. `test_every_non_public_route_requires_login` enforces it.
+- The database is disposable: anything it holds must be re-derivable by `proofs reindex` or be access state that fails safe (private). See docs/architecture.md.
+- Schema changes: a new dbmate file in `server/db/migrations/` (plain SQL, up and down) plus the SQLAlchemy model; `test_migrations_match_the_models` checks they agree.
+- After changing settings or routes, run `uv run proofs gen` (docs/config.md and `web/openapi/` are generated).
+- Keep it simple: no new ML models or services without the owner asking. Test against a real copyparty (tests start one), never against the real NAS.
+- Never commit photos, faces or databases; `benchmark-photos/` holds real people and is gitignored.

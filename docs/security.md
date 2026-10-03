@@ -1,0 +1,46 @@
+# Security
+
+## Who sees what
+
+A guest sees a photo only when all of these hold:
+
+1. The event's share link is on.
+2. You marked that photo **Shared**. Imported photos never are; rejecting a photo unshares it.
+3. They either matched it (selfie or jersey number), or you turned on the event's gallery, which lists every shared photo.
+
+They reach an event only by its share token (128 bits) and a photo only through a signed link from a search, valid for 7 days. Photo ids never appear in public URLs, so nobody can page through an event. The one place these rules live is `hub/share/access.py`.
+
+Downloads have all camera metadata stripped (GPS, serial numbers), carry your watermark if the event has it on, and are 2400 px unless you turn off "smaller downloads" for that event. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
+
+## Owner pages stay off the internet
+
+| Layer | What it does |
+|---|---|
+| Hub | Refuses owner routes and login on any request carrying a proxy header (`CF-Connecting-IP`, `X-Forwarded-For`, …), unless `HUB_OWNER_OVER_INTERNET` is on |
+| Login | One password (12+ characters), 5 tries a minute per IP, `SameSite=Strict` cookie, and same-origin checks on every change |
+
+The hub never trusts `X-Forwarded-For` for a client's address: it can be forged to look like a LAN address.
+
+Other defences: strict security headers and a hash-based CSP; no published API schema; rate limits on searches and downloads; a size and pixel limit on uploaded selfies; the container runs read-only as an unprivileged user.
+
+## Alerts
+
+Every event below is listed on the Security page. These also push an alert through [Apprise](https://github.com/caronc/apprise/wiki) (Discord, Telegram, email and about 100 more) to the URLs in `HUB_ALERT_URLS`, at most once per kind per 30 minutes:
+
+| Alert | When |
+|---|---|
+| Canary link opened | Someone used a share link that exists only in the database (below) |
+| Login from a new IP | First successful login from an address |
+| Failed logins | 5 within 15 minutes |
+| Link guessing | 30 invalid share or photo links within an hour |
+| Bulk download | 100 downloads from one IP within an hour |
+
+The rules are the `RULES` table in `hub/security/log.py`.
+
+### The canary
+
+The hub creates one decoy event, with a live-looking share link that is never shown or handed out. Anyone who opens it read the database or a backup of it. It's hidden from your event list.
+
+## Biometric data
+
+Face embeddings of everyone photographed are stored in the hub's database. Some places regulate this (Illinois' BIPA, the EU's GDPR). Keep the database private, and delete an event in proofs when you no longer share it: that removes its faces and previews but leaves the photos on the NAS.
