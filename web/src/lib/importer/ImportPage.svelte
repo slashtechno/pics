@@ -37,7 +37,7 @@
 				if (st.phase && st.phase !== 'idle') status = st;
 				ready = true;
 			})
-			.catch((e) => (error ||= `Can't reach the hub: ${errorMessage(e)}`));
+			.catch((e) => (error ||= errorMessage(e)));
 	});
 
 	// Poll for new cards while choosing, and for progress while importing

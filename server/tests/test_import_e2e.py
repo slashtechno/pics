@@ -189,3 +189,16 @@ def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, 
     assert all(
         f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
     )
+
+
+def test_a_wrong_hub_password_is_explained_not_a_500(live_hub, cp_settings, tmp_path):
+    from pics.config import ImporterSettings
+    from pics.importer.app import create_app
+
+    settings = ImporterSettings.model_construct(
+        hub_url=live_hub, hub_password="not-the-password", nas_mount=None, port=0
+    )
+    client = TestClient(create_app(settings, cp_settings, tmp_path))
+    r = client.get("/api/import/events")
+    assert r.status_code == 502
+    assert "rejected the password" in r.json()["detail"] and live_hub in r.json()["detail"]

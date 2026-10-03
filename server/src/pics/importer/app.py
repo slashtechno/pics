@@ -5,13 +5,15 @@ import threading
 from datetime import date
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from pics.analysis.files import JPEG_EXTS, RAW_EXTS
 from pics.config import APP_NAME, CopypartySettings, ImporterSettings
 from pics.copyparty import Copyparty
-from pics.importer.hub_client import HubClient
+from pics.importer.hub_client import HubClient, HubError
 from pics.importer.pipeline import Status, run_import
 from pics.web import mount_spa
 
@@ -116,6 +118,15 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
         return status
 
     app = FastAPI(title=f"{APP_NAME} importer")
+
+    @app.exception_handler(HubError)
+    def hub_said_no(_, e: HubError):
+        return JSONResponse({"detail": str(e)}, status_code=502)
+
+    @app.exception_handler(httpx.TransportError)
+    def hub_unreachable(_, e: httpx.TransportError):
+        return JSONResponse({"detail": f"Can't reach the hub at {settings.hub_url}: {e}"}, status_code=502)
+
     app.include_router(api)
     mount_spa(app)
     return app

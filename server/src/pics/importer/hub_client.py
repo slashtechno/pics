@@ -16,6 +16,10 @@ class AlreadyImported(Exception):
     """The hub has this file already, e.g. another import got there first."""
 
 
+class HubError(RuntimeError):
+    """The hub said no, in words fit to show the person at the import page."""
+
+
 class HubClient:
     def __init__(self, url: str, password: str):
         self.url = first_reachable(url.split())
@@ -24,8 +28,13 @@ class HubClient:
         )
 
     def _ok(self, r: httpx.Response) -> httpx.Response:
+        if r.status_code == 401:
+            raise HubError(
+                f"The hub at {self.url} rejected the password. hub_password in the importer's settings must be "
+                "the same as the hub's login password."
+            )
         if r.is_error:
-            raise RuntimeError(f"hub: {r.request.method} {r.request.url.path} {r.status_code} {r.text[:200]}")
+            raise HubError(f"hub: {r.request.method} {r.request.url.path} {r.status_code} {r.text[:200]}")
         return r
 
     def events(self) -> list[dict]:
