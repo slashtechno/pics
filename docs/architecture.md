@@ -20,7 +20,7 @@ flowchart LR
 | Piece | Runs on | Does |
 |---|---|---|
 | Importer (`proofs importer`) | The machine with the memory card | Finds photos, analyses them, registers them with the hub, uploads originals to copyparty |
-| Hub (`proofs hub`) | The NAS, in Docker (not deployed yet; [deploy.md](deploy.md)) | Database, cull UI, apply/trash, public share pages, selfie matching |
+| Hub (`proofs hub`) | The NAS, in Docker ([deploy.md](deploy.md)) | Database, cull UI, apply/trash, public share pages, selfie matching |
 | copyparty | The NAS | Stores every photo; the hub and importer use a service account that can't delete photos |
 | Web app (`web/`) | Browser | One SvelteKit build serves both the hub's pages and the import page |
 

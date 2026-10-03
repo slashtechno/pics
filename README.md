@@ -11,21 +11,20 @@ Cull event photos, keep only the files worth keeping, and let the people in them
 
 Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`brew install exiftool`). Copyparty needs a `photos` service account with `rwm` on a `/photos` volume and `rwmd` on `/photos-trash`; see [docs/storage.md](docs/storage.md) for why.
 
-For now the hub and the importer both run on your Mac. (The hub belongs on the NAS eventually, so share links work while the Mac sleeps; see [docs/deploy.md](docs/deploy.md).)
 
 1. Put these in `proofs.env` in your config folder (`uv run --project server proofs --help` prints the path). Every setting is in [docs/config.md](docs/config.md).
 
    ```sh
    COPYPARTY_URL="http://10.0.0.2:3923 http://nas.local:3923"  # direct cable first, then LAN
    COPYPARTY_PASSWORD=...           # the photos service account
-   HUB_PASSWORD=...                 # your login, 12+ characters
-   HUB_SECRET_KEY=...               # openssl rand -base64 48
-   IMPORTER_HUB_URL=http://127.0.0.1:8000
-   IMPORTER_HUB_PASSWORD=...        # same as HUB_PASSWORD
+   IMPORTER_HUB_URL=http://nas.local:8100
+   IMPORTER_HUB_PASSWORD=...        # the hub's login password
    ```
 
-2. Start the hub in a terminal and leave it running: `uv run --project server proofs hub`. The cull UI is at http://127.0.0.1:8000. The first start builds the web app and downloads the face model (about 280 MB); let that finish before importing, since the importer uses the same model folder.
-3. To import a memory card, run `uv run --project server proofs importer` in a second terminal. It opens the import page in your browser; everything after that happens there.
+2. Run `uv run --project server proofs importer`. It opens the import page in your browser; everything after that happens there. The first run downloads the face model (about 280 MB).
+3. Cull and share from the hub's own address, `http://nas.local:8100`.
+
+To run the hub on your Mac instead (development), also set `HUB_PASSWORD` (12+ characters) and `HUB_SECRET_KEY` (`openssl rand -base64 48`), point `IMPORTER_HUB_URL` at `http://127.0.0.1:8000`, and run `uv run --project server proofs hub` in another terminal. Let its first start finish before importing, since both use the same model folder.
 
 For frontend work, `bun run dev` in `web/` serves the pages with live reload against the running hub.
 

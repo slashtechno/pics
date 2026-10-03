@@ -1,6 +1,5 @@
 # Running the hub
 
-The hub is meant to run always-on next to copyparty (on the NAS), so share links work while your Mac sleeps. Nothing deploys it automatically yet; this is what it needs.
 
 ## What it needs from copyparty
 
