@@ -4,6 +4,7 @@ Cull event photos, keep only the files worth keeping, and let the people in them
 
 - **Import** (on your Mac): reads the memory card, finds faces, jersey numbers, bursts and bad exposure, and uploads to the NAS (copyparty) with verified checksums.
 - **Cull** (in the browser): keyboard-driven review with bursts stacked. Per photo: keep both, JPEG only, RAW only, or reject. Culled files go to a trash that empties itself after 14 days.
+- **Export**: a zip or share-sheet send of the photos you liked, sized for Google Photos or Instagram ([docs/export.md](docs/export.md)).
 - **Share**: one link and QR code per event. Guests see only photos you explicitly shared, find them by selfie or number, and download a watermarked, smaller copy.
 
 ## Run it
@@ -39,6 +40,7 @@ For frontend work, `bun run dev` in `web/` serves the pages with live reload aga
 | [architecture.md](docs/architecture.md) | What runs where, why, and how fast | `server/src/proofs/hub/app.py`, `importer/app.py` |
 | [storage.md](docs/storage.md) | NAS volumes and permissions, trash, backups, duplicates | `copyparty.py`, `hub/trash/` |
 | [importing.md](docs/importing.md) | Analysis: faces, numbers, bursts, exposure, RAW previews | `analysis/`, `importer/pipeline.py` |
+| [export.md](docs/export.md) | Google Photos and Instagram export | `hub/export/` |
 | [security.md](docs/security.md) | Who can see what, alerts, canary | `hub/auth.py`, `hub/share/`, `hub/security/` |
 | [deploy.md](docs/deploy.md) | Running the hub, exposing share links, backups, recovery | `Dockerfile` |
 | [config.md](docs/config.md) | Every setting (generated) | `config.py` |

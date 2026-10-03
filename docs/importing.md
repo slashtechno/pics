@@ -26,12 +26,7 @@ Scored on four real game photos (`benchmark-photos/`, gitignored), against numbe
 
 Misses are numbers half-hidden by a glove or arm, cut off by the frame edge, or small and dark: two numbers in the night shot flip between found and missed with tiny resizing differences. Numbers smaller than about 40 px in the working image are missed everywhere. Players facing away have no face, so only the whole-frame pass can find them. Rerun the score after changing OCR: `uv run python scripts/ocr_benchmark.py`, with photos named after their numbers (`72-53-75.JPG`).
 
-<details>
-<summary>Why grayscale, and why crops under faces</summary>
-
-RapidOCR's detector missed white digits on some saturated jersey colours when given colour input, and which colour failed depended on channel order. Luma with stretched contrast read them on every colour tested. Jersey fonts are stylised (outlined, two-tone), and a general text model misses most of them in a wide shot; a crop with one big number is much easier. A person detector would also find people facing away, but it's another model to download and keep current, so it was left out on purpose.
-
-</details>
+RapidOCR's detector missed white digits on some saturated colours given colour input, so it reads luma with stretched contrast. Jersey fonts are stylised, so a crop with one big number reads far better than a wide shot. A person detector would also find people facing away; it was left out to avoid another model to maintain.
 
 ## Models
 

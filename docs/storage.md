@@ -9,7 +9,7 @@
 
 ## Import never leaves a broken file under a real name
 
-An interrupted upload leaves a truncated file behind, and the service account can't delete it. So each file is uploaded to `/photos/_incoming/` under a unique name, its checksum is compared with the one copyparty reports, and only then is it moved to its real name. Junk from interrupted uploads can only collect in `_incoming/`; empty it from copyparty's own UI with your admin account. Importing the card again resumes unfinished uploads.
+An interrupted upload leaves a truncated file behind, and the service account can't delete it. So each file is uploaded to `/photos/_incoming/` under a unique name, its checksum is compared with the one copyparty reports, and only then is it moved to its real name. Junk from interrupted uploads can only collect in `_incoming/`; empty it from copyparty's own UI with your admin account.
 
 A file with the same name as one already there (a second camera, a wrapped file counter) is kept as `DSC_0005-<id>.JPG`.
 
@@ -31,12 +31,22 @@ Apply shows what it will move and refuses if anything changed since you looked. 
 
 A "RAW only" photo is shared from the JPEG the camera embeds in the RAW. On a Nikon Z 30 that's full resolution (5568×3712) with the camera's look, but compressed much harder than a Fine JPEG: at 100% it keeps about 86% of the fine texture of the camera JPEG. At the 2400 px guests download, the difference doesn't show. It's a best-effort fallback, not a copy of the original JPEG.
 
+## Safe to re-run
+
+| If this stops halfway | Running it again |
+|---|---|
+| Import (card pulled, hub or wifi down) | Skips files already registered, finishes unfinished uploads, and recognises a file that was stored but never reported, so it isn't uploaded twice |
+| Apply | Moves what's left; a move that already happened before a crash is recorded, not retried |
+| Empty trash or the 14-day purge | Deletes what's left; a file already gone counts as deleted |
+| Database snapshot | Writes under a temporary name, so a half-written snapshot is never kept |
+
 ## Backups
 
 
-### Two T7s
 
+<details>
+<summary>Why not S3</summary>
 
-## Why not S3
+Garage (S3) on the NAS shares copyparty's disk, so it saves no space. S3 has no rename (a move is a copy plus a delete), and the no-delete model would need bucket policies. If photos move to cloud storage, write an S3 version of the methods in `copyparty.py`; nothing else touches storage.
 
-Garage (S3) on the NAS shares the same disk as copyparty, so it adds no space. S3 has no rename (a move is a copy plus a delete), and the no-delete model would have to be rebuilt with bucket policies. If photos ever move to cloud object storage, write an S3 version of the methods in `copyparty.py`; nothing else touches storage.
+</details>

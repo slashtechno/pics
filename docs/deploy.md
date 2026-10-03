@@ -21,16 +21,12 @@ Point a public hostname (for example a Cloudflare tunnel) at the hub, forwarding
 
 ## Backups
 
-Don't back up the live `proofs.db` while the hub runs. SQLite writes recent changes to `proofs.db-wal` first and folds them in later, so copying `proofs.db` alone can miss them, and copying mid-write can give a backup that won't open. Either:
 
-- snapshot it while the hub keeps running: `docker exec proofs proofs snapshot-db /data/backup/proofs.db` (SQLite's backup API, same as `sqlite3 proofs.db ".backup"`), then back up that file; or
-- stop the hub, copy `proofs.db` and any `proofs.db-wal`/`-shm` next to it, and start it again.
-
-`models/` can be skipped; it downloads again. Leave the trash volume out of backups, or emptying the trash frees nothing.
+`docker exec proofs proofs snapshot-db /data/backup/now.db` takes one on demand. `models/` can be skipped; it downloads again. Leave the trash volume out of backups, or emptying the trash frees nothing.
 
 ## Recovery
 
 | Lost | Do |
 |---|---|
-| The database | Restore the latest snapshot as `proofs.db`. With no snapshot: mount the photos volume where the importer runs, set `IMPORTER_NAS_MOUNT`, and run `proofs reindex`. Everything comes back unshared and undecided. |
+| The database | Copy the newest `backups/proofs-*.db` over `proofs.db` (hub stopped). With no snapshot: mount the photos volume where the importer runs, set `IMPORTER_NAS_MOUNT`, and run `proofs reindex`. Everything comes back unshared and undecided. |
 | Previews or face models | Nothing: models download again; previews come back with `proofs reindex` after deleting the affected events. |

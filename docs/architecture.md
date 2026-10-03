@@ -26,13 +26,13 @@ flowchart LR
 
 ## Why it's split this way
 
-Analysis is heavy and the Pi is slow, so it runs where the files already are: the Mac, while reading the card. The share pages must be up when the Mac is asleep, so the hub lives on the NAS. Both halves run the same analysis code (`server/src/proofs/analysis/`), so a faster server can later do imports too: run the importer there and point it at a folder.
+Analysis is heavy and the Pi is slow, so it runs on the Mac while reading the card. Share pages must be up when the Mac sleeps, so the hub lives on the NAS. Both halves share `server/src/proofs/analysis/`.
 
-The backend is one Python package (FastAPI) rather than a TypeScript API plus a Python worker, because face recognition, OCR and RAW handling are Python libraries and the hub needs the same face code as the importer to match selfies. The web app gets a typed client generated from the hub's OpenAPI schema (`web/openapi/`).
+The backend is one Python package (FastAPI) because face recognition, OCR and RAW handling are Python libraries, and the hub needs the importer's face code to match selfies. The web app's client is generated from the hub's OpenAPI schema (`web/openapi/`).
 
 ## The database is disposable
 
-The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `proofs reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. Database snapshots ([deploy.md](deploy.md#backups)) keep decisions and sharing too. Sharing is never inferred from folders, so moving a folder can't publish anything.
+The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `proofs reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. The hub snapshots the database daily ([deploy.md](deploy.md#backups)), which keeps decisions and sharing. Sharing is never inferred from folders, so moving a folder can't publish anything.
 
 ## How fast
 
@@ -45,14 +45,9 @@ Measured on an M4 MacBook Air, per photo (20 MP Nikon JPEG):
 | Jersey numbers (whole frame + one crop per face) | 0.3 s + 0.3 s per face |
 | Everything else (metadata, exposure, hashes, previews) | 0.2 s |
 
-So roughly 1 to 2 s a photo, or 10 to 15 minutes for a 500-photo day. Upload runs alongside. Its speed isn't measured yet; as an estimate, copyparty's own uploader reaches about 47 MB/s over the direct cable (about 3.5 minutes for 10 GB) and wifi measured about 4 MB/s (about 40 minutes). The importer sends three whole files at a time rather than copyparty's parallel chunks, so it may be somewhat slower.
+So roughly 1 to 2 s a photo, or 10 to 15 minutes for a 500-photo day. Upload runs alongside; its speed isn't measured. copyparty's own web uploader reaches about 47 MB/s over the direct cable and about 4 MB/s on wifi, and the importer sends three whole files at a time, so expect somewhat less.
 
-<details>
-<summary>Would a Raspberry Pi 5 (or a faster server) help?</summary>
-
-Only if the NAS does the analysis, which it doesn't by default. Estimates, not measurements: ONNX models on a Pi 4's Cortex-A72 run roughly 6 to 10 times slower than on an M4, so 10 to 20 s a photo (2 to 3 hours for 500). A Pi 5 is about 2 to 3 times faster than a Pi 4, so 40 to 90 minutes. A selfie search embeds one face, about 1 to 2 s on a Pi 4. A Pi 5 also helps uploads over Tailscale, where the Pi 4's CPU limits WireGuard throughput. Moving imports to a faster server needs no code change: run `proofs importer` there.
-
-</details>
+A Raspberry Pi would be roughly 6 to 10 times slower than the M4 at analysis (an estimate, not measured), which is why the NAS doesn't do it. Moving imports to a faster server needs no code change: run `proofs importer` there.
 
 ## Code map
 
