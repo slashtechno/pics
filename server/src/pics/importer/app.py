@@ -1,5 +1,6 @@
 """The import page's API. Runs on the machine with the memory card and binds to localhost only."""
 
+import logging
 import sys
 import threading
 from datetime import date
@@ -119,13 +120,18 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
 
     app = FastAPI(title=f"{APP_NAME} importer")
 
+    log = logging.getLogger("uvicorn.error")  # so the reason also shows in the terminal, not just on the page
+
     @app.exception_handler(HubError)
     def hub_said_no(_, e: HubError):
+        log.warning("%s", e)
         return JSONResponse({"detail": str(e)}, status_code=502)
 
     @app.exception_handler(httpx.TransportError)
     def hub_unreachable(_, e: httpx.TransportError):
-        return JSONResponse({"detail": f"Can't reach the hub at {settings.hub_url}: {e}"}, status_code=502)
+        message = f"Can't reach the hub at {settings.hub_url}: {e}"
+        log.warning("%s", message)
+        return JSONResponse({"detail": message}, status_code=502)
 
     app.include_router(api)
     mount_spa(app)
