@@ -124,3 +124,16 @@ def test_the_event_that_meets_a_rule_is_marked(alerting_hub, webhook):
     owner = TestClient(alerting_hub.app, headers={"Authorization": f"Bearer {OWNER_PW}"})
     events = {e["kind"]: e["alerted"] for e in owner.get("/api/security/events").json()}
     assert events == {"login_ok": False, "login_new_ip": True}
+
+
+@pytest.mark.parametrize("over_internet, secure", [(False, False), (True, True)])
+def test_login_cookie_works_over_plain_http_on_the_lan(hub_settings, cp_settings, over_internet, secure):
+    # The public URL is https, but the owner logs in over http on the LAN or tailnet. A Secure cookie would
+    # be dropped by the browser there, so login would look like it works and then bounce back to the form.
+    settings = hub_settings.model_copy(
+        update={"public_url": "https://pics.example.com", "owner_over_internet": over_internet}
+    )
+    client = TestClient(create_app(settings, cp_settings, start_background=False))
+    cookie = client.post("/api/auth/login", json={"password": OWNER_PW}).headers["set-cookie"].lower()
+    assert ("secure" in cookie) is secure
+    assert "httponly" in cookie and "samesite=strict" in cookie

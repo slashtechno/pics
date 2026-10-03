@@ -93,7 +93,9 @@ def login(
         max_age=SESSION_DAYS * 86400,
         httponly=True,
         samesite="strict",
-        secure=settings.public_url.startswith("https"),
+        # Owners log in over plain http on the LAN or tailnet, where browsers drop a Secure cookie. It only
+        # matters when owner pages are allowed over the internet.
+        secure=settings.owner_over_internet and settings.public_url.startswith("https"),
     )
     return Me(owner=True)
 
