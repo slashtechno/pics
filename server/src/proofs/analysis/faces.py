@@ -4,6 +4,7 @@ The importer embeds every face; the hub embeds one selfie per search. Both must 
 module so the embeddings are comparable.
 """
 
+import math
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,7 @@ class Face:
     box: tuple[float, float, float, float]  # x, y, w, h as fractions of the image
     score: float
     embedding: np.ndarray  # float32[512], L2-normalised
+    roll: float = 0.0  # head tilt in degrees from the eye line; positive = turned clockwise in the image
 
 
 def _model(models_dir: Path):
@@ -57,7 +59,9 @@ def detect(img: Image.Image, models_dir: Path) -> list[Face]:
         if min(x2 - x1, y2 - y1) < MIN_FACE_PX:
             continue
         box = (max(x1, 0) / w, max(y1, 0) / h, (x2 - x1) / w, (y2 - y1) / h)
-        faces.append(Face(box, float(f.det_score), f.normed_embedding.astype(np.float32)))
+        (lx, ly), (rx, ry) = f.kps[0], f.kps[1]  # landmarks: left eye, right eye, nose, mouth corners
+        roll = math.degrees(math.atan2(ry - ly, rx - lx))
+        faces.append(Face(box, float(f.det_score), f.normed_embedding.astype(np.float32), roll))
     return faces
 
 

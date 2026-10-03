@@ -19,11 +19,15 @@ class CopypartySettings(_Base):
     model_config = SettingsConfigDict(env_prefix="COPYPARTY_")
 
     url: str = Field(
-        description="Copyparty base URL, e.g. `http://copyparty:3923` on the NAS's Docker network or the LAN address from a Mac."
+        description="Copyparty base URL. Several, separated by spaces, are tried in order and the first that answers is used, e.g. `http://10.0.0.2:3923 http://nas.local:3923` (direct cable first, then LAN). On the NAS: `http://copyparty:3923`."
     )
     password: str = Field(description="Password of the `photos` service account (rwm, no delete).")
     root: str = Field(
-        "/photos", description="Copyparty volume the service account owns. Event folders and `_trash/` live inside it."
+        "/photos", description="Copyparty volume with the photos. The service account has rwm here: no delete."
+    )
+    trash_root: str = Field(
+        "/photos-trash",
+        description="Separate copyparty volume for culled files. The only place the service account may delete (rwmd).",
     )
 
 
@@ -48,9 +52,18 @@ class HubSettings(_Base):
     port: int = Field(8000, description="Port to bind.")
     watermark_text: str = Field(
         "",
-        description="Text stamped on public downloads when an event has watermarking on, e.g. your Instagram handle.",
+        description="Watermark text, e.g. your Instagram handle. Rendered into a PNG; ignored if HUB_WATERMARK_FILE is set.",
+    )
+    watermark_file: Path | None = Field(
+        None,
+        description="Your own watermark PNG (transparent background). Download the one in use from /api/watermark.png.",
     )
     artist: str = Field("", description="Written to the EXIF Artist/Copyright tags of public downloads.")
+    trash_days: int = Field(
+        14,
+        ge=0,
+        description="Days culled files stay restorable in the trash before they're deleted for good. 0: only when you press Empty trash.",
+    )
     alert_urls: str = Field(
         "",
         description="Where security alerts go: one or more [Apprise URLs](https://github.com/caronc/apprise/wiki), separated by spaces, e.g. `discord://id/token mailto://user:pass@gmail.com`. Empty: alerts only appear on the Security page.",
@@ -64,7 +77,9 @@ class HubSettings(_Base):
 class ImporterSettings(_Base):
     model_config = SettingsConfigDict(env_prefix="IMPORTER_")
 
-    hub_url: str = Field(description="Where the hub runs, e.g. `http://nas.local:8000`.")
+    hub_url: str = Field(
+        description="Where the hub runs, e.g. `http://nas.local:8000`. Several, separated by spaces, are tried in order like COPYPARTY_URL."
+    )
     hub_password: str = Field(description="Same value as the hub's HUB_PASSWORD.")
     nas_mount: Path | None = Field(
         None,

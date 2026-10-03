@@ -41,9 +41,11 @@ def wait_for(url: str, timeout: float = 30) -> None:
 
 @pytest.fixture(scope="session")
 def copyparty_server(tmp_path_factory):
-    """Mirrors the NAS: admin owns `/`, the photos account has rwm (no d) on `/photos`, with `daw` on both."""
+    """Mirrors the NAS: admin owns `/`; the photos account has rwm (no d) on `/photos` and rwmd only on
+    `/photos-trash`; `daw` everywhere."""
     root = tmp_path_factory.mktemp("copyparty")
     (root / "files" / "photos").mkdir(parents=True)
+    (root / "files" / "photos-trash").mkdir(parents=True)
     conf = root / "cp.conf"
     conf.write_text(f"""[global]
   e2dsa
@@ -64,6 +66,13 @@ def copyparty_server(tmp_path_factory):
     rwm: photos
   flags:
     daw
+[/photos-trash]
+  {root / "files" / "photos-trash"}
+  accs:
+    A: admin
+    rwmd: photos
+  flags:
+    daw
 """)
     port = free_port()
     proc = subprocess.Popen(
@@ -82,7 +91,9 @@ def copyparty_server(tmp_path_factory):
 def cp_settings(copyparty_server, request) -> CopypartySettings:
     # Each test gets its own folder inside /photos so tests can't see each other's files.
     name = request.node.name.replace("[", "_").replace("]", "")
-    return CopypartySettings(url=copyparty_server["url"], password=APP_PW, root=f"/photos/{name}")
+    return CopypartySettings(
+        url=copyparty_server["url"], password=APP_PW, root=f"/photos/{name}", trash_root=f"/photos-trash/{name}"
+    )
 
 
 @pytest.fixture
@@ -104,7 +115,7 @@ def hub_settings(tmp_path) -> HubSettings:
 @pytest.fixture
 def hub(hub_settings, cp_settings) -> TestClient:
     """Hub API as the owner (bearer token, like the importer)."""
-    app = create_app(hub_settings, cp_settings, warm_models=False)
+    app = create_app(hub_settings, cp_settings, start_background=False)
     return TestClient(app, headers={"Authorization": f"Bearer {OWNER_PW}"})
 
 
@@ -120,7 +131,10 @@ def live_hub(hub_settings, cp_settings):
     port = free_port()
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(hub_settings, cp_settings, warm_models=False), host="127.0.0.1", port=port, log_level="warning"
+            create_app(hub_settings, cp_settings, start_background=False),
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
         )
     )
     thread = threading.Thread(target=server.run, daemon=True)
@@ -169,7 +183,12 @@ def make_photo(
 
 
 def make_raw_for(jpeg: Path) -> Path:
-    """Stand-in RAW next to a JPEG: different bytes, same name. Its content is never decoded when a JPEG exists."""
-    raw = jpeg.with_suffix(".NEF")
-    raw.write_bytes(b"FAKE-RAW" + jpeg.read_bytes())
-    return raw
+    """Stand-in RAW next to a JPEG: different bytes, same name, with an embedded JPEG (as a real NEF has) that
+    exiftool can extract. exiftool won't write a file named .NEF that isn't one, so write first, rename after."""
+    tmp = jpeg.with_name(jpeg.stem + "-raw.jpg")
+    tmp.write_bytes(jpeg.read_bytes())
+    embedded = jpeg.with_name(jpeg.stem + "-embedded.jpg")
+    Image.open(jpeg).resize((480, 320)).save(embedded, quality=80)
+    subprocess.run(["exiftool", "-q", "-overwrite_original", f"-ThumbnailImage<={embedded}", str(tmp)], check=True)
+    embedded.unlink()
+    return tmp.rename(jpeg.with_suffix(".NEF"))

@@ -13,16 +13,20 @@ if TYPE_CHECKING:
 
 
 class Decision(StrEnum):
+    """Which of a photo's files to keep. Applying a decision moves the others to the trash."""
+
     undecided = "undecided"  # nothing happens to its files
-    keep_raw = "keep_raw"  # worth editing: keep RAW and JPEG
-    keep_jpeg = "keep_jpeg"  # fine as shot: RAW goes to trash
-    reject = "reject"  # both files go to trash
+    keep_both = "keep_both"
+    keep_jpeg = "keep_jpeg"  # fine as shot: the RAW goes
+    keep_raw = "keep_raw"  # the JPEG is no good but the RAW has something: the JPEG goes
+    reject = "reject"  # both go
 
 
 class FileState(StrEnum):
     pending = "pending"  # importer registered it; upload not finished
     present = "present"  # at `path` on the NAS
-    trashed = "trashed"  # at `trash_path` on the NAS
+    trashed = "trashed"  # at `trash_path` in the trash volume; restorable until purged
+    deleted = "deleted"  # purged from the trash. The row stays so re-importing the card skips it.
 
 
 class Photo(Base):
@@ -52,7 +56,8 @@ class Photo(Base):
     numbers: Mapped[list["PhotoNumber"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
 
     def file(self, kind: str) -> "PhotoFile | None":
-        return next((f for f in self.files if f.kind == kind), None)
+        """The photo's JPEG or RAW, unless it never existed or was purged from the trash."""
+        return next((f for f in self.files if f.kind == kind and f.state != FileState.deleted), None)
 
 
 class PhotoFile(Base):
@@ -67,6 +72,7 @@ class PhotoFile(Base):
     state: Mapped[FileState] = mapped_column(default=FileState.pending)
     path: Mapped[str | None]  # copyparty path while present
     trash_path: Mapped[str | None]  # copyparty path while trashed
+    trashed_at: Mapped[datetime | None]  # starts the purge countdown
 
     photo: Mapped[Photo] = relationship(back_populates="files")
 

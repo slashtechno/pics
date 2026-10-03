@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from proofs.analysis import faces as face_model
+from proofs.analysis.preview import open_embedded, open_jpeg
 from proofs.config import HubSettings
 from proofs.copyparty import Copyparty
 from proofs.hub.db import get_db
@@ -28,7 +29,8 @@ from proofs.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from proofs.hub.ratelimit import RateLimit, client_ip
 from proofs.hub.security.log import SecurityLog
 from proofs.hub.share.access import photo_token, public_event, public_photo, visible
-from proofs.hub.share.render import render
+from proofs.hub.share.render import SHARE_EDGE, render
+from proofs.hub.share.watermark import settings_watermark
 
 router = APIRouter(prefix="/share/{share_token}", tags=["share"])
 
@@ -43,6 +45,8 @@ class EventInfo(BaseModel):
     name: str
     date: date
     photo_count: int
+    gallery: bool  # strangers may browse every shared photo
+    has_numbers: bool  # offer the number search only when some shared photo has one
 
 
 class SharePhoto(BaseModel):
@@ -71,7 +75,23 @@ def _result(photos: list[Photo], secret: str, scores: dict[int, float] | None = 
 @router.get("")
 def event_info(event: Event = Depends(shared_event), db: Session = Depends(get_db)) -> EventInfo:
     count = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
-    return EventInfo(name=event.name, date=event.date, photo_count=count)
+    numbers = db.scalar(
+        select(func.count()).select_from(PhotoNumber).join(Photo).where(Photo.event_id == event.id, visible())
+    )
+    return EventInfo(
+        name=event.name, date=event.date, photo_count=count, gallery=event.gallery, has_numbers=numbers > 0
+    )
+
+
+@router.get("/gallery", dependencies=[Depends(search_limit)])
+def gallery(
+    event: Event = Depends(shared_event), db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)
+) -> SearchResult:
+    """Every shared photo, for events the owner opened up; for people whose face isn't in their photos."""
+    if not event.gallery:
+        raise HTTPException(404, "This event has no gallery. Search by selfie instead.")
+    photos = db.scalars(select(Photo).where(Photo.event_id == event.id, visible()).order_by(Photo.captured_at))
+    return _result(list(photos), settings.secret_key)
 
 
 def _open_selfie(data: bytes) -> Image.Image:
@@ -142,6 +162,18 @@ def search_number(
     return _result(list(photos), settings.secret_key)
 
 
+def _share_source(photo: Photo, variant: str, copyparty: Copyparty, previews: Previews, reduced: bool) -> Image.Image:
+    """Best source for what a stranger gets: the camera JPEG, else the JPEG embedded in the RAW
+    (photos kept as RAW only), else the stored preview. The on-screen view always uses the preview."""
+    jpeg, raw = photo.file("jpeg"), photo.file("raw")
+    edge = SHARE_EDGE if reduced else None
+    if variant == "download" and jpeg and jpeg.state == FileState.present:
+        return open_jpeg(copyparty.read(jpeg.path), edge)
+    if variant == "download" and raw and raw.state == FileState.present:
+        return open_embedded(copyparty.read(raw.path), edge)
+    return open_jpeg(previews.path(photo.id, "large").read_bytes(), SHARE_EDGE)
+
+
 @router.get("/photos/{photo_token}/{variant}", response_class=Response, dependencies=[Depends(image_limit)])
 def photo_image(
     photo_token: str,
@@ -159,12 +191,9 @@ def photo_image(
     headers = {"Cache-Control": "private, max-age=3600"}
     if variant == "thumb":
         return Response(previews.path(photo.id, "thumb").read_bytes(), media_type="image/jpeg", headers=headers)
-    jpeg = photo.file("jpeg")
-    if variant == "download" and jpeg and jpeg.state == FileState.present:
-        source = copyparty.read(jpeg.path)
-    else:
-        source = previews.path(photo.id, "large").read_bytes()  # RAW-only photos, and the on-screen view
-    body = render(source, settings.watermark_text if event.watermark else "", settings.artist)
+    reduced = variant != "download" or event.reduce_downloads
+    mark = settings_watermark(settings) if event.watermark else None
+    body = render(_share_source(photo, variant, copyparty, previews, reduced), mark, settings.artist, reduced)
     if variant == "download":
         security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'

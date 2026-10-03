@@ -1,20 +1,25 @@
-"""Checks on the repo itself: migrations run both ways, generated files are current."""
+"""Checks on the repo itself: migrations run both ways and match the models, generated files are current."""
 
-from alembic import command
 from sqlalchemy import inspect
 
+import proofs.hub.models  # noqa: F401  registers every table on Base.metadata
 from proofs import _gen
-from proofs.hub.db import alembic_config, make_engine
+from proofs.hub.db import Base, dbmate, make_engine, migrate
 
 
 def test_migrations_run_down_and_up(tmp_path):
-    engine = make_engine(tmp_path)
-    cfg = alembic_config(engine)
-    command.upgrade(cfg, "head")
-    assert "photos" in inspect(engine).get_table_names()
-    command.downgrade(cfg, "base")
-    assert inspect(engine).get_table_names() == ["alembic_version"]
-    command.upgrade(cfg, "head")
+    migrate(tmp_path)
+    dbmate(tmp_path, "rollback")
+    assert set(inspect(make_engine(tmp_path)).get_table_names()) == {"schema_migrations"}
+    migrate(tmp_path)
+
+
+def test_migrations_match_the_models(tmp_path):
+    # The SQL migrations are hand-written; this catches a model column with no migration, or the reverse
+    migrate(tmp_path)
+    db = inspect(make_engine(tmp_path))
+    for table in Base.metadata.sorted_tables:
+        assert {c["name"] for c in db.get_columns(table.name)} == {c.name for c in table.columns}, table.name
 
 
 def test_generated_files_are_current():

@@ -1,22 +1,33 @@
+"""SQLite via SQLAlchemy. The schema comes from plain-SQL dbmate migrations in server/db/migrations/.
+
+The database holds caches (analysis, previews, hashes) and access state (decisions, sharing, links).
+The NAS folders are the truth for what exists; `proofs reindex` rebuilds from them. See docs/architecture.md.
+"""
+
+import shutil
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-from alembic import command
-from alembic.config import Config
 from fastapi import Request
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "db" / "migrations"
 
 
 class Base(DeclarativeBase):
     pass
 
 
+def db_path(data_dir: Path) -> Path:
+    return data_dir / "proofs.db"
+
+
 def make_engine(data_dir: Path) -> Engine:
     data_dir.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(f"sqlite:///{data_dir / 'proofs.db'}")
+    engine = create_engine(f"sqlite:///{db_path(data_dir)}")
 
     @event.listens_for(engine, "connect")
     def _pragmas(conn, _):
@@ -27,15 +38,24 @@ def make_engine(data_dir: Path) -> Engine:
     return engine
 
 
-def alembic_config(engine: Engine) -> Config:
-    cfg = Config()
-    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
-    cfg.attributes["engine"] = engine
-    return cfg
+def dbmate(data_dir: Path, *args: str) -> str:
+    """Run dbmate (installed with the dbmate-bin package) against this hub's database."""
+    binary = shutil.which("dbmate") or str(Path(sys.executable).parent / "dbmate")
+    cmd = [
+        binary,
+        "--url",
+        f"sqlite:{db_path(data_dir)}",
+        "--migrations-dir",
+        str(MIGRATIONS_DIR),
+        "--no-dump-schema",
+        *args,
+    ]
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
 
 
-def migrate(engine: Engine) -> None:
-    command.upgrade(alembic_config(engine), "head")
+def migrate(data_dir: Path) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    dbmate(data_dir, "up")
 
 
 def get_db(request: Request) -> Iterator[Session]:

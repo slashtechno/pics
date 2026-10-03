@@ -6,8 +6,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-# Embedded JPEGs inside RAW files, largest usually first. Nikon: JpgFromRaw is full size.
-PREVIEW_TAGS = ["JpgFromRaw", "PreviewImage", "OtherImage", "ThumbnailImage"]
+# Embedded JPEGs inside RAW files, and the tag exiftool reports each one's size in (Nikon: JpgFromRaw
+# is full size). ThumbnailImage breaks the "<tag>Length" pattern.
+PREVIEW_TAGS = {
+    "JpgFromRaw": "JpgFromRawLength",
+    "PreviewImage": "PreviewImageLength",
+    "OtherImage": "OtherImageLength",
+    "ThumbnailImage": "ThumbnailLength",
+}
 _BATCH = 200  # keeps the argv short enough for Windows
 
 
@@ -37,7 +43,7 @@ def read_metadata(paths: list[Path]) -> dict[Path, Metadata]:
             "-Rating",
             "-Orientation#",
         ]
-        args += [f"-{t}Length" for t in PREVIEW_TAGS] + [str(p) for p in batch]
+        args += [f"-{length}" for length in PREVIEW_TAGS.values()] + [str(p) for p in batch]
         result = subprocess.run(args, capture_output=True, text=True)
         # exiftool exits 1 when one file is unreadable but still prints the rest
         for row in json.loads(result.stdout or "[]"):
@@ -46,7 +52,7 @@ def read_metadata(paths: list[Path]) -> dict[Path, Metadata]:
 
 
 def _parse(row: dict) -> Metadata:
-    lengths = {t: row.get(f"{t}Length", 0) or 0 for t in PREVIEW_TAGS}
+    lengths = {tag: row.get(length, 0) or 0 for tag, length in PREVIEW_TAGS.items()}
     best = max(lengths, key=lambda t: lengths[t])
     return Metadata(
         captured_at=_captured_at(row),
@@ -73,5 +79,13 @@ def _captured_at(row: dict) -> datetime | None:
     return dt
 
 
-def extract_preview(raw: Path, tag: str) -> bytes:
-    return subprocess.run(["exiftool", "-b", f"-{tag}", str(raw)], capture_output=True, check=True).stdout
+def extract_preview(raw: Path | bytes, tag: str) -> bytes:
+    """An embedded JPEG from a RAW file on disk, or from its bytes (piped to exiftool, no temp file)."""
+    source, data = ("-", raw) if isinstance(raw, bytes) else (str(raw), None)
+    return subprocess.run(["exiftool", "-b", f"-{tag}", source], input=data, capture_output=True, check=True).stdout
+
+
+def read_metadata_bytes(raw: bytes) -> Metadata:
+    args = ["exiftool", "-json", "-fast", "-Orientation#", *[f"-{length}" for length in PREVIEW_TAGS.values()], "-"]
+    row = json.loads(subprocess.run(args, input=raw, capture_output=True, check=True).stdout)[0]
+    return _parse(row)

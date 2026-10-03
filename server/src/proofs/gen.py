@@ -45,7 +45,7 @@ def render_openapi() -> dict[str, str]:
 
     cp = CopypartySettings.model_construct(url="http://x", password="x", root="/photos")
     with tempfile.TemporaryDirectory() as tmp:
-        hub = hub_app(HubSettings.model_construct(**_hub_defaults(Path(tmp))), cp, warm_models=False)
+        hub = hub_app(HubSettings.model_construct(**_hub_defaults(Path(tmp))), cp, start_background=False)
         importer = importer_app(
             ImporterSettings.model_construct(hub_url="http://x", hub_password="x", nas_mount=None, port=0),
             cp,

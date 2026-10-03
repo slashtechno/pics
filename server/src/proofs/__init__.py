@@ -1,4 +1,4 @@
-"""Command line entry point: `proofs hub`, `proofs importer`, `proofs gen`, `proofs snapshot-db`."""
+"""Command line entry point. `proofs --help` lists the commands."""
 
 import argparse
 import sqlite3
@@ -26,6 +26,9 @@ def main() -> None:
     sub.add_parser("importer", help="run the import page on this machine and open it in a browser")
     gen = sub.add_parser("gen", help="regenerate docs/config.md and the OpenAPI schemas the web app is typed from")
     gen.add_argument("--check", action="store_true", help="fail if anything generated is out of date")
+    sub.add_parser(
+        "reindex", help="rebuild events from the folders in IMPORTER_NAS_MOUNT, e.g. after losing the database"
+    )
     snap = sub.add_parser("snapshot-db", help="write a consistent copy of the hub database, for backups")
     snap.add_argument("dest", type=Path)
     args = parser.parse_args()
@@ -36,6 +39,8 @@ def main() -> None:
         _run_importer()
     elif args.command == "gen":
         sys.exit(_gen(check=args.check))
+    elif args.command == "reindex":
+        _reindex()
     elif args.command == "snapshot-db":
         _snapshot_db(args.dest)
 
@@ -72,6 +77,19 @@ def _run_importer() -> None:
     webbrowser.open(url)
     models_dir = Path(user_data_dir(APP_NAME)) / "models"
     uvicorn.run(create_app(settings, copyparty_settings(), models_dir), host="127.0.0.1", port=settings.port)
+
+
+def _reindex() -> None:
+    from proofs.config import copyparty_settings, importer_settings
+    from proofs.copyparty import Copyparty
+    from proofs.importer.hub_client import HubClient
+    from proofs.importer.reindex import reindex
+
+    settings = importer_settings()
+    if not settings.nas_mount:
+        raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
+    hub = HubClient(settings.hub_url, settings.hub_password)
+    reindex(settings.nas_mount, hub, Copyparty(copyparty_settings()), Path(user_data_dir(APP_NAME)) / "models")
 
 
 def _gen(check: bool) -> int:

@@ -1,8 +1,8 @@
 """Thin client for the copyparty HTTP API: the only code that touches photos on the NAS.
 
-The service account has rwm but no d. Copyparty then refuses deletes, renames instead of
-overwriting on upload, and refuses to move onto an existing file, so no call here can
-destroy a photo. See docs/storage.md.
+On the photos volume the service account has rwm but no d. Copyparty then refuses deletes, renames
+instead of overwriting on upload, and refuses to move onto an existing file. Only the separate trash
+volume allows delete, and `delete()` refuses any other path too. See docs/storage.md.
 """
 
 import hashlib
@@ -16,6 +16,7 @@ from urllib.parse import quote, unquote, urlparse
 import httpx
 
 from proofs.config import CopypartySettings
+from proofs.net import first_reachable
 
 
 class CopypartyError(Exception):
@@ -43,11 +44,9 @@ def sha512_prefix(f: BinaryIO) -> str:
 class Copyparty:
     def __init__(self, settings: CopypartySettings, timeout: float = 120):
         self.root = settings.root
-        self._http = httpx.Client(
-            base_url=settings.url.rstrip("/"),
-            headers={"PW": settings.password},
-            timeout=timeout,
-        )
+        self.trash_root = settings.trash_root
+        self.url = first_reachable(settings.url.split())
+        self._http = httpx.Client(base_url=self.url, headers={"PW": settings.password}, timeout=timeout)
 
     def _url(self, path: str) -> str:
         return quote(path)
@@ -81,6 +80,13 @@ class Copyparty:
     def move(self, src: str, dest: str) -> None:
         """Move a file. Creates missing folders. Fails if `dest` exists."""
         r = self._http.post(self._url(src), params={"move": dest})
+        self._check(r)
+
+    def delete(self, path: str) -> None:
+        """Delete a file from the trash volume. Anything else is refused here, before copyparty refuses it too."""
+        if not path.startswith(self.trash_root.rstrip("/") + "/"):
+            raise CopypartyError(f"refusing to delete outside the trash volume: {path}")
+        r = self._http.post(self._url(path), params={"delete": ""})
         self._check(r)
 
     def _check(self, r: httpx.Response) -> None:

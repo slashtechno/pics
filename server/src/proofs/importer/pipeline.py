@@ -20,6 +20,8 @@ from proofs.hub.ingest.schemas import FaceIn, FileIn, PhotoIn
 from proofs.importer.hub_client import HubClient
 
 INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
+_status_lock = threading.Lock()
+UPLOAD_WORKERS = 3  # parallel uploads; one stream rarely fills a fast link like the direct cable
 
 
 @dataclass
@@ -70,8 +72,12 @@ def run_import(
         known = hub.known([h[0] for h in hashes.values()])
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
-        uploader = threading.Thread(target=_upload_worker, args=(uploads, event["folder"], hub, copyparty, status))
-        uploader.start()
+        uploaders = [
+            threading.Thread(target=_upload_worker, args=(uploads, event["folder"], hub, copyparty, status))
+            for _ in range(UPLOAD_WORKERS)
+        ]
+        for t in uploaders:
+            t.start()
         status.phase = "analyzing"
         for pair in pairs:
             seen = [known.get(hashes[p][0]) for _, p in pair.files]
@@ -89,8 +95,10 @@ def run_import(
                 status.errors.append(f"{pair.stem}: {e}")
             status.analyzed += 1
         status.phase = "uploading"
-        uploads.put(None)
-        uploader.join()
+        for _ in uploaders:
+            uploads.put(None)  # one stop signal per worker
+        for t in uploaders:
+            t.join()
         status.phase = "done"
     except Exception as e:
         status.errors.append(str(e))
@@ -103,7 +111,11 @@ def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models
     m = raw_meta or jpeg_meta  # the RAW always has full EXIF; an edited or exported JPEG may not
     img = load_working_image(pair.jpeg, pair.raw, raw_meta)
     found = faces.detect(img, models_dir)
-    q = quality.measure(img, [f.box for f in found])
+    boxes = [f.box for f in found]
+    q = quality.measure(img, boxes)
+    # Torso crops for jersey numbers need full resolution; skip that decode when there's nobody in frame
+    full = load_working_image(pair.jpeg, pair.raw, raw_meta, edge=None) if found else None
+    jersey_numbers = numbers.read_numbers(img, full, found)
     files = [
         FileIn(
             kind=kind,
@@ -130,7 +142,7 @@ def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models
             dhash=q.dhash,
             files=files,
             faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in found],
-            numbers=numbers.read_numbers(img),
+            numbers=jersey_numbers,
         ),
         thumb=encode_jpeg(img, THUMB_EDGE, quality=78),
         large=encode_jpeg(img),
@@ -154,7 +166,8 @@ def _upload_worker(uploads: queue.Queue, event_folder: str, hub: HubClient, copy
         try:
             path = _upload_verified(item, event_folder, copyparty)
             hub.mark_uploaded(item.file_id, path)
-            status.uploaded += 1
+            with _status_lock:  # `+=` isn't atomic across the upload threads
+                status.uploaded += 1
         except Exception as e:
             status.errors.append(f"upload {item.local.name}: {e}")
 

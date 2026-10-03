@@ -2,7 +2,7 @@ import re
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -20,12 +20,15 @@ router = APIRouter(prefix="/events", tags=["events"])
 class EventIn(BaseModel):
     name: str
     date: date
+    folder: str | None = Field(None, pattern=r"^[^/\\]+$")  # existing folder name in the photos volume (reindex)
 
 
 class EventPatch(BaseModel):
     name: str | None = None
     link_active: bool | None = None
+    gallery: bool | None = None
     watermark: bool | None = None
+    reduce_downloads: bool | None = None
 
 
 class EventOut(BaseModel):
@@ -34,7 +37,9 @@ class EventOut(BaseModel):
     date: date
     folder: str
     link_active: bool
+    gallery: bool
     watermark: bool
+    reduce_downloads: bool
     share_url: str
     photo_count: int
     undecided_count: int
@@ -61,7 +66,9 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         date=event.date,
         folder=event.folder,
         link_active=event.link_active,
+        gallery=event.gallery,
         watermark=event.watermark,
+        reduce_downloads=event.reduce_downloads,
         share_url=f"{settings.public_url.rstrip('/')}/e/{event.share_token}",
         photo_count=sum(counts.values()),
         undecided_count=counts.get(Decision.undecided, 0),
@@ -82,11 +89,16 @@ def create_event(
     settings: HubSettings = Depends(get_settings),
     copyparty=Depends(get_copyparty),
 ) -> EventOut:
-    # Folder names stay readable in copyparty: "2026-10-03 Championship game"
-    base = f"{body.date.isoformat()} {re.sub(r'[^\w\- ]+', '', body.name).strip() or 'event'}"
-    folder, n = join(copyparty.root, base), 2
-    while db.scalar(select(Event).where(Event.folder == folder)):
-        folder, n = join(copyparty.root, f"{base} {n}"), n + 1
+    if body.folder:
+        folder = join(copyparty.root, body.folder)
+        if db.scalar(select(Event).where(Event.folder == folder)):
+            raise HTTPException(409, "An event already uses that folder")
+    else:
+        # Folder names stay readable in copyparty: "2026-10-03 Championship game"
+        base = f"{body.date.isoformat()} {re.sub(r'[^\w\- ]+', '', body.name).strip() or 'event'}"
+        folder, n = join(copyparty.root, base), 2
+        while db.scalar(select(Event).where(Event.folder == folder)):
+            folder, n = join(copyparty.root, f"{base} {n}"), n + 1
     event = Event(name=body.name.strip(), date=body.date, folder=folder)
     db.add(event)
     db.commit()

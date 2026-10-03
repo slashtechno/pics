@@ -102,11 +102,14 @@ def test_camera_rating_seeds_rating_and_duplicates_are_refused(hub, event):
     assert r.status_code == 409
 
 
-def test_keep_jpeg_refused_without_a_jpeg(hub, event):
-    pid = register(hub, event["id"], kinds=("raw",))
+def test_a_keep_needs_the_file_it_keeps(hub, event):
+    raw_only = register(hub, event["id"], stem="R", sha="r", kinds=("raw",))
+    jpeg_only = register(hub, event["id"], stem="J", sha="j", kinds=("jpeg",))
+    assert hub.patch(f"/api/photos/{jpeg_only}", json={"decision": "keep_raw"}).status_code == 400
+    pid = raw_only
     assert hub.patch(f"/api/photos/{pid}", json={"decision": "keep_jpeg"}).status_code == 400
     assert hub.post("/api/photos/bulk", json={"photo_ids": [pid], "decision": "keep_jpeg"}).json()["skipped"] == 1
-    assert hub.get(f"/api/events/{event['id']}/photos").json()[0]["decision"] == "undecided"
+    assert {p["decision"] for p in hub.get(f"/api/events/{event['id']}/photos").json()} == {"undecided"}
 
 
 def test_share_is_private_until_published(hub, anon, event):
@@ -136,6 +139,26 @@ def test_only_explicitly_shared_photos_are_findable(hub, anon, event):
     other_token = other["share_url"].rsplit("/", 1)[1]
     assert anon.get(f"/api/share/{other_token}/photos/{found[0]['token']}/view").status_code == 404
     assert anon.get(f"/api/share/{token}/photos/1/view").status_code == 404  # raw ids don't work
+
+
+def test_gallery_lists_only_shared_photos_and_only_when_on(hub, anon, event):
+    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    register(hub, event["id"], stem="A", sha="a", shared=True)
+    register(hub, event["id"], stem="B", sha="b")
+    token = event["share_url"].rsplit("/", 1)[1]
+    assert anon.get(f"/api/share/{token}/gallery").status_code == 404
+    hub.patch(f"/api/events/{event['id']}", json={"gallery": True})
+    assert len(anon.get(f"/api/share/{token}/gallery").json()["photos"]) == 1
+
+
+def test_downloads_are_reduced_unless_turned_off(hub, anon, event):
+    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    assert event["reduce_downloads"] is True  # on by default, so it can't be forgotten
+    register(hub, event["id"], numbers=["7"], shared=True)
+    token = event["share_url"].rsplit("/", 1)[1]
+    photo = anon.get(f"/api/share/{token}/search/number/7").json()["photos"][0]["token"]
+    assert anon.get(f"/api/share/{token}/photos/{photo}/view").status_code == 200
+    assert hub.get("/api/watermark.png").headers["content-type"] == "image/png"
 
 
 def test_rotating_the_link_kills_the_old_one(hub, anon, event):

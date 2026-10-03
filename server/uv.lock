@@ -11,20 +11,6 @@ resolution-markers = [
 overrides = [{ name = "opencv-python", marker = "sys_platform == 'never'" }]
 
 [[package]]
-name = "alembic"
-version = "1.20.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "mako" },
-    { name = "sqlalchemy" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ed/aa/02910bdb8e2f1444f6654d5b296cd827d126f82209050ee7b1000f92ac4b/alembic-1.20.0.tar.gz", hash = "sha256:db505480647bc60386c5369402f4a57a506b7539c9e9ef5e270d45cbbe4939bf", size = 2093272, upload-time = "2026-09-11T19:09:11.126Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/3f/27/78a89b55b0904d222183164e079b4ca56208e94eff1d35ad1f1ad5be9b06/alembic-1.20.0-py3-none-any.whl", hash = "sha256:77eb101048d95f982c0353e9233404889dcd7a6fc244c107836c0e2fc9cf7d9d", size = 268719, upload-time = "2026-09-11T19:09:12.88Z" },
-]
-
-[[package]]
 name = "annotated-doc"
 version = "0.0.5"
 source = { registry = "https://pypi.org/simple" }
@@ -263,6 +249,17 @@ wheels = [
 ]
 
 [[package]]
+name = "dbmate-bin"
+version = "2.36.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fb/ca/b4fb5ef3380174ebeb0d370c85935df84ae0cbbc8a97e8117ee40c814dc5/dbmate_bin-2.36.0-py3-none-macosx_10_9_x86_64.whl", hash = "sha256:c818211920083b67b0d5afd7e4f0ad970cc56da767dc3d8bf9357e8621928c9f", size = 11988220, upload-time = "2026-09-28T05:43:07.333Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/86/68a66efd6bdef2e7172eba961afbda73738d0d8a99a91acd61a0b2f44c24/dbmate_bin-2.36.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:f9d20fb830ba0dbabe88ce4d40a86dfa05c32f2dfcb0018491d14c9317b3f7ec", size = 11052814, upload-time = "2026-09-28T05:43:09.577Z" },
+    { url = "https://files.pythonhosted.org/packages/11/92/55140297cde1a781118b701df2da12444d297b88c1ab375ed95db8e8098b/dbmate_bin-2.36.0-py3-none-manylinux2014_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:a119118ed4c7e29ec12e904e05e0cd12b758953fad7230bd596ac4ac7ce482c1", size = 11059428, upload-time = "2026-09-28T05:43:11.885Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/01/6ba8c662b2bd3646b1e6bcb8efbf41edbe670fdf662930205ab07d3eb354/dbmate_bin-2.36.0-py3-none-manylinux2014_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:b8a9930d82c036066edf5de7a602e896adf92b19f3a4d444f3142050bc313d01", size = 12272241, upload-time = "2026-09-28T05:43:04.97Z" },
+]
+
+[[package]]
 name = "fastapi"
 version = "0.142.2"
 source = { registry = "https://pypi.org/simple" }
@@ -441,18 +438,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/19/8c/0f2ff2a8b7513e68871a74740c17a504b0488c679b379e6445ebb7bd78dc/lazy_loader-0.6.tar.gz", hash = "sha256:2f4b7824d6401958639008a0cae20c776b61dff619accd6890693e2de8260167", size = 18438, upload-time = "2026-09-21T21:31:32.982Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/23/93/4e45e37f26c820216704b36b8e67cc55c490a7abd287a78a26a2c0e21386/lazy_loader-0.6-py3-none-any.whl", hash = "sha256:77253be3391b06124a0e16105bd663b6c54470af1a9ca8e1cf026f38d58ed056", size = 8791, upload-time = "2026-09-21T21:31:31.632Z" },
-]
-
-[[package]]
-name = "mako"
-version = "1.4.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "markupsafe" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/09/e07c4b5579a79f4b16f8d4f29f6c54514ac787c4ad506b8c4f28a0e6b0bf/mako-1.4.3.tar.gz", hash = "sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a", size = 412799, upload-time = "2026-09-22T20:54:31.509Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl", hash = "sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f", size = 80164, upload-time = "2026-09-22T20:54:33.128Z" },
 ]
 
 [[package]]
@@ -923,8 +908,8 @@ name = "proofs"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "alembic" },
     { name = "apprise" },
+    { name = "dbmate-bin" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "insightface" },
@@ -950,8 +935,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "alembic", specifier = ">=1.20.0" },
     { name = "apprise", specifier = ">=2.0.0" },
+    { name = "dbmate-bin", specifier = ">=2.36.0" },
     { name = "fastapi", specifier = ">=0.142.2" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "insightface", specifier = ">=2.0" },

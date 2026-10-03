@@ -9,12 +9,14 @@ from proofs.hub.ingest.schemas import (
     Registered,
     UploadedIn,
 )
+from proofs.net import first_reachable
 
 
 class HubClient:
     def __init__(self, url: str, password: str):
+        self.url = first_reachable(url.split())
         self._http = httpx.Client(
-            base_url=url.rstrip("/") + "/api", headers={"Authorization": f"Bearer {password}"}, timeout=60
+            base_url=self.url + "/api", headers={"Authorization": f"Bearer {password}"}, timeout=60
         )
 
     def _ok(self, r: httpx.Response) -> httpx.Response:
@@ -28,8 +30,8 @@ class HubClient:
     def event(self, event_id: int) -> dict:
         return self._ok(self._http.get(f"/events/{event_id}")).json()
 
-    def create_event(self, name: str, date: str) -> dict:
-        return self._ok(self._http.post("/events", json={"name": name, "date": date})).json()
+    def create_event(self, name: str, date: str, folder: str | None = None) -> dict:
+        return self._ok(self._http.post("/events", json={"name": name, "date": date, "folder": folder})).json()
 
     def known(self, hashes: list[str]) -> dict[str, KnownFile]:
         known: dict[str, KnownFile] = {}

@@ -1,24 +1,6 @@
 {
   "components": {
     "schemas": {
-      "ApplyIn": {
-        "properties": {
-          "restore_count": {
-            "title": "Restore Count",
-            "type": "integer"
-          },
-          "trash_count": {
-            "title": "Trash Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "trash_count",
-          "restore_count"
-        ],
-        "title": "ApplyIn",
-        "type": "object"
-      },
       "ApplyOut": {
         "properties": {
           "errors": {
@@ -139,15 +121,69 @@
         "title": "BulkResult",
         "type": "object"
       },
+      "Confirmed": {
+        "properties": {
+          "restore_count": {
+            "default": 0,
+            "title": "Restore Count",
+            "type": "integer"
+          },
+          "trash_count": {
+            "title": "Trash Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "trash_count"
+        ],
+        "title": "Confirmed",
+        "type": "object"
+      },
       "Decision": {
+        "description": "Which of a photo's files to keep. Applying a decision moves the others to the trash.",
         "enum": [
           "undecided",
-          "keep_raw",
+          "keep_both",
           "keep_jpeg",
+          "keep_raw",
           "reject"
         ],
         "title": "Decision",
         "type": "string"
+      },
+      "EmptyIn": {
+        "properties": {
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_count"
+        ],
+        "title": "EmptyIn",
+        "type": "object"
+      },
+      "EmptyOut": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "deleted",
+          "errors"
+        ],
+        "title": "EmptyOut",
+        "type": "object"
       },
       "EventIn": {
         "properties": {
@@ -155,6 +191,18 @@
             "format": "date",
             "title": "Date",
             "type": "string"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "pattern": "^[^/\\\\]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
           },
           "name": {
             "title": "Name",
@@ -175,6 +223,14 @@
             "title": "Date",
             "type": "string"
           },
+          "gallery": {
+            "title": "Gallery",
+            "type": "boolean"
+          },
+          "has_numbers": {
+            "title": "Has Numbers",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -187,7 +243,9 @@
         "required": [
           "name",
           "date",
-          "photo_count"
+          "photo_count",
+          "gallery",
+          "has_numbers"
         ],
         "title": "EventInfo",
         "type": "object"
@@ -202,6 +260,10 @@
           "folder": {
             "title": "Folder",
             "type": "string"
+          },
+          "gallery": {
+            "title": "Gallery",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -218,6 +280,10 @@
           "photo_count": {
             "title": "Photo Count",
             "type": "integer"
+          },
+          "reduce_downloads": {
+            "title": "Reduce Downloads",
+            "type": "boolean"
           },
           "share_url": {
             "title": "Share Url",
@@ -242,7 +308,9 @@
           "date",
           "folder",
           "link_active",
+          "gallery",
           "watermark",
+          "reduce_downloads",
           "share_url",
           "photo_count",
           "undecided_count",
@@ -253,6 +321,17 @@
       },
       "EventPatch": {
         "properties": {
+          "gallery": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gallery"
+          },
           "link_active": {
             "anyOf": [
               {
@@ -274,6 +353,17 @@
               }
             ],
             "title": "Name"
+          },
+          "reduce_downloads": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reduce Downloads"
           },
           "watermark": {
             "anyOf": [
@@ -326,7 +416,8 @@
         "enum": [
           "pending",
           "present",
-          "trashed"
+          "trashed",
+          "deleted"
         ],
         "title": "FileState",
         "type": "string"
@@ -571,10 +662,6 @@
             "title": "Trash Count",
             "type": "integer"
           },
-          "trash_folder": {
-            "title": "Trash Folder",
-            "type": "string"
-          },
           "waiting": {
             "title": "Waiting",
             "type": "integer"
@@ -584,8 +671,7 @@
           "trash_count",
           "trash_bytes",
           "restore_count",
-          "waiting",
-          "trash_folder"
+          "waiting"
         ],
         "title": "PlanOut",
         "type": "object"
@@ -702,6 +788,55 @@
           "score"
         ],
         "title": "SharePhoto",
+        "type": "object"
+      },
+      "TrashOut": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "grace_days": {
+            "title": "Grace Days",
+            "type": "integer"
+          },
+          "oldest_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest At"
+          },
+          "purge_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purge After"
+          }
+        },
+        "required": [
+          "file_count",
+          "bytes",
+          "oldest_at",
+          "grace_days",
+          "purge_after"
+        ],
+        "title": "TrashOut",
         "type": "object"
       },
       "UploadedIn": {
@@ -1056,7 +1191,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApplyIn"
+                "$ref": "#/components/schemas/Confirmed"
               }
             }
           },
@@ -1086,7 +1221,7 @@
         },
         "summary": "Apply Plan",
         "tags": [
-          "apply"
+          "trash"
         ]
       }
     },
@@ -1174,7 +1309,7 @@
         },
         "summary": "Show Plan",
         "tags": [
-          "apply"
+          "trash"
         ]
       }
     },
@@ -1625,6 +1760,49 @@
         ]
       }
     },
+    "/api/share/{share_token}/gallery": {
+      "get": {
+        "description": "Every shared photo, for events the owner opened up; for people whose face isn't in their photos.",
+        "operationId": "gallery_api_share__share_token__gallery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_token",
+            "required": true,
+            "schema": {
+              "title": "Share Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gallery",
+        "tags": [
+          "share"
+        ]
+      }
+    },
     "/api/share/{share_token}/photos/{photo_token}/{variant}": {
       "get": {
         "operationId": "photo_image_api_share__share_token__photos__photo_token___variant__get",
@@ -1781,6 +1959,82 @@
           }
         },
         "summary": "Search Selfie",
+        "tags": [
+          "share"
+        ]
+      }
+    },
+    "/api/trash": {
+      "get": {
+        "operationId": "trash_summary_api_trash_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Trash Summary",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/trash/empty": {
+      "post": {
+        "operationId": "empty_trash_api_trash_empty_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Empty Trash",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/watermark.png": {
+      "get": {
+        "operationId": "download_watermark_api_watermark_png_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Download Watermark",
         "tags": [
           "share"
         ]

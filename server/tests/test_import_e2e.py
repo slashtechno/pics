@@ -97,13 +97,22 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     assert result == {"trashed": 2, "restored": 0, "errors": []}
     names = {f["name"] for f in copyparty.list_files(event["folder"])}
     assert "DSC_0001.NEF" not in names and "DSC_0001.JPG" in names
-    assert len(copyparty.list_files(f"{copyparty.root}/_trash/{event['folder'].rsplit('/', 1)[1]}")) == 2
+    trash_folder = f"{copyparty.trash_root}/{event['folder'].rsplit('/', 1)[1]}"
+    assert len(copyparty.list_files(trash_folder)) == 2
 
     # Change of mind: back from the trash
-    owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_raw"})
+    owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_both"})
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 0, "restore_count": 1}).json()
     assert result["restored"] == 1
     assert "DSC_0001.NEF" in {f["name"] for f in copyparty.list_files(event["folder"])}
+
+    # Empty the trash: the dark frame goes for good; it must not come back on a re-import
+    trash = owner.get("/api/trash").json()
+    assert trash["file_count"] == 1 and trash["grace_days"] == 14
+    assert owner.post("/api/trash/empty", json={"file_count": 5}).status_code == 409
+    assert owner.post("/api/trash/empty", json={"file_count": 1}).json() == {"deleted": 1, "errors": []}
+    assert copyparty.list_files(trash_folder) == []
+    assert do_import(card, event["id"], live_hub, copyparty).skipped == 6
 
     # A stranger finds themselves by selfie and downloads, but only once the photo is shared
     owner.patch(f"/api/events/{event['id']}", json={"link_active": True})
@@ -123,10 +132,18 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     found = stranger.post(f"/api/share/{token}/search/selfie", files={"selfie": ("me.jpg", buf.getvalue())}).json()
     assert "photos" in found, found
     assert len(found["photos"]) == 1 and found["photos"][0]["score"] > 0.6
-    download = stranger.get(f"/api/share/{token}/photos/{found['photos'][0]['token']}/download")
-    img = Image.open(io.BytesIO(download.content))
+    photo_url = f"/api/share/{token}/photos/{found['photos'][0]['token']}/download"
+    img = Image.open(io.BytesIO(stranger.get(photo_url).content))
     assert max(img.size) <= 2400 and img.getexif().get(0x013B) == "Tester"
     assert 0x8825 not in img.getexif()  # no GPS block
+
+    # RAW only: the JPEG goes to the trash and strangers get the JPEG embedded in the RAW
+    owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_raw"})
+    assert owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()["trashed"] == 1
+    r = stranger.get(photo_url)
+    assert r.status_code == 200, r.text
+    img = Image.open(io.BytesIO(r.content))
+    assert max(img.size) == 480  # the stand-in RAW's embedded JPEG, not the camera JPEG
 
 
 def test_interrupted_upload_resumes(card, live_hub, owner, copyparty, monkeypatch):

@@ -24,8 +24,10 @@ class Event(Base):
     folder: Mapped[str] = mapped_column(unique=True)  # copyparty path new uploads go to
     share_token: Mapped[str] = mapped_column(unique=True, default=new_share_token)
     link_active: Mapped[bool] = mapped_column(default=False)  # strangers can open the link; only shared photos show
+    gallery: Mapped[bool] = mapped_column(default=False)  # strangers can browse every shared photo, not just matches
     is_canary: Mapped[bool] = mapped_column(default=False)  # decoy; see hub/security/canary.py
     watermark: Mapped[bool] = mapped_column(default=True)
+    reduce_downloads: Mapped[bool] = mapped_column(default=True)  # strangers get a smaller copy; off: full size
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     photos: Mapped[list["Photo"]] = relationship(

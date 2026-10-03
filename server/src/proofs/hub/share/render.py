@@ -1,49 +1,39 @@
-"""The copy a stranger downloads: smaller, recompressed, optionally watermarked, metadata stripped.
+"""The copy a stranger downloads: metadata stripped, optionally watermarked, and by default reduced.
 
-At phone or Instagram size it looks the same as the original. Side by side at 100%, the
-original has 5-6x the pixels (on a 20-24 MP camera) and none of the recompression.
+Reduced (each event's default): at phone or Instagram size it looks the same as the original. Side by
+side at 100%, the original has 5-6x the pixels (on a 20-24 MP camera) and none of the recompression.
 """
 
 import io
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image
 
-SHARE_EDGE = 2400  # long edge in pixels
-SHARE_QUALITY = 85
-MARK_HEIGHT = 0.035  # watermark text height as a share of the short edge
-MARK_OPACITY = 150  # of 255
+SHARE_EDGE = 2400  # long edge of a reduced download, in pixels
+REDUCED_QUALITY, FULL_QUALITY = 85, 95
+MARK_WIDTH = 0.18  # watermark width as a share of the photo's width
+MARK_MARGIN = 0.02  # gap to the bottom-right corner, as a share of the photo's width
+MARK_OPACITY = 0.6
 
 
-def render(source: bytes, watermark: str, artist: str) -> bytes:
-    img = Image.open(io.BytesIO(source))
-    img.draft("RGB", (SHARE_EDGE, SHARE_EDGE))
-    img = ImageOps.exif_transpose(img).convert("RGB")
-    img.thumbnail((SHARE_EDGE, SHARE_EDGE), Image.Resampling.LANCZOS)
-    if watermark:
-        img = _stamp(img, watermark)
+def render(img: Image.Image, mark: Image.Image | None, artist: str, reduced: bool) -> bytes:
+    """`img` upright; opened with edge=SHARE_EDGE when `reduced`, at full size otherwise."""
+    if mark:
+        img = _stamp(img, mark)
     exif = Image.Exif()  # fresh: drops GPS, serial numbers and everything else from the camera
     if artist:
         exif[0x013B] = artist  # Artist
         exif[0x8298] = f"© {artist}"  # Copyright
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=SHARE_QUALITY, optimize=True, exif=exif.tobytes())
+    img.save(buf, "JPEG", quality=REDUCED_QUALITY if reduced else FULL_QUALITY, optimize=True, exif=exif.tobytes())
     return buf.getvalue()
 
 
-def _stamp(img: Image.Image, text: str) -> Image.Image:
-    size = max(14, int(min(img.size) * MARK_HEIGHT))
-    font = ImageFont.load_default(size=size)
-    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-    _, _, tw, th = draw.textbbox((0, 0), text, font=font)
-    margin = size
-    xy = (img.width - tw - margin, img.height - th - margin)
-    draw.text(
-        xy,
-        text,
-        font=font,
-        fill=(255, 255, 255, MARK_OPACITY),
-        stroke_width=max(1, size // 12),
-        stroke_fill=(0, 0, 0, MARK_OPACITY // 2),
-    )
-    return Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
+def _stamp(img: Image.Image, mark: Image.Image) -> Image.Image:
+    width = int(img.width * MARK_WIDTH)
+    scaled = mark.resize((width, max(1, int(mark.height * width / mark.width))), Image.Resampling.LANCZOS)
+    alpha = scaled.getchannel("A").point(lambda a: int(a * MARK_OPACITY))
+    scaled.putalpha(alpha)
+    margin = int(img.width * MARK_MARGIN)
+    out = img.convert("RGBA")
+    out.alpha_composite(scaled, (img.width - scaled.width - margin, img.height - scaled.height - margin))
+    return out.convert("RGB")

@@ -104,7 +104,9 @@ def _change(photo: Photo, patch: PhotoPatch) -> str | None:
     """Apply one edit, or say why it's not allowed. Single and bulk edits both go through here."""
     decision = patch.decision or photo.decision
     if patch.decision == Decision.keep_jpeg and not photo.file("jpeg"):
-        return "This photo has no JPEG; keep it as RAW or reject it"
+        return "This photo has no JPEG, so it can't be JPEG only"
+    if patch.decision == Decision.keep_raw and not photo.file("raw"):
+        return "This photo has no RAW, so it can't be RAW only"
     if patch.shared and decision == Decision.reject:
         return "Rejected photos can't be shared"
     if patch.rating is not None:
@@ -126,7 +128,7 @@ def update_photo(body: PhotoPatch, photo: Photo = Depends(get_photo), db: Sessio
 
 class BulkResult(BaseModel):
     changed: int
-    skipped: int  # e.g. "keep JPEG" on RAW-only photos, or sharing rejected ones
+    skipped: int  # e.g. "JPEG only" on photos without a JPEG, or sharing rejected ones
 
 
 @router.post("/photos/bulk")

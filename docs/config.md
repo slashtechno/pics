@@ -7,9 +7,10 @@ Set these as environment variables, or as `NAME=value` lines in `proofs.env` in 
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `COPYPARTY_URL` | required | Copyparty base URL, e.g. `http://copyparty:3923` on the NAS's Docker network or the LAN address from a Mac. |
+| `COPYPARTY_URL` | required | Copyparty base URL. Several, separated by spaces, are tried in order and the first that answers is used, e.g. `http://10.0.0.2:3923 http://nas.local:3923` (direct cable first, then LAN). On the NAS: `http://copyparty:3923`. |
 | `COPYPARTY_PASSWORD` | required | Password of the `photos` service account (rwm, no delete). |
-| `COPYPARTY_ROOT` | `/photos` | Copyparty volume the service account owns. Event folders and `_trash/` live inside it. |
+| `COPYPARTY_ROOT` | `/photos` | Copyparty volume with the photos. The service account has rwm here: no delete. |
+| `COPYPARTY_TRASH_ROOT` | `/photos-trash` | Separate copyparty volume for culled files. The only place the service account may delete (rwmd). |
 
 ## Hub
 
@@ -21,8 +22,10 @@ Set these as environment variables, or as `NAME=value` lines in `proofs.env` in 
 | `HUB_PUBLIC_URL` | `http://localhost:8000` | Base URL strangers use, for share links and QR codes. |
 | `HUB_HOST` | `127.0.0.1` | Interface to bind. `0.0.0.0` inside Docker. |
 | `HUB_PORT` | `8000` | Port to bind. |
-| `HUB_WATERMARK_TEXT` | `` | Text stamped on public downloads when an event has watermarking on, e.g. your Instagram handle. |
+| `HUB_WATERMARK_TEXT` | `` | Watermark text, e.g. your Instagram handle. Rendered into a PNG; ignored if HUB_WATERMARK_FILE is set. |
+| `HUB_WATERMARK_FILE` | `None` | Your own watermark PNG (transparent background). Download the one in use from /api/watermark.png. |
 | `HUB_ARTIST` | `` | Written to the EXIF Artist/Copyright tags of public downloads. |
+| `HUB_TRASH_DAYS` | `14` | Days culled files stay restorable in the trash before they're deleted for good. 0: only when you press Empty trash. |
 | `HUB_ALERT_URLS` | `` | Where security alerts go: one or more [Apprise URLs](https://github.com/caronc/apprise/wiki), separated by spaces, e.g. `discord://id/token mailto://user:pass@gmail.com`. Empty: alerts only appear on the Security page. |
 | `HUB_OWNER_OVER_INTERNET` | `False` | Allow the owner login and cull UI through the Cloudflare tunnel or any proxy. Off: owner pages work only on your LAN or tailnet, and the internet sees only share pages. |
 
@@ -30,7 +33,7 @@ Set these as environment variables, or as `NAME=value` lines in `proofs.env` in 
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IMPORTER_HUB_URL` | required | Where the hub runs, e.g. `http://nas.local:8000`. |
+| `IMPORTER_HUB_URL` | required | Where the hub runs, e.g. `http://nas.local:8000`. Several, separated by spaces, are tried in order like COPYPARTY_URL. |
 | `IMPORTER_HUB_PASSWORD` | required | Same value as the hub's HUB_PASSWORD. |
 | `IMPORTER_NAS_MOUNT` | `None` | Local path where the copyparty photos volume is mounted, if any. Folders inside it are indexed in place instead of uploaded. |
 | `IMPORTER_PORT` | `5180` | Port for the import page. Always binds to localhost. |

@@ -41,7 +41,7 @@ def webhook():
 @pytest.fixture
 def alerting_hub(hub_settings, cp_settings, webhook):
     settings = hub_settings.model_copy(update={"alert_urls": webhook[0]})
-    return TestClient(create_app(settings, cp_settings, warm_models=False))
+    return TestClient(create_app(settings, cp_settings, start_background=False))
 
 
 def wait_for_alert(received, count=1):
@@ -73,7 +73,7 @@ def test_owner_pages_do_not_exist_through_the_tunnel(hub, anon):
 
 
 def test_owner_over_internet_is_opt_in(hub_settings, cp_settings):
-    app = create_app(hub_settings.model_copy(update={"owner_over_internet": True}), cp_settings, warm_models=False)
+    app = create_app(hub_settings.model_copy(update={"owner_over_internet": True}), cp_settings, start_background=False)
     client = TestClient(app, headers={"Authorization": f"Bearer {OWNER_PW}", **TUNNEL})
     assert client.get("/api/events").status_code == 200
 
