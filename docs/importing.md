@@ -21,10 +21,10 @@ Scored on four real game photos (`benchmark-photos/`, gitignored), against numbe
 | Method | Found | Wrong |
 |---|---|---|
 | Whole frame only | 3 of 9 | 1 |
-| Whole frame + face crops | 13 of 16 | 0 |
-| Same, photos rotated 30° | 12 of 16 | 1 to 2 |
+| Whole frame + face crops | 11 of 16 | 0 |
+| Same, photos rotated 30° | about 11 of 16 | 1 to 2 |
 
-Misses are numbers half-hidden by a glove or arm, or cut off by the frame edge. Numbers smaller than about 40 px in the working image are missed everywhere. Players facing away have no face, so only the whole-frame pass can find them. Rerun the score after changing OCR: `uv run python scripts/ocr_benchmark.py`, with photos named after their numbers (`72-53-75.JPG`).
+Misses are numbers half-hidden by a glove or arm, cut off by the frame edge, or small and dark: two numbers in the night shot flip between found and missed with tiny resizing differences. Numbers smaller than about 40 px in the working image are missed everywhere. Players facing away have no face, so only the whole-frame pass can find them. Rerun the score after changing OCR: `uv run python scripts/ocr_benchmark.py`, with photos named after their numbers (`72-53-75.JPG`).
 
 <details>
 <summary>Why grayscale, and why crops under faces</summary>
