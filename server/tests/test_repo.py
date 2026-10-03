@@ -9,7 +9,8 @@ from proofs.hub.db import Base, dbmate, make_engine, migrate
 
 def test_migrations_run_down_and_up(tmp_path):
     migrate(tmp_path)
-    dbmate(tmp_path, "rollback")
+    while "Applied: 0" not in dbmate(tmp_path, "status", "--exit-code=false"):
+        dbmate(tmp_path, "rollback")
     assert set(inspect(make_engine(tmp_path)).get_table_names()) == {"schema_migrations"}
     migrate(tmp_path)
 

@@ -21,6 +21,7 @@ SESSION_DAYS = 30
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 public_router = APIRouter(prefix="/auth", tags=["auth"])
+login_limit = RateLimit(5, 60)
 
 
 def _signer(settings: HubSettings) -> URLSafeTimedSerializer:
@@ -66,7 +67,7 @@ class Me(BaseModel):
     owner: bool
 
 
-@public_router.post("/login", dependencies=[Depends(RateLimit(5, 60))])
+@public_router.post("/login", dependencies=[Depends(login_limit)])
 def login(
     body: LoginIn,
     request: Request,

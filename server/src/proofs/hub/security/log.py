@@ -27,6 +27,7 @@ class SecurityEvent(Base):
     kind: Mapped[str] = mapped_column(index=True)
     ip: Mapped[str]
     detail: Mapped[str]
+    alerted: Mapped[bool] = mapped_column(default=False)  # this event met its alert rule
 
 
 @dataclass
@@ -63,10 +64,13 @@ class SecurityLog:
 
     def record(self, kind: str, ip: str, detail: str = "") -> None:
         with self._sessions() as db:
-            db.add(SecurityEvent(kind=kind, ip=ip, detail=detail[:500]))
+            event = SecurityEvent(kind=kind, ip=ip, detail=detail[:500])
+            db.add(event)
             db.commit()
             rule = RULES.get(kind)
             if rule and self._count(db, kind, ip, rule) >= rule.threshold:
+                event.alerted = True
+                db.commit()
                 self._alert(kind, f"{rule.title}\nIP: {ip}\n{detail}".strip())
 
     def seen_ip(self, db: Session, kind: str, ip: str) -> bool:

@@ -113,6 +113,14 @@ def test_login_alerts(alerting_hub, webhook):
     assert len(messages) == 2 and "failed" in messages[1]
 
 
-def test_guessing_links_is_logged(hub, anon):
+def test_guessing_links_is_logged_but_one_guess_is_no_alert(hub, anon):
     anon.get("/api/share/not-a-real-token")
-    assert [e["kind"] for e in hub.get("/api/security/events").json()] == ["bad_token"]
+    assert [(e["kind"], e["alerted"]) for e in hub.get("/api/security/events").json()] == [("bad_token", False)]
+
+
+def test_the_event_that_meets_a_rule_is_marked(alerting_hub, webhook):
+    r = alerting_hub.post("/api/auth/login", json={"password": OWNER_PW})
+    assert r.status_code == 200, r.text
+    owner = TestClient(alerting_hub.app, headers={"Authorization": f"Bearer {OWNER_PW}"})
+    events = {e["kind"]: e["alerted"] for e in owner.get("/api/security/events").json()}
+    assert events == {"login_ok": False, "login_new_ip": True}

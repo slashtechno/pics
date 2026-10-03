@@ -733,8 +733,8 @@
       },
       "SecurityEventOut": {
         "properties": {
-          "alerting": {
-            "title": "Alerting",
+          "alerted": {
+            "title": "Alerted",
             "type": "boolean"
           },
           "at": {
@@ -760,7 +760,7 @@
           "kind",
           "ip",
           "detail",
-          "alerting"
+          "alerted"
         ],
         "title": "SecurityEventOut",
         "type": "object"

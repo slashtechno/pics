@@ -87,6 +87,8 @@ class Copyparty:
         if not path.startswith(self.trash_root.rstrip("/") + "/"):
             raise CopypartyError(f"refusing to delete outside the trash volume: {path}")
         r = self._http.post(self._url(path), params={"delete": ""})
+        if r.status_code in (400, 404) and "not found" in r.text:
+            return  # already gone, e.g. deleted by hand in copyparty: the goal is met (copyparty answers 400)
         self._check(r)
 
     def _check(self, r: httpx.Response) -> None:

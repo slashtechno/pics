@@ -45,7 +45,7 @@ Measured on an M4 MacBook Air, per photo (20 MP Nikon JPEG):
 | Jersey numbers (whole frame + one crop per face) | 0.3 s + 0.3 s per face |
 | Everything else (metadata, exposure, hashes, previews) | 0.2 s |
 
-So roughly 1 to 2 s a photo, or 10 to 15 minutes for a 500-photo day. Upload runs alongside: about 3.5 minutes for 10 GB over the direct cable (about 47 MB/s), 40 minutes over wifi.
+So roughly 1 to 2 s a photo, or 10 to 15 minutes for a 500-photo day. Upload runs alongside. Its speed isn't measured yet; as an estimate, copyparty's own uploader reaches about 47 MB/s over the direct cable (about 3.5 minutes for 10 GB) and wifi measured about 4 MB/s (about 40 minutes). The importer sends three whole files at a time rather than copyparty's parallel chunks, so it may be somewhat slower.
 
 <details>
 <summary>Would a Raspberry Pi 5 (or a faster server) help?</summary>

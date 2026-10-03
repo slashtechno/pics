@@ -2,7 +2,7 @@
 	import { dateTime } from '$lib/format';
 	import Badge from '$lib/ui/Badge.svelte';
 	import type { SecurityEventOut } from './api';
-	import { ALERTS_EVERY_TIME, kindLabel } from './labels';
+	import { kindLabel } from './labels';
 
 	let { events }: { events: SecurityEventOut[] } = $props();
 </script>
@@ -12,10 +12,10 @@
 		<thead><tr><th>When</th><th>What</th><th>IP</th><th>Detail</th></tr></thead>
 		<tbody>
 			{#each events as e, i (i)}
-				<tr class:alerting={ALERTS_EVERY_TIME.has(e.kind)}>
+				<tr class:alerting={e.alerted}>
 					<td class="nowrap">{dateTime(e.at)}</td>
 					<td>
-						{#if ALERTS_EVERY_TIME.has(e.kind)}<Badge color="var(--danger)">alert</Badge>{/if}
+						{#if e.alerted}<Badge color="var(--danger)">alert</Badge>{/if}
 						{kindLabel(e.kind)}
 					</td>
 					<td class="mono">{e.ip}</td>

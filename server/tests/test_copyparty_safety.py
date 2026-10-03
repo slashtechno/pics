@@ -67,6 +67,7 @@ def test_delete_only_works_in_the_trash_volume(copyparty, photo):
     copyparty.move(photo, trash)
     copyparty.delete(trash)
     assert copyparty.list_files(join(copyparty.trash_root, "ev")) == []
+    copyparty.delete(trash)  # already gone (say, deleted by hand): not an error
 
 
 def test_cannot_write_outside_its_volume(copyparty, photo):

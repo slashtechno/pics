@@ -29,5 +29,7 @@ export default defineConfig({
 			}
 		})
 	],
-	server: { proxy: { '/api': api } }
+	// Keep the browser's Host header: the hub refuses cookie-authenticated writes whose Origin doesn't
+	// match Host (CSRF check), and Vite's string shorthand would rewrite Host to the hub's address.
+	server: { proxy: { '/api': { target: api, changeOrigin: false } } }
 });
