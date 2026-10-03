@@ -20,7 +20,7 @@ flowchart LR
 | Piece | Runs on | Does |
 |---|---|---|
 | Importer (`proofs importer`) | The machine with the memory card | Finds photos, analyses them, registers them with the hub, uploads originals to copyparty |
-| Hub (`proofs hub`) | The NAS, in Docker | Database, cull UI, apply/trash, public share pages, selfie matching |
+| Hub (`proofs hub`) | The NAS, in Docker (not deployed yet; [deploy.md](deploy.md)) | Database, cull UI, apply/trash, public share pages, selfie matching |
 | copyparty | The NAS | Stores every photo; the hub and importer use a service account that can't delete photos |
 | Web app (`web/`) | Browser | One SvelteKit build serves both the hub's pages and the import page |
 
@@ -32,7 +32,7 @@ The backend is one Python package (FastAPI) rather than a TypeScript API plus a 
 
 ## The database is disposable
 
-The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `proofs reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. Nightly snapshots (see [deploy.md](deploy.md)) keep decisions and sharing too. Sharing is never inferred from folders, so moving a folder can't publish anything.
+The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `proofs reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. Database snapshots ([deploy.md](deploy.md#backups)) keep decisions and sharing too. Sharing is never inferred from folders, so moving a folder can't publish anything.
 
 ## How fast
 

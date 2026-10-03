@@ -21,7 +21,7 @@ Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`bre
 
 2. Import a memory card: `uv run --project server proofs importer`. It opens the import page in your browser. The first run builds the web app and downloads the face model (about 280 MB).
 
-The hub runs on the NAS; see [docs/deploy.md](docs/deploy.md). To run one locally for development: `uv run --project server proofs hub`, with `HUB_*` settings, and `bun run dev` in `web/` for live reload.
+The hub is meant to run next to copyparty on the NAS; see [docs/deploy.md](docs/deploy.md). To run one locally for development: `uv run --project server proofs hub`, with `HUB_*` settings, and `bun run dev` in `web/` for live reload.
 
 ## Tests
 
@@ -35,4 +35,5 @@ The hub runs on the NAS; see [docs/deploy.md](docs/deploy.md). To run one locall
 | [storage.md](docs/storage.md) | NAS volumes and permissions, trash, backups, duplicates | `copyparty.py`, `hub/trash/` |
 | [importing.md](docs/importing.md) | Analysis: faces, numbers, bursts, exposure, RAW previews | `analysis/`, `importer/pipeline.py` |
 | [security.md](docs/security.md) | Who can see what, alerts, canary | `hub/auth.py`, `hub/share/`, `hub/security/` |
+| [deploy.md](docs/deploy.md) | Running the hub, exposing share links, backups, recovery | `Dockerfile` |
 | [config.md](docs/config.md) | Every setting (generated) | `config.py` |

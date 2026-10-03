@@ -16,6 +16,7 @@ Downloads have all camera metadata stripped (GPS, serial numbers), carry your wa
 
 | Layer | What it does |
 |---|---|
+| Public hostname | Should forward only `/e/…`, `/api/share/…` and static assets, 404 for the rest ([deploy.md](deploy.md)) |
 | Hub | Refuses owner routes and login on any request carrying a proxy header (`CF-Connecting-IP`, `X-Forwarded-For`, …), unless `HUB_OWNER_OVER_INTERNET` is on |
 | Login | One password (12+ characters), 5 tries a minute per IP, `SameSite=Strict` cookie, and same-origin checks on every change |
 

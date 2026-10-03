@@ -1,23 +1,31 @@
-# Deploying the hub
+# Running the hub
+
+The hub is meant to run always-on next to copyparty (on the NAS), so share links work while your Mac sleeps. Nothing deploys it automatically yet; this is what it needs.
+
+## What it needs from copyparty
 
 
-## First deploy
+## Run it
 
+```sh
+docker build -t proofs-hub .
+docker run -d --name proofs --restart unless-stopped --read-only --tmpfs /tmp \
+  -p 8100:8000 -v /path/to/proofs-data:/data --env-file proofs.env proofs-hub
+```
 
-1. In `group_vars/nas/vars.yml`: add the `photos` entry to `copyparty_service_accounts`, the `proofs_*` settings, and the two `photos.<your domain>` rules in `cloudflared_ingress`. `vars.yml.example` has all three.
-2. In the vault (`ansible-vault edit group_vars/nas/vault.yml`): `vault_copyparty_photos_pass`, `vault_proofs_password`, `vault_proofs_secret_key` (`openssl rand -base64 48`), and optionally `vault_proofs_alert_urls`.
-3. `ansible-playbook site.yml --tags copyparty,proofs,cloudflared,backup --ask-vault-pass`.
+`proofs.env` holds `COPYPARTY_URL`, `COPYPARTY_PASSWORD`, `HUB_PASSWORD`, `HUB_SECRET_KEY` and `HUB_PUBLIC_URL`; see [config.md](config.md). The container runs as uid 10001, so that user must own the data folder. Owner pages are then at `http://<host>:8100` on your LAN or tailnet.
 
-The owner pages are then at `http://<pi>:8100` on the LAN, tailnet or direct cable, and share links at `https://photos.<your domain>/e/…`.
+## Exposing share links
 
+Point a public hostname (for example a Cloudflare tunnel) at the hub, forwarding only these paths and returning 404 for the rest: `^/(e/|api/share/|_app/|favicon|robots\.txt)`. The hub refuses owner pages through any proxy on its own too; see [security.md](security.md).
 
-## Updating
+## Backups
 
-Rerun the `proofs` tag. It copies `local/proofs` to the Pi and rebuilds the image there. The hub applies new database migrations when it starts.
+Back up the data folder, but not the live `proofs.db` (a copy taken while it's written can be corrupt): snapshot it first with `docker exec proofs proofs snapshot-db /data/backup/proofs.db` and back up that file. `models/` can be skipped; it downloads again. Leave the trash volume out of backups, or emptying the trash frees nothing.
 
 ## Recovery
 
 | Lost | Do |
 |---|---|
-| The database | Restore the newest `proofs-db-*.sqlite` from the NAS's service dumps into the data folder as `proofs.db`. With no backup: mount the photos volume where the importer runs, set `IMPORTER_NAS_MOUNT`, and run `proofs reindex`. Everything comes back unshared and undecided. |
+| The database | Restore the latest snapshot as `proofs.db`. With no snapshot: mount the photos volume where the importer runs, set `IMPORTER_NAS_MOUNT`, and run `proofs reindex`. Everything comes back unshared and undecided. |
 | Previews or face models | Nothing: models download again; previews come back with `proofs reindex` after deleting the affected events. |
