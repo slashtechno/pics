@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from proofs.analysis.bursts import Frame, group
@@ -13,7 +13,7 @@ from proofs.hub.db import get_db
 from proofs.hub.deps import Previews, get_copyparty, get_previews
 from proofs.hub.events.models import Event
 from proofs.hub.events.routes import get_event
-from proofs.hub.photos.models import Decision, FileState, Photo, PhotoFile
+from proofs.hub.photos.models import Decision, FileState, Photo
 
 router = APIRouter(tags=["photos"])
 
@@ -34,6 +34,7 @@ class PhotoOut(BaseModel):
     camera_rating: int
     rating: int
     decision: Decision
+    shared: bool
     exposure: str
     sharpness: float
     face_count: int
@@ -47,11 +48,13 @@ class PhotoOut(BaseModel):
 class PhotoPatch(BaseModel):
     rating: int | None = Field(None, ge=0, le=5)
     decision: Decision | None = None
+    shared: bool | None = None
 
 
-class BulkDecision(BaseModel):
+class BulkPatch(BaseModel):
     photo_ids: list[int]
-    decision: Decision
+    decision: Decision | None = None
+    shared: bool | None = None
 
 
 def get_photo(photo_id: int, db: Session = Depends(get_db)) -> Photo:
@@ -83,6 +86,7 @@ def list_photos(event: Event = Depends(get_event), db: Session = Depends(get_db)
                 camera_rating=p.camera_rating,
                 rating=p.rating,
                 decision=p.decision,
+                shared=p.shared,
                 exposure=p.exposure,
                 sharpness=p.sharpness,
                 face_count=len(p.faces),
@@ -96,23 +100,42 @@ def list_photos(event: Event = Depends(get_event), db: Session = Depends(get_db)
     return out
 
 
+def _change(photo: Photo, patch: PhotoPatch) -> str | None:
+    """Apply one edit, or say why it's not allowed. Single and bulk edits both go through here."""
+    decision = patch.decision or photo.decision
+    if patch.decision == Decision.keep_jpeg and not photo.file("jpeg"):
+        return "This photo has no JPEG; keep it as RAW or reject it"
+    if patch.shared and decision == Decision.reject:
+        return "Rejected photos can't be shared"
+    if patch.rating is not None:
+        photo.rating = patch.rating
+    if patch.shared is not None:
+        photo.shared = patch.shared
+    photo.decision = decision
+    if decision == Decision.reject:
+        photo.shared = False  # rejecting always takes a photo out of the share page
+    return None
+
+
 @router.patch("/photos/{photo_id}", status_code=204)
 def update_photo(body: PhotoPatch, photo: Photo = Depends(get_photo), db: Session = Depends(get_db)) -> None:
-    if body.decision == Decision.keep_jpeg and not photo.file("jpeg"):
-        raise HTTPException(400, "This photo has no JPEG; keep it as RAW or reject it")
-    for field, value in body.model_dump(exclude_none=True).items():
-        setattr(photo, field, value)
+    if error := _change(photo, body):
+        raise HTTPException(400, error)
     db.commit()
 
 
-@router.post("/photos/decision", status_code=204)
-def bulk_decision(body: BulkDecision, db: Session = Depends(get_db)) -> None:
-    query = update(Photo).where(Photo.id.in_(body.photo_ids))
-    if body.decision == Decision.keep_jpeg:
-        # RAW-only photos can't drop their RAW; leave them as they are
-        query = query.where(Photo.files.any(PhotoFile.kind == "jpeg"))
-    db.execute(query.values(decision=body.decision))
+class BulkResult(BaseModel):
+    changed: int
+    skipped: int  # e.g. "keep JPEG" on RAW-only photos, or sharing rejected ones
+
+
+@router.post("/photos/bulk")
+def bulk_update(body: BulkPatch, db: Session = Depends(get_db)) -> BulkResult:
+    patch = PhotoPatch(decision=body.decision, shared=body.shared)
+    photos = db.scalars(select(Photo).where(Photo.id.in_(body.photo_ids)).options(selectinload(Photo.files))).all()
+    skipped = sum(_change(p, patch) is not None for p in photos)
     db.commit()
+    return BulkResult(changed=len(photos) - skipped, skipped=skipped)
 
 
 @router.get("/photos/{photo_id}/preview/{size}", response_class=FileResponse)

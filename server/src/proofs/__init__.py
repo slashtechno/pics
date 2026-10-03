@@ -53,8 +53,8 @@ def _run_hub() -> None:
         create_app(settings, copyparty_settings()),
         host=settings.host,
         port=settings.port,
-        proxy_headers=True,
-        forwarded_allow_ips="*",
+        # Never trust X-Forwarded-For: it can be forged to look like a LAN address. See hub/security/guards.py.
+        proxy_headers=False,
     )
 
 

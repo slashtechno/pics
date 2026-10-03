@@ -22,8 +22,7 @@ def test_burst_groups_close_frames_and_picks_sharpest():
 
 
 def test_burst_splits_on_camera_scene_change_and_missing_time():
-    frames = [frame(1, 0), frame(2, 0.2, serial="B"), frame(3, 0.4, dhash=(1 << 40) - 1),
-              Frame(4, "A", None, 0, 1.0)]
+    frames = [frame(1, 0), frame(2, 0.2, serial="B"), frame(3, 0.4, dhash=(1 << 40) - 1), Frame(4, "A", None, 0, 1.0)]
     assert group(frames) == []
 
 

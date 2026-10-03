@@ -1,14 +1,16 @@
 """Public pages for the people in the photos: find yourself by selfie or jersey number, download.
 
-Selfies are embedded in memory and discarded; nothing about the searcher is stored.
+Every route takes its event from `shared_event`, which runs the access check in access.py.
+Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
 """
 
 import io
+import warnings
 from datetime import date
 from typing import Literal
 
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -20,17 +22,21 @@ from proofs.analysis import faces as face_model
 from proofs.config import HubSettings
 from proofs.copyparty import Copyparty
 from proofs.hub.db import get_db
-from proofs.hub.deps import Previews, get_copyparty, get_previews, get_settings
-from proofs.hub.photos.models import Decision, Face, FileState, Photo, PhotoNumber
-from proofs.hub.ratelimit import RateLimit
-from proofs.hub.share.access import photo_token, public_event, public_photo
+from proofs.hub.deps import Previews, get_copyparty, get_previews, get_security_log, get_settings
+from proofs.hub.events.models import Event
+from proofs.hub.photos.models import Face, FileState, Photo, PhotoNumber
+from proofs.hub.ratelimit import RateLimit, client_ip
+from proofs.hub.security.log import SecurityLog
+from proofs.hub.share.access import photo_token, public_event, public_photo, visible
 from proofs.hub.share.render import render
 
 router = APIRouter(prefix="/share/{share_token}", tags=["share"])
 
 MAX_SELFIE_BYTES = 15 * 1024 * 1024
+MAX_SELFIE_PIXELS = 50_000_000  # anything bigger is a decompression bomb, not a phone photo
 MAX_RESULTS = 100
 search_limit = RateLimit(20, 60)
+image_limit = RateLimit(300, 60)
 
 
 class EventInfo(BaseModel):
@@ -48,78 +54,108 @@ class SearchResult(BaseModel):
     photos: list[SharePhoto]
 
 
+def shared_event(
+    share_token: str, request: Request, db: Session = Depends(get_db), security: SecurityLog = Depends(get_security_log)
+) -> Event:
+    return public_event(db, security, client_ip(request), share_token)
+
+
+def _result(photos: list[Photo], secret: str, scores: dict[int, float] | None = None) -> SearchResult:
+    return SearchResult(
+        photos=[
+            SharePhoto(token=photo_token(secret, p), score=round(scores[p.id], 3) if scores else None) for p in photos
+        ]
+    )
+
+
 @router.get("")
-def event_info(share_token: str, db: Session = Depends(get_db)) -> EventInfo:
-    event = public_event(db, share_token)
-    count = db.scalar(select(func.count()).where(Photo.event_id == event.id, Photo.decision != Decision.reject))
+def event_info(event: Event = Depends(shared_event), db: Session = Depends(get_db)) -> EventInfo:
+    count = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
     return EventInfo(name=event.name, date=event.date, photo_count=count)
+
+
+def _open_selfie(data: bytes) -> Image.Image:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = Image.open(io.BytesIO(data))
+            if img.width * img.height > MAX_SELFIE_PIXELS:
+                raise HTTPException(413, "That photo is too big. Try a smaller one.")
+            return ImageOps.exif_transpose(img).convert("RGB")
+    except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError):
+        raise HTTPException(422, "That file isn't a photo we can read.") from None
 
 
 @router.post("/search/selfie", dependencies=[Depends(search_limit)])
 async def search_selfie(
-    share_token: str, selfie: UploadFile, db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)
+    selfie: UploadFile,
+    request: Request,
+    event: Event = Depends(shared_event),
+    db: Session = Depends(get_db),
+    settings: HubSettings = Depends(get_settings),
+    security: SecurityLog = Depends(get_security_log),
 ) -> SearchResult:
-    event = public_event(db, share_token)
     data = await selfie.read(MAX_SELFIE_BYTES + 1)
     if len(data) > MAX_SELFIE_BYTES:
         raise HTTPException(413, "That photo is too big. Try a smaller one.")
-    try:
-        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
-    except UnidentifiedImageError:
-        raise HTTPException(422, "That file isn't a photo we can read.") from None
+    img = _open_selfie(data)
     img.thumbnail((1600, 1600))
-    found = await run_in_threadpool(face_model.detect, img, settings.data_dir / "models")
-    me = face_model.largest(found)
+    me = face_model.largest(await run_in_threadpool(face_model.detect, img, settings.data_dir / "models"))
     if not me:
         raise HTTPException(422, "No face found. Try a clear, front-on photo in good light.")
 
     rows = db.execute(
-        select(Face.photo_id, Face.embedding)
-        .join(Photo)
-        .where(Photo.event_id == event.id, Photo.decision != Decision.reject)
+        select(Face.photo_id, Face.embedding).join(Photo).where(Photo.event_id == event.id, visible())
     ).all()
-    if not rows:
-        return SearchResult(photos=[])
-    matrix = np.frombuffer(b"".join(r.embedding for r in rows), dtype=np.float32).reshape(len(rows), -1)
-    scores = matrix @ me.embedding  # embeddings are L2-normalised, so this is cosine similarity
     best: dict[int, float] = {}
-    for (photo_id, _), score in zip(rows, scores.tolist(), strict=True):
-        if score >= face_model.MATCH_SIMILARITY:
-            best[photo_id] = max(score, best.get(photo_id, -1))
-    ranked = sorted(best.items(), key=lambda kv: -kv[1])[:MAX_RESULTS]
-    photos = {p.id: p for p in db.scalars(select(Photo).where(Photo.id.in_(best)))}
-    return SearchResult(
-        photos=[SharePhoto(token=photo_token(settings.secret_key, photos[pid]), score=round(s, 3)) for pid, s in ranked]
-    )
+    if rows:
+        matrix = np.frombuffer(b"".join(r.embedding for r in rows), dtype=np.float32).reshape(len(rows), -1)
+        scores = matrix @ me.embedding  # embeddings are L2-normalised, so this is cosine similarity
+        for (photo_id, _), score in zip(rows, scores.tolist(), strict=True):
+            if score >= face_model.MATCH_SIMILARITY:
+                best[photo_id] = max(score, best.get(photo_id, -1))
+    ranked = sorted(best, key=lambda pid: -best[pid])[:MAX_RESULTS]
+    photos = {p.id: p for p in db.scalars(select(Photo).where(Photo.id.in_(ranked)))}
+    security.record("selfie_search", client_ip(request), f"event {event.id}: {len(ranked)} matches")
+    return _result([photos[pid] for pid in ranked], settings.secret_key, best)
 
 
 @router.get("/search/number/{number}", dependencies=[Depends(search_limit)])
 def search_number(
-    share_token: str, number: str, db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)
+    number: str,
+    request: Request,
+    event: Event = Depends(shared_event),
+    db: Session = Depends(get_db),
+    settings: HubSettings = Depends(get_settings),
+    security: SecurityLog = Depends(get_security_log),
 ) -> SearchResult:
-    event = public_event(db, share_token)
     photos = db.scalars(
         select(Photo)
         .join(PhotoNumber)
-        .where(Photo.event_id == event.id, Photo.decision != Decision.reject, PhotoNumber.number == number.strip())
+        .where(Photo.event_id == event.id, visible(), PhotoNumber.number == number.strip())
         .order_by(Photo.captured_at)
         .limit(MAX_RESULTS)
     ).all()
-    return SearchResult(photos=[SharePhoto(token=photo_token(settings.secret_key, p), score=None) for p in photos])
+    security.record(
+        "number_search", client_ip(request), f"event {event.id}: #{number.strip()[:5]}, {len(photos)} matches"
+    )
+    return _result(list(photos), settings.secret_key)
 
 
-@router.get("/photos/{photo_token}/{variant}", response_class=Response)
+@router.get("/photos/{photo_token}/{variant}", response_class=Response, dependencies=[Depends(image_limit)])
 def photo_image(
-    share_token: str,
     photo_token: str,
     variant: Literal["thumb", "view", "download"],
+    request: Request,
+    event: Event = Depends(shared_event),
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
     previews: Previews = Depends(get_previews),
     copyparty: Copyparty = Depends(get_copyparty),
+    security: SecurityLog = Depends(get_security_log),
 ):
-    event = public_event(db, share_token)
-    photo = public_photo(db, settings.secret_key, event, photo_token)
+    ip = client_ip(request)
+    photo = public_photo(db, security, ip, settings.secret_key, event, photo_token)
     headers = {"Cache-Control": "private, max-age=3600"}
     if variant == "thumb":
         return Response(previews.path(photo.id, "thumb").read_bytes(), media_type="image/jpeg", headers=headers)
@@ -130,5 +166,6 @@ def photo_image(
         source = previews.path(photo.id, "large").read_bytes()  # RAW-only photos, and the on-screen view
     body = render(source, settings.watermark_text if event.watermark else "", settings.artist)
     if variant == "download":
+        security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'
     return Response(body, media_type="image/jpeg", headers=headers)

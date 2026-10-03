@@ -7,6 +7,7 @@ from fastapi import Request
 
 from proofs.config import HubSettings
 from proofs.copyparty import Copyparty
+from proofs.hub.security.log import SecurityLog
 
 
 class Previews:
@@ -41,3 +42,7 @@ def get_copyparty(request: Request) -> Copyparty:
 
 def get_previews(request: Request) -> Previews:
     return request.app.state.previews
+
+
+def get_security_log(request: Request) -> SecurityLog:
+    return request.app.state.security

@@ -38,6 +38,8 @@ def mount_spa(app: FastAPI) -> None:
     def spa(path: str) -> FileResponse:
         if path.startswith("api/"):
             raise HTTPException(404)
+        if not (BUILD_DIR / "index.html").exists():
+            raise HTTPException(503, "The web app isn't built yet: run `bun run build` in web/.")
         file = (BUILD_DIR / path).resolve()
         if path and file.is_file() and file.is_relative_to(BUILD_DIR):
             return FileResponse(file)

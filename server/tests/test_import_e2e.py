@@ -56,8 +56,10 @@ def do_import(card, event_id, live_hub, copyparty) -> Status:
 
 
 def by_stem(owner, event_id) -> dict:
-    return {p["stem"] + ("" if p["stem"] != "DSC_0005" else str(i)): p
-            for i, p in enumerate(owner.get(f"/api/events/{event_id}/photos").json())}
+    return {
+        p["stem"] + ("" if p["stem"] != "DSC_0005" else str(i)): p
+        for i, p in enumerate(owner.get(f"/api/events/{event_id}/photos").json())
+    }
 
 
 def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings):
@@ -88,7 +90,9 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     owner.patch(f"/api/photos/{photos['DSC_0004']['id']}", json={"decision": "reject"})
     plan = owner.get(f"/api/events/{event['id']}/plan").json()
     assert (plan["trash_count"], plan["restore_count"]) == (2, 0)
-    assert owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1, "restore_count": 0}).status_code == 409
+    assert (
+        owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1, "restore_count": 0}).status_code == 409
+    )
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2, "restore_count": 0}).json()
     assert result == {"trashed": 2, "restored": 0, "errors": []}
     names = {f["name"] for f in copyparty.list_files(event["folder"])}
@@ -101,8 +105,9 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     assert result["restored"] == 1
     assert "DSC_0001.NEF" in {f["name"] for f in copyparty.list_files(event["folder"])}
 
-    # A stranger finds themselves by selfie and downloads
-    owner.patch(f"/api/events/{event['id']}", json={"is_public": True})
+    # A stranger finds themselves by selfie and downloads, but only once the photo is shared
+    owner.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    owner.patch(f"/api/photos/{p1['id']}", json={"shared": True})
     (hub_settings.data_dir / "models").symlink_to(MODELS)
     face = faces.largest(faces.detect(Image.open(card / "100NIKON" / "DSC_0001.JPG"), MODELS))
     group = Image.open(card / "100NIKON" / "DSC_0001.JPG")
@@ -136,9 +141,13 @@ def test_interrupted_upload_resumes(card, live_hub, owner, copyparty, monkeypatc
     status = Status()
     run_import(card, event["id"], HubClient(live_hub, OWNER_PW), copyparty, MODELS, status)
     assert status.uploaded == 0 and len(status.errors) == 7
-    assert all(f["state"] == "pending" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"])
+    assert all(
+        f["state"] == "pending" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
+    )
 
     monkeypatch.setattr(copyparty, "upload", real_upload)
     resumed = do_import(card, event["id"], live_hub, copyparty)
     assert (resumed.skipped, resumed.uploaded) == (6, 7)
-    assert all(f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"])
+    assert all(
+        f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
+    )

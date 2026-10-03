@@ -34,8 +34,12 @@ def test_upload_never_overwrites(copyparty, photo, tmp_path):
 
 def test_replace_flag_does_not_overwrite(copyparty, photo, cp_settings):
     folder = photo.rsplit("/", 1)[0]
-    httpx.post(cp_settings.url + folder + "/", params={"j": "", "replace": ""}, headers={"PW": cp_settings.password},
-               files={"f": ("DSC_0001.JPG", b"replacement")})
+    httpx.post(
+        cp_settings.url + folder + "/",
+        params={"j": "", "replace": ""},
+        headers={"PW": cp_settings.password},
+        files={"f": ("DSC_0001.JPG", b"replacement")},
+    )
     assert copyparty.read(photo) == b"original"
 
 

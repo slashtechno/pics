@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 
 def new_share_token() -> str:
-    return secrets.token_urlsafe(9)
+    return secrets.token_urlsafe(16)
 
 
 class Event(Base):
@@ -23,7 +23,8 @@ class Event(Base):
     date: Mapped[date]
     folder: Mapped[str] = mapped_column(unique=True)  # copyparty path new uploads go to
     share_token: Mapped[str] = mapped_column(unique=True, default=new_share_token)
-    is_public: Mapped[bool] = mapped_column(default=False)
+    link_active: Mapped[bool] = mapped_column(default=False)  # strangers can open the link; only shared photos show
+    is_canary: Mapped[bool] = mapped_column(default=False)  # decoy; see hub/security/canary.py
     watermark: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

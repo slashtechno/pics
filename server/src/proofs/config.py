@@ -30,8 +30,14 @@ class CopypartySettings(_Base):
 class HubSettings(_Base):
     model_config = SettingsConfigDict(env_prefix="HUB_")
 
-    password: str = Field(description="Owner login for the cull UI. The importer also sends it as a bearer token.")
-    secret_key: str = Field(description="Signs session cookies. Any long random string; changing it logs you out.")
+    password: str = Field(
+        min_length=12,
+        description="Owner login for the cull UI. The importer also sends it as a bearer token. At least 12 characters.",
+    )
+    secret_key: str = Field(
+        min_length=32,
+        description="Signs session cookies and photo links. `openssl rand -base64 48`; changing it logs you out.",
+    )
     data_dir: Path = Field(
         Path(user_data_dir(APP_NAME)), description="SQLite database, previews and face models. Back this up."
     )
@@ -45,6 +51,14 @@ class HubSettings(_Base):
         description="Text stamped on public downloads when an event has watermarking on, e.g. your Instagram handle.",
     )
     artist: str = Field("", description="Written to the EXIF Artist/Copyright tags of public downloads.")
+    alert_urls: str = Field(
+        "",
+        description="Where security alerts go: one or more [Apprise URLs](https://github.com/caronc/apprise/wiki), separated by spaces, e.g. `discord://id/token mailto://user:pass@gmail.com`. Empty: alerts only appear on the Security page.",
+    )
+    owner_over_internet: bool = Field(
+        False,
+        description="Allow the owner login and cull UI through the Cloudflare tunnel or any proxy. Off: owner pages work only on your LAN or tailnet, and the internet sees only share pages.",
+    )
 
 
 class ImporterSettings(_Base):

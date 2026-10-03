@@ -6,9 +6,18 @@ ROOT = "/photos"
 
 def photo(decision, *files):
     p = Photo(decision=decision)
-    p.files = [PhotoFile(id=i, kind=k, name=f"DSC_1.{k}", size=10, state=s, path=f"/photos/ev/DSC_1.{k}",
-                         trash_path=f"/photos/_trash/ev/{i}-DSC_1.{k}" if s == FileState.trashed else None)
-               for i, (k, s) in enumerate(files, start=len(files) * 10)]
+    p.files = [
+        PhotoFile(
+            id=i,
+            kind=k,
+            name=f"DSC_1.{k}",
+            size=10,
+            state=s,
+            path=f"/photos/ev/DSC_1.{k}",
+            trash_path=f"/photos/_trash/ev/{i}-DSC_1.{k}" if s == FileState.trashed else None,
+        )
+        for i, (k, s) in enumerate(files, start=len(files) * 10)
+    ]
     return p
 
 

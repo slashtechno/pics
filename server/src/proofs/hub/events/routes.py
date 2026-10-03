@@ -12,6 +12,7 @@ from proofs.hub.db import get_db
 from proofs.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from proofs.hub.events.models import Event, new_share_token
 from proofs.hub.photos.models import Decision, Photo
+from proofs.hub.share.access import visible
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -23,7 +24,7 @@ class EventIn(BaseModel):
 
 class EventPatch(BaseModel):
     name: str | None = None
-    is_public: bool | None = None
+    link_active: bool | None = None
     watermark: bool | None = None
 
 
@@ -32,16 +33,17 @@ class EventOut(BaseModel):
     name: str
     date: date
     folder: str
-    is_public: bool
+    link_active: bool
     watermark: bool
     share_url: str
     photo_count: int
     undecided_count: int
+    shared_count: int
 
 
 def get_event(event_id: int, db: Session = Depends(get_db)) -> Event:
     event = db.get(Event, event_id)
-    if not event:
+    if not event or event.is_canary:
         raise HTTPException(404, "No such event")
     return event
 
@@ -52,22 +54,24 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
             select(Photo.decision, func.count()).where(Photo.event_id == event.id).group_by(Photo.decision)
         ).all()
     )
+    shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
     return EventOut(
         id=event.id,
         name=event.name,
         date=event.date,
         folder=event.folder,
-        is_public=event.is_public,
+        link_active=event.link_active,
         watermark=event.watermark,
         share_url=f"{settings.public_url.rstrip('/')}/e/{event.share_token}",
         photo_count=sum(counts.values()),
         undecided_count=counts.get(Decision.undecided, 0),
+        shared_count=shared,
     )
 
 
 @router.get("")
 def list_events(db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)) -> list[EventOut]:
-    events = db.scalars(select(Event).order_by(Event.date.desc(), Event.id.desc()))
+    events = db.scalars(select(Event).where(Event.is_canary.is_(False)).order_by(Event.date.desc(), Event.id.desc()))
     return [_out(e, db, settings) for e in events]
 
 

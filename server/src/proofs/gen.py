@@ -18,9 +18,8 @@ def render_config_doc() -> str:
         "<!-- Generated from server/src/proofs/config.py by `uv run proofs gen`. Edit that file, not this one. -->",
         "# Configuration",
         "",
-        f"Set these as environment variables, or put them in `{ENV_FILE.name}` in your user config folder "
-        f"(on this machine: `{ENV_FILE.parent.name}/`; `uv run proofs --help` prints the full path). "
-        "Required settings have no default.",
+        f"Set these as environment variables, or as `NAME=value` lines in `{ENV_FILE.name}` in your user config "
+        "folder (`uv run proofs --help` prints where that is). Settings marked required have no default.",
         "",
     ]
     for cls in ALL_SETTINGS:

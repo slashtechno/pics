@@ -37,6 +37,7 @@ class Photo(Base):
     camera_rating: Mapped[int]  # stars set on the camera, never changed here
     rating: Mapped[int]  # stars set while culling; starts at camera_rating
     decision: Mapped[Decision] = mapped_column(default=Decision.undecided)
+    shared: Mapped[bool] = mapped_column(default=False)  # strangers can find it; only ever set by the owner
     exposure: Mapped[str]
     mean_luma: Mapped[float]
     sharpness: Mapped[float]
