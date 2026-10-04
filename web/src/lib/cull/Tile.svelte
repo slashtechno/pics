@@ -58,15 +58,16 @@
 	{#snippet footer()}
 		<div class="flex items-center justify-between gap-1 text-xs">
 			<span class="truncate font-mono text-muted-foreground">{photo.stem}</span>
-			{#if entry.kind === 'burst'}
-				<Button variant="outline" size="xs" class="rounded-full" onclick={() => cull.toggleBurst(entry.burstId)}>
-					Burst · {entry.frames.length}<ChevronRight />
-				</Button>
-			{:else if entry.kind === 'frame'}
-				<Button variant="outline" size="xs" class="rounded-full" onclick={() => cull.toggleBurst(entry.burstId)}>
-					<ChevronLeft />{entry.index + 1}/{entry.count}{photo.burst_best ? ' · sharpest' : ''}
-				</Button>
-			{/if}
+		{#if entry.kind === 'burst'}
+			<Button variant="outline" size="xs" class="rounded-full" onclick={() => cull.toggleBurst(entry.burstId)}>
+				Burst · {entry.frames.length}<ChevronRight />
+			</Button>
+		{:else if entry.kind === 'frame'}
+			<!-- The group box carries the single collapse control; the tile only says which frame this is. -->
+			<span class="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+				{entry.index + 1}/{entry.count}{photo.burst_best ? ' · sharpest' : ''}
+			</span>
+		{/if}
 		</div>
 		{#if details.length}<p class="truncate text-[11px] text-muted-foreground">{details.join(' · ')}</p>{/if}
 	{/snippet}

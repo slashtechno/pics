@@ -86,8 +86,22 @@ export class Cull {
 	}
 
 	toggleBurst(burstId: number) {
-		if (this.expanded.has(burstId)) this.expanded.delete(burstId);
-		else this.expanded.add(burstId);
+		if (this.expanded.has(burstId)) {
+			// Collapsing hides the frames; if the cursor was on one, land it on the stack's cover.
+			this.expanded.delete(burstId);
+			const frames = this.photos.filter((p) => p.burst_id === burstId);
+			const cover = frames.find((f) => f.burst_best) ?? frames[0];
+			if (cover && this.current?.burst_id === burstId) this.cursor = cover.id;
+		} else {
+			this.expanded.add(burstId);
+		}
+	}
+
+	/** Space: expand or collapse the burst the cursor is on, wherever it sits (grid or loupe). */
+	toggleBurstOfCurrent() {
+		const b = this.current?.burst_id;
+		if (b == null) return this.say('info', 'This photo is not part of a burst');
+		this.toggleBurst(b);
 	}
 
 	decide(decision: Decision) {

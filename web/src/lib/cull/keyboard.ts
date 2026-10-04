@@ -4,7 +4,8 @@ import type { Cull } from './cull.svelte';
 export const SHORTCUTS: [string, string][] = [
 	['← →', 'Previous / next photo'],
 	['↑ ↓', 'Row up / down (in the loupe: previous / next burst)'],
-	['Enter', 'Open the loupe (on a burst stack: expand it)'],
+	['Enter', 'Open the loupe (on a collapsed burst: expand it)'],
+	['Space', 'Expand or collapse the burst under the cursor'],
 	['Esc', 'Close the loupe or zoom; collapse a burst; leave select mode'],
 	['B', 'Keep both (JPEG and RAW)'],
 	['J', 'JPEG only (the RAW goes to trash on apply)'],
@@ -36,6 +37,7 @@ export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
 			if (burstEntry?.kind === 'burst' && !cull.loupe) cull.toggleBurst(burstEntry.burstId);
 			else cull.loupe = true;
 		},
+		' ': () => cull.toggleBurstOfCurrent(),
 		Escape: () => {
 			if (cull.picking) cull.stopPicking();
 			else if (cull.zoom) cull.zoom = false;

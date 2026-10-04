@@ -29,3 +29,28 @@ export function buildEntries(photos: PhotoOut[], expanded: Set<number>): Entry[]
 
 /** The photo the cursor lands on for each entry, in grid order. */
 export const entryPhoto = (e: Entry) => (e.kind === 'burst' ? e.cover : e.photo);
+
+export type Section =
+	| Entry
+	| { kind: 'group'; burstId: number; frames: Extract<Entry, { kind: 'frame' }>[] };
+
+/** Consecutive frame entries of one burst render as a single outlined group, not loose tiles. */
+export function groupExpanded(entries: Entry[]): Section[] {
+	const sections: Section[] = [];
+	for (let i = 0; i < entries.length; ) {
+		const e = entries[i];
+		if (e.kind !== 'frame') {
+			sections.push(e);
+			i++;
+			continue;
+		}
+		const frames: Extract<Entry, { kind: 'frame' }>[] = [];
+		for (const f of entries.slice(i)) {
+			if (f.kind !== 'frame' || f.burstId !== e.burstId) break;
+			frames.push(f);
+			i++;
+		}
+		sections.push({ kind: 'group', burstId: e.burstId, frames });
+	}
+	return sections;
+}
