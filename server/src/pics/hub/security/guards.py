@@ -16,6 +16,8 @@ HEADERS = {
     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
+    # Share pages sit behind unguessable tokens; a link that leaks to a search engine must not stay there (X-Robots-Tag)
+    "X-Robots-Tag": "noindex",
 }
 
 

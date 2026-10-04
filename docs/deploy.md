@@ -9,10 +9,10 @@
 ```sh
 docker build -t pics-hub .
 docker run -d --name pics --restart unless-stopped --read-only --tmpfs /tmp \
-  -p 8100:8000 -v /path/to/pics-data:/data --env-file pics.env pics-hub
+  -p <tailnet-or-lan-ip>:8100:8000 -v /path/to/pics-data:/data --env-file pics.env pics-hub
 ```
 
-`pics.env`, a Docker env file, holds `COPYPARTY_URL`, `COPYPARTY_PASSWORD`, `HUB_PASSWORD`, `HUB_SECRET_KEY` and `HUB_PUBLIC_URL`; see [config.md](config.md). The container runs as uid 10001, so that user must own the data folder. Owner pages are then at `http://<host>:8100` on your LAN or tailnet.
+`pics.env`, a Docker env file, holds `COPYPARTY_URL`, `COPYPARTY_PASSWORD`, `HUB_PASSWORD`, `HUB_SECRET_KEY` and `HUB_PUBLIC_URL`; see [config.md](config.md). The container runs as uid 10001, so that user must own the data folder. Owner pages are then at `http://<host>:8100` on your LAN or tailnet. Publish to a specific address (`-p <tailnet-or-lan-ip>:8100:8000`), not `0.0.0.0`: everyone on the home network can otherwise reach the login page.
 
 ## Exposing share links
 

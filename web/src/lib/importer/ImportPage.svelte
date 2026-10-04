@@ -40,11 +40,14 @@
 			.catch((e) => (error ||= errorMessage(e)));
 	});
 
-	// Poll for new cards while choosing, and for progress while importing
+	// Poll for new cards while choosing, and for progress while importing. An import that has finished
+	// (or the page before it is ready) can't act on the answer, so don't keep the timer then.
 	$effect(() => {
+		if (!ready || (status && !running)) return;
+		if (!status && scanned) return;
 		const t = setInterval(async () => {
 			if (status) status = await getStatus().catch(() => status);
-			else if (!scanned) cards = await sources().catch(() => cards);
+			else cards = await sources().catch(() => cards);
 		}, 1000);
 		return () => clearInterval(t);
 	});
