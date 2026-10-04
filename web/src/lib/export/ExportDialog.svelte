@@ -93,6 +93,11 @@
 		</div>
 
 		<Dialog.Footer>
+			<p class="text-xs text-muted-foreground" aria-live="polite">
+				{target === 'full'
+					? 'Untouched camera file: your tags and capture date stay in; no watermark.'
+					: `Camera metadata stripped; © tag if Artist is set in settings${event.watermark ? '; this event watermarks' : ''}.`}
+			</p>
 			<Button {href} download disabled={count === 0} onclick={() => (open = false)}>
 				<Download />Download zip{count ? ` (${plural(count, 'photo')})` : ''}
 			</Button>
