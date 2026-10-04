@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 WEB_DIR = Path(__file__).resolve().parents[3] / "web"
 BUILD_DIR = WEB_DIR / "build"
@@ -31,13 +31,19 @@ def ensure_built() -> None:
     subprocess.run([bun, "run", "build"], cwd=WEB_DIR, check=True)
 
 
-def mount_spa(app: FastAPI) -> None:
-    """Static files by path; any other non-API path gets index.html so client-side routes work."""
+def mount_spa(app: FastAPI, public: bool = False) -> None:
+    """Static files by path; any other non-API path gets index.html so client-side routes work.
+
+    `public`: the guest surface has no login and no importer — those pages redirect home, so a
+    stranger on the tunnel can never even see a login form.
+    """
 
     @app.get("/{path:path}", include_in_schema=False)
-    def spa(path: str) -> FileResponse:
+    def spa(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
+        if public and path.split("/")[0] in ("login", "import"):
+            return RedirectResponse("/")
         if not (BUILD_DIR / "index.html").exists():
             raise HTTPException(503, "The web app isn't built yet: run `bun run build` in web/.")
         file = (BUILD_DIR / path).resolve()

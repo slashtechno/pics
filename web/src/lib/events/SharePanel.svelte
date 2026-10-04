@@ -155,7 +155,9 @@
 					<img src={qr} alt="QR code for the share link" class="block w-full [image-rendering:pixelated]" />
 				</button>
 			{/if}
-			<div><Button variant="ghost" size="sm" onclick={() => (confirmRotate = true)}><RefreshCw />New link…</Button></div>
+			{#if event.visibility !== 'discoverable'}
+				<div><Button variant="ghost" size="sm" onclick={() => (confirmRotate = true)}><RefreshCw />New link…</Button></div>
+			{/if}
 		</div>
 	</Sheet.Content>
 </Sheet.Root>

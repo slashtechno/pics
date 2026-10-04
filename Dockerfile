@@ -27,6 +27,7 @@ RUN useradd --system --uid 10001 pics && mkdir /data && chown pics /data
 USER pics
 ENV HUB_HOST=0.0.0.0 HUB_PORT=8000 HUB_DATA_DIR=/data PATH="/app/server/.venv/bin:$PATH"
 VOLUME /data
-EXPOSE 8000
-HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/auth/me')"
+# 8000: the owner app (everything). 8001: the guest surface a tunnel points at (HUB_PUBLIC_PORT).
+EXPOSE 8000 8001
+HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/auth/me'); u.urlopen('http://127.0.0.1:8001/api/discoverable')"
 CMD ["pics", "hub"]

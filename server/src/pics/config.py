@@ -74,7 +74,11 @@ class HubSettings(_Base):
         "http://localhost:8000", description="Base URL strangers use, for share links and QR codes."
     )
     host: str = Field("127.0.0.1", description="Interface to bind. `0.0.0.0` inside Docker.")
-    port: int = Field(8000, description="Port to bind.")
+    port: int = Field(8000, description="Port for the owner app: everything, password-gated. LAN/tailnet.")
+    public_port: int = Field(
+        8001,
+        description="Port for the guest surface: share pages and the portfolio only — no owner routes exist there. Point a tunnel/Cloudflare at this one; it needs no path allowlist.",
+    )
     watermark_text: str = Field(
         "",
         description="Watermark text, e.g. your handle. Rendered into a PNG; empty: no watermark.",

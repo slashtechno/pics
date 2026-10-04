@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ApiError, errorMessage } from '$lib/api/client';
+	import { errorMessage } from '$lib/api/client';
 	import Callout from '$lib/components/Callout.svelte';
 	import FormField from '$lib/components/FormField.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -20,11 +20,7 @@
 			await login(password);
 			await goto('/');
 		} catch (err) {
-			// The hub hides owner pages from anything that came through the tunnel
-			error =
-				err instanceof ApiError && err.status === 404
-					? 'Owner pages only work on your home network or tailnet, not through the public link.'
-					: errorMessage(err);
+			error = errorMessage(err);
 		} finally {
 			busy = false;
 		}

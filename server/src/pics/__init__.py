@@ -84,21 +84,31 @@ def _config() -> None:
 
 
 def _run_hub() -> None:
+    import threading
+
     import uvicorn
 
     from pics.config import copyparty_settings, hub_settings
-    from pics.hub.app import create_app
+    from pics.hub.app import create_app, create_guest_app
     from pics.web import ensure_built
 
     ensure_built()
     settings = hub_settings()
-    uvicorn.run(
-        create_app(settings, copyparty_settings()),
-        host=settings.host,
-        port=settings.port,
-        # Never trust X-Forwarded-For: it can be forged to look like a LAN address. See hub/security/guards.py.
-        proxy_headers=False,
+    app = create_app(settings, copyparty_settings())
+    # The guest surface runs alongside on its own port: point a tunnel there and no proxy path rules
+    # are needed — it has no owner routes to protect.
+    guest = uvicorn.Server(
+        uvicorn.Config(
+            create_guest_app(app),
+            host=settings.host,
+            port=settings.public_port,
+            # Never trust X-Forwarded-For: it can be forged. See hub/security/guards.py.
+            proxy_headers=False,
+            log_level="warning",
+        )
     )
+    threading.Thread(target=guest.run, daemon=True).start()
+    uvicorn.run(app, host=settings.host, port=settings.port, proxy_headers=False)
 
 
 def _run_importer() -> None:

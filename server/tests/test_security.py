@@ -131,3 +131,26 @@ def test_ai_crawlers_are_refused_and_not_just_robots_txted(hub):
     assert r.status_code == 200
     head = hub.get("/", headers={"User-Agent": "Googlebot/2.1"}).status_code  # search stays allowed
     assert head == 200
+
+
+def test_the_guest_surface_has_no_owner_routes(hub, anon, event, copyparty, tmp_path):
+    """The tunnel points at this app: everything on it is public by construction."""
+    from fastapi.testclient import TestClient
+
+    from pics.hub.app import create_guest_app
+    from tests.conftest import textured_jpeg
+    from tests.test_hub_api import register, store
+
+    guest = TestClient(create_guest_app(hub.app))
+    pid = register(hub, event["id"], stem="G", sha="g", shared=True)
+    store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True})
+    token = event["share_url"].rsplit("/", 1)[1]
+
+    assert guest.get(f"/api/share/{token}/gallery").status_code == 200  # the guest surface works
+    assert guest.get("/api/discoverable").status_code == 200
+    assert guest.get("/api/events").status_code == 404  # no owner routes exist here at all
+    assert guest.get(f"/api/events/{event['id']}/photos").status_code == 404
+    assert guest.post("/api/auth/login", json={"password": OWNER_PW}).status_code in (404, 405)  # no login here
+    assert guest.get("/api/auth/me").json() == {"owner": False}
+    assert guest.get("/login", follow_redirects=False).status_code in (302, 307)  # no login form here

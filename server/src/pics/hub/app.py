@@ -1,4 +1,11 @@
-"""The hub: database, cull UI, apply step, and the public share pages."""
+"""The hub: one process, two apps.
+
+The full app (`create_app`) is the owner's: cull UI, apply step, settings, everything — password-gated.
+The guest surface (`create_guest_app`) is a second app over the same state that mounts only the share
+routes and the portfolio, and serves no auth or owner route at all. It listens on its own port, so
+what a tunnel forwards is all a stranger can ever reach — the boundary is structural, not a path list
+in a proxy config. See docs/security.md.
+"""
 
 import threading
 
@@ -77,3 +84,23 @@ def create_app(
         blank = Image.new("RGB", (64, 64))
         threading.Thread(target=faces.detect, args=(blank, settings.data_dir / "models"), daemon=True).start()
     return app
+
+
+def create_guest_app(owner_app: FastAPI) -> FastAPI:
+    """The guest surface: share pages and the portfolio only, over the owner app's state (sessions,
+    copyparty, previews, security log). Mount no owner or auth route here, ever: everything on this
+    port must be safe for the whole internet, because a tunnel forwards it in full."""
+    guest = FastAPI(title=f"{APP_NAME} hub (guests)", docs_url=None, redoc_url=None, openapi_url=None)
+    guest.state = owner_app.state
+    guest.add_middleware(SecurityHeaders)
+
+    @guest.get("/api/auth/me", tags=["auth"])
+    def guest_me() -> auth.Me:
+        return auth.Me(owner=False)  # nobody is the owner on this port; the SPA shows the portfolio
+
+    api = APIRouter(prefix="/api")
+    api.include_router(share_router)
+    api.include_router(discoverable_router)
+    guest.include_router(api)
+    mount_spa(guest, public=True)
+    return guest

@@ -24,17 +24,31 @@ download as-is — including to Instagram, whose resize and recompression were m
 contrast/saturation edits defeat it; the visible watermark is the deterrent, this is the evidence
 for a takedown.
 
-## Owner pages stay off the internet
+## Exposure: two ports, no proxy rules
 
-| Layer | What it does |
+The hub has **no LAN logic, no proxy detection, no hostname or path rules**. It runs two apps:
+
+| Port | Surface |
 |---|---|
-| Public hostname | Should forward only `/e/…`, `/api/share/…` and static assets, 404 for the rest ([deploy.md](deploy.md)) |
-| Hub | Refuses owner routes and login on any request carrying a proxy header (`CF-Connecting-IP`, `X-Forwarded-For`, …), unless `HUB_OWNER_OVER_INTERNET` is on |
-| Login | One password (12+ characters), 5 tries a minute per IP, `SameSite=Strict` cookie (marked `Secure` only when `HUB_OWNER_OVER_INTERNET` is on, because owners log in over plain http on the LAN, where a `Secure` cookie is dropped), and same-origin checks on every change |
+| `HUB_PORT` (8000) | Everything: cull UI, settings, apply, and `/api/auth/*`. Password-gated, rate-limited. |
+| `HUB_PUBLIC_PORT` (8001) | The guest surface only: `/e/…`, `/api/share/…`, `/api/discoverable`, static files. No owner or login route is even compiled in. |
 
-The hub never trusts `X-Forwarded-For` for a client's address: it can be forged to look like a LAN address.
+So "owner pages stay off the internet" is structural, not a config detail: give your tunnel
+`http://pics:8001` and it can only ever serve guest pages, whatever it forwards — one hostname and
+one service in Cloudflare, nothing else. The owner app is reached at the LAN/tailnet address you
+publish (`docker run -p <lan-or-tailnet-ip>:8100:8000 …`), which tailnet devices reach at the Pi's
+tailnet IP with no `tailscale serve`. Details: [deploy.md](deploy.md).
 
-Other defences: strict security headers and a hash-based CSP; no published API schema; rate limits on searches and downloads; a size and pixel limit on uploaded selfies; the container runs read-only as an unprivileged user.
+Within the guest surface, each event's `visibility` decides what exists: `private` (nothing at all),
+`link` (token/QR only), `discoverable` (also listed on the home page and reachable by slug).
+
+Cookie: `SameSite=Strict`, httpOnly, no `Secure` flag — the owner logs in over plain http on the LAN
+or tailnet, and a `Secure` cookie set there is never sent back. Password: 12+ characters, 5 tries a
+minute per IP.
+
+Other defences: strict security headers and a hash-based CSP; no published API schema; rate limits on
+searches and downloads; a size and pixel limit on uploaded selfies; the container runs read-only as an
+unprivileged user.
 
 ## Alerts
 

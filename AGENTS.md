@@ -6,6 +6,7 @@ For AI agents, not humans; humans read README.md. Keep this short: one line per 
 - A guest sees a photo only if the link is on, the owner shared it, and it isn't rejected. All of that lives in `hub/share/access.py`; never infer sharing from folders or anything else. See docs/security.md.
 - Every multi-step operation must be safe to re-run after a crash at any step; add a test when you add one. See docs/storage.md.
 - Owner routes go on the `owner` router in `hub/app.py`; public routes only under `/api/share/` or `/api/auth/`. `test_every_non_public_route_requires_login` enforces it.
+- `create_guest_app` (same file) is the tunnel-facing surface on `HUB_PUBLIC_PORT`: it mounts the share + portfolio routers only, and must never gain an owner or login route — that structural split is the whole exposure model (docs/security.md). `test_the_guest_surface_has_no_owner_routes` enforces it.
 - The database is disposable: anything it holds must be re-derivable by `pics reindex` or be access state that fails safe (private). The runtime settings (`hub/settings_runtime.py`) store only overrides of the deploy-time config — that's how they fail safe too; never put secrets in the DB. See docs/architecture.md.
 - Schema changes: a new dbmate file in `server/db/migrations/` (plain SQL, up and down) plus the SQLAlchemy model; `test_migrations_match_the_models` checks they agree.
 - After changing settings or routes, run `uv run pics gen` (docs/config.md and `web/openapi/` are generated).
