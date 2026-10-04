@@ -1,12 +1,28 @@
 <script lang="ts">
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Folder from '@lucide/svelte/icons/folder';
+	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import FormField from '$lib/components/FormField.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import type { Source } from './api';
+	import { browse, type BrowseOut, type Source } from './api';
 
-	let { sources, onpick }: { sources: Source[]; onpick: (path: string) => void } = $props();
+	let { sources, recents, onpick }: { sources: Source[]; recents: string[]; onpick: (path: string) => void } = $props();
 	let manual = $state('');
+	let browsing = $state<BrowseOut | null>(null);
+	let error = $state('');
+
+	const open = (path: string) => {
+		browse(path).then(
+			(b) => {
+				browsing = b;
+				error = '';
+			},
+			() => (error = `No folder at ${path}`)
+		);
+	};
 </script>
 
 <div class="grid gap-4">
@@ -25,21 +41,76 @@
 				</button>
 			{/each}
 		</div>
-	{:else}
-		<p class="text-sm text-muted-foreground">No memory card found. Insert one, or type a folder below.</p>
+	{:else if !browsing}
+		<p class="text-sm text-muted-foreground">No memory card found. Insert one, or browse below.</p>
 	{/if}
-	<form
-		class="flex items-end gap-2"
-		onsubmit={(e) => {
-			e.preventDefault();
-			if (manual.trim()) onpick(manual.trim());
-		}}
-	>
-		<div class="flex-1">
-			<FormField label="Or a folder on this computer">
-				<Input bind:value={manual} placeholder="/Volumes/NIKON Z 30/DCIM" />
-			</FormField>
+
+	{#if recents.length && !browsing}
+		<div class="flex flex-wrap items-center gap-2">
+			<span class="text-sm text-muted-foreground">Recent:</span>
+			{#each recents as r (r)}
+				<Button variant="outline" size="sm" onclick={() => onpick(r)}>{r}</Button>
+			{/each}
 		</div>
-		<Button type="submit" variant="outline" disabled={!manual.trim()}>Use folder</Button>
-	</form>
+	{/if}
+
+	{#if browsing}
+		{@const b = browsing}
+		<div class="grid gap-3 rounded-xl border p-4">
+			<div class="flex items-center justify-between gap-2">
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={!b.parent}
+					onclick={() => open(b.parent!)}><ArrowLeft />Up</Button
+				>
+				<b class="truncate font-mono text-sm">{b.path}</b>
+			</div>
+			{#if error}<p class="text-sm text-destructive">{error}</p>{/if}
+			<div class="max-h-64 overflow-y-auto">
+				{#if b.dirs.length}
+					<div class="grid gap-1">
+						{#each b.dirs as d (d.path)}
+							<button
+								class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+								onclick={() => open(d.path)}
+							>
+								<Folder class="size-4 shrink-0 text-muted-foreground" />
+								<span class="truncate">{d.label}</span>
+							</button>
+						{/each}
+					</div>
+				{:else}
+					<p class="text-sm text-muted-foreground">No folders inside.</p>
+				{/if}
+			</div>
+			<div class="flex gap-2">
+				<Button variant="outline" size="sm" onclick={() => onpick(b.path)}>
+					<FolderOpen />Use this folder
+				</Button>
+				<Button variant="ghost" size="sm" onclick={() => (browsing = null)}>Close</Button>
+			</div>
+		</div>
+	{:else}
+		<div class="flex flex-wrap items-end gap-2">
+			<Button variant="outline" onclick={() => open('')}><ChevronRight />Browse folders</Button>
+			<form
+				class="flex items-end gap-2"
+				onsubmit={(e) => {
+					e.preventDefault();
+					if (manual.trim()) onpick(manual.trim());
+				}}
+			>
+				<div class="flex-1 min-w-48">
+					<FormField label="Or a folder on this computer">
+						<Input bind:value={manual} placeholder="/Volumes/NIKON Z 30/DCIM" />
+					</FormField>
+				</div>
+				<Button type="submit" variant="outline" disabled={!manual.trim()}>Use folder</Button>
+			</form>
+		</div>
+	{/if}
+	{#if error && !browsing}
+		<p class="text-sm text-destructive">{error}</p>
+	{/if}
 </div>

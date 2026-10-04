@@ -4,6 +4,7 @@ then cull, apply, restore, and a stranger's selfie search and download."""
 import io
 from datetime import datetime, timedelta
 from pathlib import Path
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -212,6 +213,21 @@ def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, 
     assert all(
         f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
     )
+
+
+def test_the_folder_picker_lists_directories_not_files(live_hub, cp_settings, tmp_path):
+    from pics.config import ImporterSettings
+    from pics.importer.app import create_app
+
+    settings = ImporterSettings.model_construct(hub_url=live_hub, hub_password=OWNER_PW, nas_mount=None, port=0)
+    client = TestClient(create_app(settings, cp_settings, tmp_path))
+    (tmp_path / "DCIM/101NIKON").mkdir(parents=True)
+    (tmp_path / "DCIM/.hidden").mkdir()
+    (tmp_path / "DCIM/a file.txt").write_text("not a folder")
+    r = client.get("/api/import/browse", params={"path": str(tmp_path / "DCIM")})
+    assert [d["label"] for d in r.json()["dirs"]] == ["101NIKON"]
+    assert r.json()["parent"] == str(tmp_path)
+    assert client.get("/api/import/browse").json()["path"] == str(Path.home())  # empty: the home folder
 
 
 def test_a_wrong_hub_password_is_explained_not_a_500(live_hub, cp_settings, tmp_path):

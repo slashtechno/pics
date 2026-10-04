@@ -24,6 +24,12 @@ class Source(BaseModel):
     label: str
 
 
+class BrowseOut(BaseModel):
+    path: str
+    parent: str | None
+    dirs: list[Source]  # directories only, hidden ones skipped
+
+
 class ScanIn(BaseModel):
     path: str
 
@@ -80,6 +86,23 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
     @api.get("/sources")
     def sources() -> list[Source]:
         return memory_cards()
+
+    @api.get("/browse")
+    def browse(path: str = "") -> BrowseOut:
+        """Directories of one folder, for the picker. Empty: the home folder. The app binds to
+        localhost only, so this stays on the machine with the card; no other guard needed."""
+        folder = Path(path).expanduser() if path else Path.home()
+        if not folder.is_dir():
+            raise HTTPException(404, f"No folder at {folder}")
+        dirs = sorted(
+            (d for d in folder.iterdir() if d.is_dir() and not d.name.startswith(".")),
+            key=lambda d: d.name.lower(),
+        )
+        return BrowseOut(
+            path=str(folder),
+            parent=str(folder.parent) if folder != folder.parent else None,
+            dirs=[Source(path=str(d), label=d.name) for d in dirs],
+        )
 
     @api.post("/scan")
     def scan(body: ScanIn) -> ScanOut:

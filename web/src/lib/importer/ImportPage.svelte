@@ -17,6 +17,7 @@
 	let hubUrl = $state('');
 	let cards = $state<Source[]>([]);
 	let events = $state<HubEvent[]>([]);
+	let recents = $state<string[]>(JSON.parse(localStorage.getItem('pics.recent-folders') ?? '[]') as string[]);
 	let scanned = $state<ScanOut | null>(null);
 	let eventId = $state<number | null>(null);
 	let status = $state<Status | null>(null);
@@ -56,6 +57,8 @@
 		error = '';
 		try {
 			scanned = await scan(path);
+			recents = [path, ...recents.filter((r) => r !== path)].slice(0, 5);
+			localStorage.setItem('pics.recent-folders', JSON.stringify(recents));
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -94,7 +97,7 @@
 		</StepCard>
 	{:else if ready}
 		<StepCard step={1} title="Choose a memory card">
-			<SourcePicker sources={cards} onpick={pick} />
+			<SourcePicker sources={cards} {recents} onpick={pick} />
 			{#if scanned}
 				<Callout tone="info">
 					<b class="break-all">{scanned.path}</b>

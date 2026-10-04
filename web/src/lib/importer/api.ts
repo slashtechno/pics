@@ -1,5 +1,6 @@
 import '$lib/api/client';
 import {
+	browseApiImportBrowseGet,
 	createEventApiImportEventsPost,
 	eventsApiImportEventsGet,
 	getStatusApiImportStatusGet,
@@ -8,12 +9,13 @@ import {
 	sourcesApiImportSourcesGet,
 	startApiImportStartPost
 } from '$lib/api/importer/sdk.gen';
-import type { HubEvent, ScanOut, Source, Status } from '$lib/api/importer/types.gen';
+import type { BrowseOut, HubEvent, ScanOut, Source, Status } from '$lib/api/importer/types.gen';
 
-export type { HubEvent, ScanOut, Source, Status };
+export type { BrowseOut, HubEvent, ScanOut, Source, Status };
 
 export const info = () => infoApiImportInfoGet({ throwOnError: true });
 export const sources = () => sourcesApiImportSourcesGet({ throwOnError: true });
+export const browse = (path = '') => browseApiImportBrowseGet({ query: { path: path || undefined }, throwOnError: true });
 export const scan = (path: string) => scanApiImportScanPost({ body: { path }, throwOnError: true });
 export const hubEvents = () => eventsApiImportEventsGet({ throwOnError: true });
 export const createHubEvent = (name: string, date: string) =>
