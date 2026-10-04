@@ -9,6 +9,7 @@ from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_previews
 from pics.hub.events.models import Event
 from pics.hub.ingest.schemas import (
+    FileIn,
     KnownFile,
     KnownIn,
     PhotoIn,
@@ -25,7 +26,10 @@ router = APIRouter(prefix="/ingest", tags=["ingest"])
 def known_files(body: KnownIn, db: Session = Depends(get_db)) -> list[KnownFile]:
     """Which of these hashes are already imported, in any event. The duplicate check."""
     rows = db.scalars(select(PhotoFile).where(PhotoFile.sha256.in_(body.sha256)))
-    return [KnownFile(sha256=f.sha256, file_id=f.id, uploaded=f.state != FileState.pending) for f in rows]
+    return [
+        KnownFile(sha256=f.sha256, file_id=f.id, photo_id=f.photo_id, uploaded=f.state != FileState.pending)
+        for f in rows
+    ]
 
 
 @router.post("/photos")
@@ -79,6 +83,39 @@ def register_photo(
     previews.save(photo.id, thumb.file.read(), large.file.read())
     db.commit()
     return Registered(photo_id=photo.id, files=[RegisteredFile(id=f.id, sha256=f.sha256) for f in photo.files])
+
+
+@router.post("/photos/{photo_id}/files")
+def add_files(photo_id: int, files: list[FileIn], db: Session = Depends(get_db)) -> list[RegisteredFile]:
+    """Files a pair gained after its photo was registered (e.g. a JPEG added to the card later).
+    No faces or analysis: the photo already has them."""
+    photo = db.get(Photo, photo_id)
+    if not photo:
+        raise HTTPException(404, "No such photo")
+    for f in files:
+        if db.scalar(select(PhotoFile).where(PhotoFile.sha256 == f.sha256)):
+            raise HTTPException(409, "Already imported")
+        if photo.file(f.kind):
+            raise HTTPException(409, f"This photo already has its {f.kind}")
+    added = [
+        PhotoFile(
+            kind=f.kind,
+            name=f.name,
+            size=f.size,
+            sha256=f.sha256,
+            path=f.path,
+            state=FileState.present if f.path else FileState.pending,
+        )
+        for f in files
+    ]
+    photo.files += added
+    try:
+        db.flush()
+    except IntegrityError:  # two imports racing: the other one won
+        db.rollback()
+        raise HTTPException(409, "Already imported") from None
+    db.commit()
+    return [RegisteredFile(id=f.id, sha256=f.sha256) for f in added]
 
 
 @router.post("/files/{file_id}/uploaded", status_code=204)

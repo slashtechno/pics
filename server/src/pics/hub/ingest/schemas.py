@@ -64,6 +64,7 @@ class KnownIn(BaseModel):
 class KnownFile(BaseModel):
     sha256: str
     file_id: int
+    photo_id: int  # the photo it belongs to: a file a pair gained later joins it instead of re-registering
     uploaded: bool  # False: registered, but the upload never finished; the importer resumes it
 
 

@@ -146,6 +146,29 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     assert max(img.size) == 480  # the stand-in RAW's embedded JPEG, not the camera JPEG
 
 
+def test_a_jpeg_added_later_joins_the_photo_its_raw_registered(card, live_hub, owner, copyparty):
+    event = owner.post("/api/events", json={"name": "Late JPEG", "date": "2026-10-03"}).json()
+
+    # The first import happens without the JPEG on the card (it appeared only later)
+    (card / "100NIKON/DSC_0001.JPG").unlink()
+    status = Status()
+    run_import(card, event["id"], HubClient(live_hub, OWNER_PW), copyparty, MODELS, status)
+    assert status.errors == [] and status.phase == "done" and status.uploaded == 6
+    [raw_only] = [p for p in owner.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "DSC_0001"]
+    assert [f["kind"] for f in raw_only["files"]] == ["raw"]
+
+    # The JPEG is on the card now. The re-import must not skip it as "known": it joins that photo.
+    make_photo(card / "100NIKON/DSC_0001.JPG", when=T0, rating=3)
+    late = do_import(card, event["id"], live_hub, copyparty)
+    assert (late.skipped, late.uploaded) == (6, 1)
+    [pair] = [p for p in owner.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "DSC_0001"]
+    assert {f["kind"]: f["state"] for f in pair["files"]} == {"raw": "present", "jpeg": "present"}
+    assert sorted(f["name"] for f in copyparty.list_files(event["folder"]))[0] == "DSC_0001.JPG"
+
+    # And the same card once more: everything known, nothing to do
+    assert do_import(card, event["id"], live_hub, copyparty).skipped == 6
+
+
 def test_interrupted_upload_resumes(card, live_hub, owner, copyparty, monkeypatch):
     event = owner.post("/api/events", json={"name": "Flaky", "date": "2026-10-03"}).json()
     real_upload = copyparty.upload

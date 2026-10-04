@@ -3,10 +3,12 @@
 import httpx
 
 from pics.hub.ingest.schemas import (
+    FileIn,
     KnownFile,
     KnownIn,
     PhotoIn,
     Registered,
+    RegisteredFile,
     UploadedIn,
 )
 from pics.net import first_reachable
@@ -66,3 +68,10 @@ class HubClient:
 
     def mark_uploaded(self, file_id: int, path: str) -> None:
         self._ok(self._http.post(f"/ingest/files/{file_id}/uploaded", json=UploadedIn(path=path).model_dump()))
+
+    def add_files(self, photo_id: int, files: list[FileIn]) -> list[RegisteredFile]:
+        """Files a pair gained after its photo was registered. 409: the hub refuses (already there)."""
+        r = self._http.post(f"/ingest/photos/{photo_id}/files", json=[f.model_dump() for f in files])
+        if r.status_code == 409:
+            raise AlreadyImported
+        return [RegisteredFile.model_validate(x) for x in self._ok(r).json()]

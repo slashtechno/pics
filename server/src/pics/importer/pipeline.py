@@ -5,6 +5,7 @@ upload is still running. See docs/importing.md.
 """
 
 import hashlib
+import logging
 import queue
 import threading
 import time
@@ -20,6 +21,7 @@ from pics.hub.ingest.schemas import FaceIn, FileIn, PhotoIn
 from pics.importer.hub_client import AlreadyImported, HubClient
 
 INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
+log = logging.getLogger("pics.importer")  # the terminal shows the whole traceback, the page the one-line reason
 _status_lock = threading.Lock()
 UPLOAD_WORKERS = 3  # parallel uploads; one stream rarely fills a fast link like the direct cable
 
@@ -88,6 +90,29 @@ def run_import(
                     if k and not k.uploaded and not _nas_path(local, nas_mount, copyparty.root):
                         uploads.put(_Upload(k.file_id, local, hashes[local][1], resumed=True))
                         status.to_upload += 1
+                # A file the pair gained later (an edited or re-shot JPEG for a RAW imported before)
+                # would be skipped as "known"; register it onto the photo the known file belongs to.
+                fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k]
+                if fresh:
+                    try:
+                        files = [
+                            FileIn(
+                                kind=kind,
+                                name=f.name,
+                                size=f.stat().st_size,
+                                sha256=hashes[f][0],
+                                path=_nas_path(f, nas_mount, copyparty.root),
+                            )
+                            for kind, f in fresh
+                        ]
+                        photo_id = next(k.photo_id for k in seen if k)
+                        registered = {reg.sha256: reg for reg in hub.add_files(photo_id, files)}
+                        for f, (_, local) in zip(files, fresh, strict=True):
+                            if not f.path:
+                                uploads.put(_Upload(registered[f.sha256].id, local, hashes[local][1]))
+                                status.to_upload += 1
+                    except AlreadyImported:  # another import got there first; nothing to do
+                        pass
                 status.skipped += 1
                 continue
             try:
@@ -107,6 +132,7 @@ def run_import(
     except Exception as e:
         status.errors.append(str(e))
         status.phase = "failed"
+        log.exception("import failed")
 
 
 def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status):
