@@ -34,6 +34,8 @@ The backend is one Python package (FastAPI) because face recognition, OCR and RA
 
 The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `pics reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. The hub snapshots the database daily ([deploy.md](deploy.md#backups)), which keeps decisions and sharing. Sharing is never inferred from folders, so moving a folder can't publish anything.
 
+The Settings page's values (watermark text, artist, trash/snapshot days) are deliberately shaped to survive this too: the `runtime_settings` table stores only overrides of the deploy-time config, every column nullable, so a restore that loses the row reverts to the config rather than losing a setting. Nothing secret goes in the database on purpose — alert webhooks and the watermark file stay deploy-time, or a lost database would silence security alerts.
+
 ## How fast
 
 Measured on an M4 MacBook Air, per photo (20 MP Nikon JPEG):
