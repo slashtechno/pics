@@ -28,13 +28,29 @@ def measure(img: Image.Image, face_boxes: list[tuple[float, float, float, float]
     mean = float(gray.mean())
     dark = float((gray <= DARK_LEVEL).mean())
     bright = float((gray >= BRIGHT_LEVEL).mean())
-    if mean < UNDER_MEAN and dark > CLIP_SHARE:
+    subject = _face_luma(gray, face_boxes)
+    if subject is not None and subject >= UNDER_MEAN:
+        # The people are properly lit: a night flash shot reads as mostly black frame-wide, but that
+        # background is what the flash didn't reach, not an exposure error.
+        exposure = "over" if (mean > OVER_MEAN or bright > CLIP_SHARE) else "ok"
+    elif (subject if subject is not None else mean) < UNDER_MEAN and dark > CLIP_SHARE:
         exposure = "under"
     elif mean > OVER_MEAN or bright > CLIP_SHARE:
         exposure = "over"
     else:
         exposure = "ok"
     return Quality(exposure, mean, dark, bright, _sharpness(gray, face_boxes), dhash(img))
+
+
+def _face_luma(gray: np.ndarray, face_boxes) -> float | None:
+    """Mean luma inside the faces; the exposure that matters is on the people. None when no face is big
+    enough to measure (the same minimum _sharpness uses)."""
+    h, w = gray.shape
+    areas = [gray[int(y * h) : int((y + bh) * h), int(x * w) : int((x + bw) * w)] for x, y, bw, bh in face_boxes]
+    areas = [a for a in areas if a.size >= 400]
+    if not areas:
+        return None
+    return float(np.mean([a.mean() for a in areas]))
 
 
 def _sharpness(gray: np.ndarray, face_boxes) -> float:

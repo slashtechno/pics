@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from pics.analysis.bursts import Frame, group
@@ -30,6 +31,21 @@ def test_exposure_flags():
     assert measure(Image.new("RGB", (200, 200), (5, 5, 5))).exposure == "under"
     assert measure(Image.new("RGB", (200, 200), (250, 250, 250))).exposure == "over"
     assert measure(Image.new("RGB", (200, 200), (120, 110, 100))).exposure == "ok"
+
+
+def test_a_night_flash_shot_is_judged_by_the_people_not_the_black_background():
+    # A black night frame with a well-lit face in a quarter of it: not underexposed.
+    dark = Image.new("RGB", (200, 200), (5, 5, 5))
+    lit = Image.fromarray(np.full((80, 80, 3), 140, dtype=np.uint8))
+    night_flash = dark.copy()
+    night_flash.paste(lit, (40, 40))
+    face = (0.2, 0.2, 0.4, 0.4)  # fractions, as the face detector reports them
+    assert measure(night_flash, [face]).exposure == "ok"  # was "under" before
+    assert measure(night_flash).exposure == "under"  # without faces the frame rule still applies
+
+    # A face that is itself dark means a genuinely underexposed people shot
+    night_flash.paste(Image.fromarray(np.full((80, 80, 3), 30, dtype=np.uint8)), (40, 40))
+    assert measure(night_flash, [face]).exposure == "under"
 
 
 def test_sharpness_prefers_detail():
