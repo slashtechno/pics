@@ -1,12 +1,37 @@
 import type { Decision, PhotoOut } from './api';
 
-/** `dot` is the Tailwind class for the decision's colour; the colours themselves are in app.css. */
-export const DECISIONS: Record<Decision, { label: string; short: string; key: string; dot: string }> = {
-	undecided: { label: 'Undecided', short: 'Undecided', key: 'U', dot: 'bg-d-undecided' },
-	keep_both: { label: 'Keep both', short: 'Both', key: 'B', dot: 'bg-d-keep-both' },
-	keep_jpeg: { label: 'JPEG only', short: 'JPEG', key: 'J', dot: 'bg-d-keep-jpeg' },
-	keep_raw: { label: 'RAW only', short: 'RAW', key: 'R', dot: 'bg-d-keep-raw' },
-	reject: { label: 'Reject', short: 'Reject', key: 'X', dot: 'bg-d-reject' }
+/** `dot` is the Tailwind class for the decision's colour; the colours themselves are in app.css.
+ *  `explain` is the button's tooltip: what applying this decision actually does to the files. */
+export const DECISIONS: Record<Decision, { label: string; short: string; key: string; dot: string; explain: string }> = {
+	undecided: { label: 'Undecided', short: 'Undecided', key: 'U', dot: 'bg-d-undecided', explain: 'No call yet' },
+	keep_both: {
+		label: 'Keep both',
+		short: 'Both',
+		key: 'B',
+		dot: 'bg-d-keep-both',
+		explain: 'Keeps the JPEG and the RAW'
+	},
+	keep_jpeg: {
+		label: 'JPEG only',
+		short: 'JPEG',
+		key: 'J',
+		dot: 'bg-d-keep-jpeg',
+		explain: 'Sends the RAW to trash; everything shows this JPEG'
+	},
+	keep_raw: {
+		label: 'RAW only',
+		short: 'RAW',
+		key: 'R',
+		dot: 'bg-d-keep-raw',
+		explain: 'Sends the JPEG to trash; guests see the JPEG the camera embeds inside the RAW'
+	},
+	reject: {
+		label: 'Reject',
+		short: 'Reject',
+		key: 'X',
+		dot: 'bg-d-reject',
+		explain: 'Sends both files to the trash'
+	}
 };
 
 export const hasJpeg = (p: PhotoOut) => p.files.some((f) => f.kind === 'jpeg' && f.state !== 'deleted');

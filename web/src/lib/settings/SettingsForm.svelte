@@ -40,7 +40,7 @@
 			</FormField>
 			<FormField
 				label="Artist"
-				hint="Written as the EXIF Artist and © Copyright tags of guest downloads and Instagram exports. Not on 'full' exports (those are the untouched camera files) or on-screen gallery views."
+				hint="Becomes the EXIF Artist + © tags of guest downloads and Instagram exports."
 			>
 				<Input bind:value={value.artist} placeholder="Your name" maxlength={80} />
 			</FormField>

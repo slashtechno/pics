@@ -90,20 +90,17 @@
 			<SettingSwitch
 				bind:checked={event.watermark}
 				label="Watermark downloads"
-				hint="Stamps your watermark text (settings page) on every download, bottom-right. Visible in the copy; removable only with an editor."
+				hint="Stamps your watermark text (settings page) bottom-right."
 				onchange={(v) => save({ watermark: v })}
 			/>
 			<SettingSwitch
 				bind:checked={event.hidden_mark}
 				label="Hidden ownership mark"
-				hint="Embeds this event's fingerprint in every download — invisible, but readable with `pics verify <file>` even after someone re-uploads it to social media (which strips EXIF). Survives recompression and resizing; not screenshots or crops."
+				hint="Invisible fingerprint in downloads; `pics verify file.jpg` names the event even after a social re-upload. Not screenshots or crops."
 				onchange={(v) => save({ hidden_mark: v })}
 			/>
 			<Callout tone="info">
-				What a guest download carries: camera metadata (GPS, serials, dates) is <b>stripped</b>;
-				the Artist name on the settings page, if set, is written as its EXIF © tag; this event's
-				watermark and hidden mark if they're on. On-screen views (thumbs, gallery) are stripped
-				copies without the Artist tag or marks.
+				Guest downloads carry no camera metadata; the Artist name in settings becomes their EXIF © tag.
 			</Callout>
 			<Separator />
 			{#if !event.link_active}<Callout tone="info">The link is off: it shows nothing until you turn it on.</Callout>{/if}

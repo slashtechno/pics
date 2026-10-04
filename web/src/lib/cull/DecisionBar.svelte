@@ -20,7 +20,7 @@
 				size="sm"
 				aria-pressed={p.decision === value}
 				disabled={refusal(p, value as Decision) !== null}
-				title="{d.label} ({d.key})"
+				title="{d.explain} ({d.key})"
 				class={cn('max-sm:h-11 max-sm:flex-col max-sm:px-0.5 max-sm:gap-0.5 max-sm:text-[11px]', p.decision === value && 'border-foreground bg-white/10')}
 				onclick={() => cull.decide(value as Decision)}
 			>

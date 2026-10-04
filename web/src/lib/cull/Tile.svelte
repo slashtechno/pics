@@ -17,6 +17,7 @@
 	const selected = $derived(cull.picking ? cull.selection.has(photo.id) : cull.cursor === photo.id);
 	const details = $derived(
 		[
+			photo.files.some((f) => f.state === 'pending') && 'Uploading',
 			photo.face_count > 0 && `${photo.face_count} ${photo.face_count === 1 ? 'face' : 'faces'}`,
 			...photo.numbers.map((n) => `#${n}`),
 			photo.exposure !== 'ok' && (photo.exposure === 'under' ? 'Dark' : 'Bright'),

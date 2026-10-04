@@ -62,12 +62,12 @@
 				<ChoiceCard
 					value="full"
 					title="Google Photos"
-					description="Full quality: the camera JPEG, untouched — capture date and any camera-set tags intact."
+					description="The camera JPEG, untouched — camera tags intact."
 				/>
 				<ChoiceCard
 					value="instagram"
 					title="Instagram"
-					description="2048 px, camera metadata stripped, your © tag (the Artist name on the settings page) added{event.watermark ? ', watermark stamped' : ''}. Instagram recompresses photos and crops anything outside 4:5 to 1.91:1."
+					description="2048 px; camera metadata stripped; your © tag added{event.watermark ? '; watermark stamped' : ''}; crops to 4:5."
 				/>
 			</RadioGroup>
 		</div>
@@ -87,10 +87,8 @@
 				<ChoiceCard value="all" title="Everything not rejected" trailing={String(counts.all)} />
 			</RadioGroup>
 			<p class="text-xs text-muted-foreground">
-				Your decisions apply immediately, whether or not you've run "Apply" on the culling: rejected photos never
-				export, and "JPEG only" / "RAW only" pick the surviving file — a RAW-only photo exports the JPEG the
-				camera embeds in the RAW. Applying a decision moves files to the trash, which changes nothing for the
-				export except a photo whose files are all gone for good. Photos still uploading are skipped.
+				Decisions apply immediately: rejected never exports, "JPEG only" / "RAW only" pick the surviving file (a RAW-only
+				photo exports the JPEG inside the RAW), still-uploading photos are skipped.
 			</p>
 		</div>
 
