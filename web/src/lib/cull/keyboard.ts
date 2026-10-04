@@ -16,6 +16,7 @@ export const SHORTCUTS: [string, string][] = [
 	['0–5', 'Star rating'],
 	['S', 'Stage a share change (nothing happens until you apply)'],
 	['A', 'Apply the staged share changes'],
+	['E', 'Download this photo full-res (Google-Photos target)'],
 	['Z', 'Zoom to 100% (loads the original JPEG)'],
 	['?', 'This help']
 ];
@@ -54,6 +55,7 @@ export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
 		k: () => cull.keepOnlyThis(),
 		s: () => cull.stageShare(),
 		a: () => cull.applySharing(),
+		e: () => cull.exportCurrent(),
 		z: () => (cull.loupe ? (cull.zoom = !cull.zoom) : ((cull.loupe = true), (cull.zoom = true))),
 		'?': showHelp
 	};

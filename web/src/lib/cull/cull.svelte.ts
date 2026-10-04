@@ -4,6 +4,7 @@ import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
 import { buildEntries, entryPhoto } from './entries';
 import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
+import { photoExportUrl } from '$lib/export/api';
 import { plural } from '$lib/format';
 
 type Patch = { decision?: Decision; rating?: number; shared?: boolean };
@@ -102,6 +103,20 @@ export class Cull {
 		const b = this.current?.burst_id;
 		if (b == null) return this.say('info', 'This photo is not part of a burst');
 		this.toggleBurst(b);
+	}
+
+	/** E: download the current photo full-res, decisions respected (same rules as the export dialog). */
+	exportCurrent() {
+		const p = this.current;
+		if (!p) return;
+		if (p.decision === 'reject') return this.say('error', 'Rejected photos can\'t be exported');
+		const jpeg = p.files.find((f) => f.kind === 'jpeg' && (f.state === 'present' || f.state === 'trashed'));
+		if (!jpeg) return this.say('error', 'Not on the NAS yet — wait for its upload (a RAW-only photo exports the RAW\'s built-in JPEG)');
+		const a = document.createElement('a');
+		a.href = photoExportUrl(p.id, 'full');
+		a.download = '';
+		a.click();
+		this.say('success', `Downloading ${p.stem} full-res`);
 	}
 
 	decide(decision: Decision) {
