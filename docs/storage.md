@@ -9,7 +9,7 @@
 
 ## Import never leaves a broken file under a real name
 
-An interrupted upload leaves a truncated file behind, and the service account can't delete it. So each file is uploaded to `/photos/_incoming/` under a unique name, its checksum is compared with the one copyparty reports, and only then is it moved to its real name. Junk from interrupted uploads can only collect in `_incoming/`; empty it from copyparty's own UI with your admin account.
+An interrupted upload leaves a truncated file behind, and the service account can't delete it. So each file is uploaded to `/photos/_incoming/` under a unique name, its checksum is compared with the one copyparty reports, and only then is it moved to its real name. Junk from interrupted uploads can only collect in `_incoming/`: the hourly purger moves it to `/photos-trash/_incoming/` once it's older than a day (a finished upload never waits in there that long) and deletes it after the trash's own grace period.
 
 A file with the same name as one already there (a second camera, a wrapped file counter) is kept as `DSC_0005-<id>.JPG`.
 
@@ -27,7 +27,7 @@ Every file's SHA-256 is recorded. Importing the same file again, into any event,
 | RAW only | RAW | JPEG |
 | Reject | nothing | both |
 
-Apply shows what it will move and refuses if anything changed since you looked. Changing a decision and applying again moves files back. Trashed files are deleted for good after `HUB_TRASH_DAYS` (default 14), or when you press Empty trash.
+Apply shows what it will move and refuses if anything changed since you looked. Changing a decision and applying again moves files back. Trashed files are deleted for good after `HUB_TRASH_DAYS` (default 14) or the value set on the Settings page, or when you press Empty trash.
 
 A "RAW only" photo is shared from the JPEG the camera embeds in the RAW. On a Nikon Z 30 that's full resolution (5568×3712) with the camera's look, but compressed much harder than a Fine JPEG: at 100% it keeps about 86% of the fine texture of the camera JPEG. At the 2400 px guests download, the difference doesn't show. It's a best-effort fallback, not a copy of the original JPEG.
 
@@ -38,6 +38,7 @@ A "RAW only" photo is shared from the JPEG the camera embeds in the RAW. On a Ni
 | Import (card pulled, hub or wifi down) | Skips files already registered, finishes unfinished uploads, and recognises a file that was stored but never reported, so it isn't uploaded twice |
 | Apply | Moves what's left; a move that already happened before a crash is recorded, not retried |
 | Empty trash or the 14-day purge | Deletes what's left; a file already gone counts as deleted |
+| The `_incoming` junk sweep | A file already moved is not seen again; a second junk file with the same name lands beside the first under a numbered suffix, and both age out on the trash volume |
 | Database snapshot | Writes under a temporary name, so a half-written snapshot is never kept |
 
 ## Backups

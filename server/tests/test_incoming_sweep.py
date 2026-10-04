@@ -2,9 +2,9 @@
 never gets a delete. Run against a real copyparty: that account's refusals are the safety property.
 Aging is simulated by looking at a future clock, which leaves the files' own mtimes alone."""
 
+import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
-import tempfile
 
 from pics.copyparty import join
 from pics.hub.trash.purge import purge_incoming_junk, sweep_incoming
