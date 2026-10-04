@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
-	import Download from '@lucide/svelte/icons/download';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import QRCode from 'qrcode';
@@ -86,10 +85,7 @@
 				hint="Guests get a 2400px copy; you keep the originals."
 				onchange={(v) => save({ reduce_downloads: v })}
 			/>
-			<SettingSwitch bind:checked={event.watermark} label="Watermark downloads" onchange={(v) => save({ watermark: v })} />
-			<a class="inline-flex items-center gap-1.5 text-sm text-primary underline-offset-4 hover:underline" href="/api/watermark.png" download>
-				<Download class="size-3.5" />Download watermark (for RapidRAW etc.)
-			</a>
+			<SettingSwitch bind:checked={event.watermark} label="Watermark downloads" hint="Your watermark text from the settings page, or HUB_WATERMARK_TEXT." onchange={(v) => save({ watermark: v })} />
 			<Separator />
 			{#if !event.link_active}<Callout tone="info">The link is off: it shows nothing until you turn it on.</Callout>{/if}
 			<div class="flex gap-2">

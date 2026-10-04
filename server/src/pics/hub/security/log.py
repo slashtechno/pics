@@ -35,7 +35,6 @@ class Rule:
     title: str
     threshold: int = 1  # alert once this many of the kind happen within `window`
     window: timedelta = timedelta(hours=1)
-    per_ip: bool = False  # count per client IP instead of overall
 
 
 RULES: dict[str, Rule] = {
@@ -43,9 +42,9 @@ RULES: dict[str, Rule] = {
     "login_new_ip": Rule("Owner login from a new IP address"),
     "login_failed": Rule("Repeated failed owner logins", threshold=5, window=timedelta(minutes=15)),
     "bad_token": Rule("Someone is guessing share or photo links", threshold=30),
-    "download": Rule("One visitor downloaded a lot of photos", threshold=100, per_ip=True),
 }
-# Recorded without alerting: login_ok, owner_blocked, selfie_search, number_search
+# Recorded without alerting: login_ok, owner_blocked, selfie_search, number_search, download
+# (bulk downloads are what a shared gallery is FOR; they stay on the Security page, noise-free)
 
 
 class SecurityLog:
@@ -82,10 +81,9 @@ class SecurityLog:
             db.commit()
 
     def _count(self, db: Session, kind: str, ip: str, rule: Rule) -> int:
-        query = select(func.count()).where(SecurityEvent.kind == kind, SecurityEvent.at >= datetime.now() - rule.window)
-        if rule.per_ip:
-            query = query.where(SecurityEvent.ip == ip)
-        return db.scalar(query)
+        return db.scalar(
+            select(func.count()).where(SecurityEvent.kind == kind, SecurityEvent.at >= datetime.now() - rule.window)
+        )
 
     def _alert(self, kind: str, body: str) -> None:
         with self._lock:

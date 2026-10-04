@@ -34,7 +34,9 @@ Every event below is listed on the Security page. These also push an alert throu
 | Login from a new IP | First successful login from an address |
 | Failed logins | 5 within 15 minutes |
 | Link guessing | 30 invalid share or photo links within an hour |
-| Bulk download | 100 downloads from one IP within an hour |
+
+Heavy guest downloads are recorded on the Security page but don't alert: bulk downloads are what a
+shared gallery is for, and an alert on them would be noise.
 
 The rules are the `RULES` table in `hub/security/log.py`.
 

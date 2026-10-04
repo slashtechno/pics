@@ -23,7 +23,6 @@ from pics.hub.security.log import SecurityLog
 from pics.hub.security.routes import router as security_router
 from pics.hub.settings_runtime import router as settings_router
 from pics.hub.share.routes import router as share_router
-from pics.hub.share.watermark import owner_router as watermark_router
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
 from pics.web import mount_spa
@@ -65,7 +64,6 @@ def create_app(
         trash_router,
         security_router,
         settings_router,
-        watermark_router,
     ):
         owner.include_router(router)
     app.include_router(public)

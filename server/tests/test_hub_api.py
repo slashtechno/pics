@@ -162,7 +162,6 @@ def test_downloads_are_reduced_unless_turned_off(hub, anon, event):
     token = event["share_url"].rsplit("/", 1)[1]
     photo = anon.get(f"/api/share/{token}/search/number/7").json()["photos"][0]["token"]
     assert anon.get(f"/api/share/{token}/photos/{photo}/view").status_code == 200
-    assert hub.get("/api/watermark.png").headers["content-type"] == "image/png"
 
 
 def test_rotating_the_link_kills_the_old_one(hub, anon, event):
@@ -321,7 +320,7 @@ def test_dropping_pending_keeps_photos_that_have_files(hub, event, copyparty, tm
 
 
 def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, copyparty, tmp_path):
-    waiting = register(hub, event["id"], stem="WAIT", sha="w", kinds=("jpeg",))  # never reported uploaded
+    register(hub, event["id"], stem="WAIT", sha="w", kinds=("jpeg",))  # never reported uploaded
     on_nas = register(hub, event["id"], stem="HERE", sha="h", kinds=("jpeg",))
     store(hub, copyparty, tmp_path, event, on_nas)
     z = hub.get(f"/api/events/{event['id']}/export", params={"target": "full"})

@@ -2520,20 +2520,6 @@
           "trash"
         ]
       }
-    },
-    "/api/watermark.png": {
-      "get": {
-        "operationId": "download_watermark_api_watermark_png_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Download Watermark",
-        "tags": [
-          "share"
-        ]
-      }
     }
   }
 }
