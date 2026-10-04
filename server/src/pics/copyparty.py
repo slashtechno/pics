@@ -52,12 +52,12 @@ class Copyparty:
         return quote(path)
 
     def list_files(self, folder: str) -> list[dict]:
-        """Files directly in `folder`, each with `name` and `size`. Missing folder: empty list."""
+        """Files directly in `folder`, each with `name`, `size` and unix `ts` (mtime). Missing folder: empty list."""
         r = self._http.get(self._url(folder) + "/", params={"ls": ""})
         if r.status_code == 404:
             return []
         self._check(r)
-        return [{"name": unquote(f["href"]), "size": f["sz"]} for f in r.json()["files"]]
+        return [{"name": unquote(f["href"]), "size": f["sz"], "ts": f.get("ts", 0)} for f in r.json()["files"]]
 
     def exists(self, path: str) -> bool:
         folder, _, name = path.rpartition("/")

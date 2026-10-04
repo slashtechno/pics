@@ -1,21 +1,28 @@
-"""Delete trashed files for good: after the grace period, or all of them when the owner asks."""
+"""Delete trashed files for good: after the grace period, or all of them when the owner asks.
+
+Also sweeps interrupted-upload junk out of `_incoming`: the photos volume can't be deleted, so the
+junk moves to the trash volume, where the same loop deletes it. See docs/storage.md.
+"""
 
 import logging
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
-from pics.copyparty import Copyparty, CopypartyError
 from pics.config import HubSettings
+from pics.copyparty import Copyparty, CopypartyError, join
 from pics.hub.deps import Previews
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.settings_runtime import effective
 
 log = logging.getLogger(__name__)
 CHECK_EVERY_S = 3600
+INCOMING = "_incoming"  # the folder the importer uploads through; a truncated upload is junk
+JUNK_AFTER = timedelta(days=1)  # a completed upload never waits in `_incoming` this long
 
 
 def trashed(db: Session, older_than: datetime | None = None) -> list[PhotoFile]:
@@ -45,9 +52,51 @@ def _drop_previews_of_gone_photos(db: Session, previews: Previews, photo_ids: se
     previews.delete([p.id for p in photos if all(f.state == FileState.deleted for f in p.files)])
 
 
+def sweep_incoming(copyparty: Copyparty, now: datetime | None = None, older_than: timedelta = JUNK_AFTER) -> int:
+    """Move `_incoming` files older than `older_than` to the trash volume's `_incoming`. The service
+    account may not delete on the photos volume, so the move is the only way out; the files are junk
+    (every finished upload is moved away within seconds), but moving is cheap and idempotent. A name
+    collision on the destination (another sweep crashed mid-move) gets a numbered suffix."""
+    cut = (now or datetime.now()).timestamp() - older_than.total_seconds()
+    folder = join(copyparty.root, INCOMING)
+    moved = 0
+    for f in copyparty.list_files(folder):
+        if f["ts"] >= cut:
+            continue
+        src = join(folder, f["name"])
+        original = Path(f["name"])
+        for attempt in range(20):
+            dest = join(copyparty.trash_root, INCOMING, original.name if not attempt else f"{original.stem}-{attempt}{original.suffix}")
+            try:
+                copyparty.move(src, dest)
+                moved += 1
+                break
+            except CopypartyError:
+                continue  # that destination name is taken; next suffix
+        else:
+            log.error("sweep: no free name for %s in the trash; leaving it for the next sweep", src)
+    return moved
+
+
+def purge_incoming_junk(copyparty: Copyparty, now: datetime | None = None, days: int = 0) -> tuple[int, list[str]]:
+    """Delete junk the sweep moved into `<trash root>/_incoming`, after the trash's own grace period."""
+    cut = (now or datetime.now()).timestamp() - days * 86400
+    deleted, errors = 0, []
+    folder = join(copyparty.trash_root, INCOMING)
+    for f in copyparty.list_files(folder):
+        if f["ts"] < cut:
+            try:
+                copyparty.delete(join(folder, f["name"]))
+                deleted += 1
+            except CopypartyError as e:
+                errors.append(f"{f['name']}: {e}")
+    return deleted, errors
+
+
 def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, settings: HubSettings) -> None:
-    """Hourly: delete files that have been in the trash longer than trash_days (the runtime override,
-    else the config; 0 disables the purge)."""
+    """Hourly: purge files that have been in the trash longer than `trash_days` (the runtime override,
+    else the config; 0 disables the purge), then sweep `_incoming` junk into the trash and delete what
+    the earlier sweeps left there."""
 
     def loop():
         while True:
@@ -56,6 +105,8 @@ def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Preview
                     days = effective(db, settings).trash_days
                     if days > 0:
                         purge(db, copyparty, previews, trashed(db, datetime.now() - timedelta(days=days)))
+                        purge_incoming_junk(copyparty, days=days)
+                sweep_incoming(copyparty)
             except Exception:  # the NAS being briefly down must not kill the purger for good
                 log.exception("trash purge failed; retrying in an hour")
             time.sleep(CHECK_EVERY_S)
