@@ -51,6 +51,11 @@ def _slugs_of(db: Session) -> set[str]:
     return names
 
 
+def _slugify(name: str) -> str:
+    """A starting address from the event's name: "Championship / game" -> "championship-game"."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:48].strip("-") or "event"
+
+
 def _slugs(event: Event) -> set[str]:
     """Every name this event claims: its slug plus all aliases."""
     return ({event.slug} if event.slug else set()) | {a for a in event.slug_aliases.split(",") if a}
@@ -89,7 +94,7 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         ).all()
     )
     shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
-    address = event.slug if event.slug and event.visibility == "discoverable" else event.share_token
+    address = event.slug if event.slug and event.visibility != "private" else event.share_token
     return EventOut(
         id=event.id,
         name=event.name,
@@ -177,7 +182,13 @@ def update_event(
         if field not in ("slug", "slug_aliases"):
             setattr(event, field, value)
     if event.visibility == "discoverable" and not event.slug:
-        raise HTTPException(422, "A discoverable event needs a slug: it becomes the event's public address")
+        # The home page links to the slug, so a listed event needs one: derive it, and let the owner
+        # rename it (the old one goes to aliases) from the Share panel.
+        taken = _slugs_of(db) - _slugs(event)
+        base, slug, n = _slugify(event.name), _slugify(event.name), 2
+        while slug in taken:
+            slug, n = f"{base}-{n}", n + 1
+        event.slug = slug
     db.commit()
     return _out(event, db, settings)
 

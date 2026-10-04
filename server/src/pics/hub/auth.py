@@ -58,7 +58,10 @@ class LoginIn(BaseModel):
 
 
 class Me(BaseModel):
+    """Who "you" are on this surface. `public_surface` is the guest app's tell: it has no login, so
+    the SPA sends /login and /import home instead of showing forms that can never work."""
     owner: bool
+    public_surface: bool = False
 
 
 @public_router.post("/login", dependencies=[Depends(login_limit)])

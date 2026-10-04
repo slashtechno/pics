@@ -6,13 +6,18 @@ Each event has a visibility. The one place these rules live is `hub/share/access
 
 | Visibility | What guests get |
 |---|---|
-| **Private** | Nothing, in any way — even a valid link, even photos you marked shared. |
-| **Link only** | People holding the share link/QR see the photos you marked **Shared** (they arrive there by matching themselves, or via the event's gallery). |
-| **Discoverable** | The link works *and* the event is listed on the public home page, reachable by its slug (e.g. `/e/championship-2026`) or any old slug aliases you keep. Set the slug in the Share panel; guests never need a token to arrive, only to see a photo. |
+| **Private** | Nothing, in any way — the link, the address and the shared flags all mean nothing. |
+| **Link only** | People holding an address see the photos you marked **Shared**: the random share link/QR, or the event's address (`slug`, e.g. `/e/championship-2026`) if you set one. Not listed anywhere. |
+| **Discoverable** | Exactly *link only*, and additionally listed on the public home page. The only difference. |
+
+A slug is a **readable address you choose**, so it's guessable — setting one trades the link's
+unguessability for something you can say out loud and rename later (old addresses keep working as
+aliases). Leave it empty to hand out the random link only. Renaming, or turning an event private,
+takes effect immediately.
 
 Within a visible event, a guest sees a photo only if you marked it **Shared** (rejecting unshares it). Photos are addressed only by signed links (valid 7 days); photo ids never appear in public URLs, so nobody can page through an event.
 
-Downloads have all camera metadata stripped (GPS, serial numbers), carry your watermark if the event has it on, are 2400 px unless you turn off "smaller downloads" for that event, and a hidden fingerprint if that event has the mark on. If an Artist name is set (settings page), downloads write it into EXIF Artist and © Copyright; "full" exports and on-screen views don't carry it — downloads are new files, so camera tags never survive a guest download. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
+"Smaller downloads" changes size and JPEG quality only: 2400 px at quality 85, or the full-size file at quality 95 when it's off. Everything else is identical either way — camera metadata (GPS, serial numbers) always stripped, the © tag always written when Artist is set, the watermark and the hidden mark always applied when the event has them on. If an Artist name is set (settings page), downloads write it into EXIF Artist and © Copyright; "full" exports and on-screen views don't carry it — downloads are new files, so camera tags never survive a guest download. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
 
 ## Proving a photo is yours
 

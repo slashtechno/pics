@@ -367,7 +367,8 @@ def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, copyparty, tmp_
 
 
 def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, tmp_path):
-    """The one test that walks the whole access model through its states."""
+    """The whole access model, state by state: slug and token are both addresses; only the home page
+    listing cares about `discoverable`."""
     token = event["share_url"].rsplit("/", 1)[1]
     pid = register(hub, event["id"], stem="ST", sha="st", shared=True)
     store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
@@ -376,15 +377,15 @@ def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, t
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "private"})
     assert anon.get(f"/api/share/{token}/gallery").status_code == 404
 
-    # link: the token works again
+    # link: the token works again, and so does a slug — it's just another address
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True})
     assert len(anon.get(f"/api/share/{token}/gallery").json()["photos"]) == 1
-
-    # discoverable: slug + aliases become public addresses
     hub.patch(f"/api/events/{event['id']}", json={"slug": "championship-2026"})
-    assert anon.get("/api/share/championship-2026/gallery").status_code == 404  # slug dead until discoverable
-    hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"})
     assert len(anon.get("/api/share/championship-2026/gallery").json()["photos"]) == 1
+    assert anon.get("/api/discoverable").json() == []  # link-only is not listed
+
+    # discoverable: same addresses, plus the home page listing
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"})
     listed = anon.get("/api/discoverable").json()
     assert [d["slug"] for d in listed] == ["championship-2026"] and listed[0]["photos"] == 1
     assert listed[0]["cover"]
@@ -394,13 +395,22 @@ def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, t
     assert anon.get("/api/share/state-finals/gallery").status_code == 200
     assert anon.get("/api/share/championship-2026/gallery").status_code == 200
 
+    # switching an event with no slug to discoverable derives one from its name — no deadlock
+    other = hub.post("/api/events", json={"name": "Championship / game 2", "date": "2026-10-03"}).json()
+    assert other["slug"] is None
+    other = hub.patch(
+        f"/api/events/{other['id']}", json={"visibility": "discoverable", "gallery": True}
+    ).json()
+    assert other["slug"] == "championship-game-2", other
+    hub.patch(f"/api/events/{other['id']}", json={"visibility": "link"})  # unlisting keeps the address
+
     # uniqueness and characters
-    other = hub.post("/api/events", json={"name": "Second", "date": "2026-10-03"}).json()
-    r = hub.patch(f"/api/events/{other['id']}", json={"slug": "state-finals", "visibility": "discoverable"})
-    assert r.status_code == 409
+    clash = hub.patch(f"/api/events/{other['id']}", json={"slug": "state-finals"})
+    assert clash.status_code == 409
     assert hub.patch(f"/api/events/{other['id']}", json={"slug": "bad slug!"}).status_code == 422
 
-    # private again: the slug dies with the visibility, links and all
+    # private again: every address dies
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "private"})
     assert anon.get("/api/share/state-finals/gallery").status_code == 404
+    assert anon.get(f"/api/share/{token}/gallery").status_code == 404
     assert anon.get("/api/discoverable").json() == []

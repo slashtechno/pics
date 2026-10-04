@@ -99,17 +99,18 @@
 					</button>
 				{/each}
 			</div>
-			{#if event.visibility === 'discoverable'}
+			{#if event.visibility !== 'private'}
 				<Input
 					bind:value={editSlug}
-					placeholder="slug, e.g. championship-2026"
-					aria-label="Public slug"
+					placeholder="address, e.g. championship-2026"
+					aria-label="Event address (slug)"
+					title="A readable address for this event: /e/<address>. Guessable, unlike the random link — leave it empty to hand out the random link only."
 					onchange={() => save({ slug: editSlug })}
 				/>
 				<Input
 					bind:value={editAliases}
-					placeholder="old slugs that keep working, comma-separated"
-					aria-label="Slug aliases"
+					placeholder="old addresses that keep working, comma-separated"
+					aria-label="Old addresses (aliases)"
 					onchange={() => save({ slug_aliases: editAliases })}
 				/>
 			{/if}
@@ -122,7 +123,7 @@
 			<SettingSwitch
 				bind:checked={event.reduce_downloads}
 				label="Smaller downloads (recommended)"
-				hint="Guests get a 2400px copy; you keep the originals."
+				hint="Guests get a 2400px copy; off gives them the full-size file (quality 95). Metadata, © tag, watermark and mark are the same either way."
 				onchange={(v) => save({ reduce_downloads: v })}
 			/>
 			<SettingSwitch

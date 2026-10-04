@@ -152,5 +152,5 @@ def test_the_guest_surface_has_no_owner_routes(hub, anon, event, copyparty, tmp_
     assert guest.get("/api/events").status_code == 404  # no owner routes exist here at all
     assert guest.get(f"/api/events/{event['id']}/photos").status_code == 404
     assert guest.post("/api/auth/login", json={"password": OWNER_PW}).status_code in (404, 405)  # no login here
-    assert guest.get("/api/auth/me").json() == {"owner": False}
+    assert guest.get("/api/auth/me").json() == {"owner": False, "public_surface": True}
     assert guest.get("/login", follow_redirects=False).status_code in (302, 307)  # no login form here

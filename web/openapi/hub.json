@@ -692,9 +692,15 @@
         "type": "object"
       },
       "Me": {
+        "description": "Who \"you\" are on this surface. `public_surface` is the guest app's tell: it has no login, so\nthe SPA sends /login and /import home instead of showing forms that can never work.",
         "properties": {
           "owner": {
             "title": "Owner",
+            "type": "boolean"
+          },
+          "public_surface": {
+            "default": false,
+            "title": "Public Surface",
             "type": "boolean"
           }
         },

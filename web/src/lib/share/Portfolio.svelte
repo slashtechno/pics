@@ -38,7 +38,4 @@
 	{:else if error}
 		<p class="text-sm text-muted-foreground">Nothing here right now.</p>
 	{/if}
-	<p class="mt-12 text-center text-[11px] text-muted-foreground/70">
-		<a href="/login" class="hover:underline">Log in</a>
-	</p>
 </div>

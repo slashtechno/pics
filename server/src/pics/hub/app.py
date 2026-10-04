@@ -9,7 +9,7 @@ in a proxy config. See docs/security.md.
 
 import threading
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from PIL import Image
 from sqlalchemy.orm import sessionmaker
 
@@ -96,11 +96,21 @@ def create_guest_app(owner_app: FastAPI) -> FastAPI:
 
     @guest.get("/api/auth/me", tags=["auth"])
     def guest_me() -> auth.Me:
-        return auth.Me(owner=False)  # nobody is the owner on this port; the SPA shows the portfolio
+        return auth.Me(owner=False, public_surface=True)
 
     api = APIRouter(prefix="/api")
     api.include_router(share_router)
     api.include_router(discoverable_router)
     guest.include_router(api)
+
+    # Anything else under /api: 404 for every method (registered after the real routes, so it only
+    # catches the leftovers). A stray caller — an old login form, say — gets "not found" rather than
+    # a puzzling "method not allowed".
+    guest.add_api_route(
+        "/api/{path:path}",
+        lambda path: (_ for _ in ()).throw(HTTPException(404)),
+        methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        include_in_schema=False,
+    )
     mount_spa(guest, public=True)
     return guest

@@ -10,17 +10,21 @@
 
 	let { children } = $props();
 	let ready = $state(false);
-	let stranger = $state(false);
+	let publicSurface = $state(false);
 
-	// Owner pages: logged-in owner only. The importer serves the same app but only /import works there.
-	// A stranger at '/' gets the portfolio instead of the login form.
+	// Owner pages: logged-in owner only. On the public/guest surface this app has no login at all, so
+	// that visitor gets the portfolio and any /login or /import URL goes home. The importer serves the
+	// same app but only /import works there.
 	async function guard() {
 		try {
-			if (await me()) {
+			const who = await me();
+			if (who.owner) {
 				ready = true;
+			} else if (who.public_surface) {
+				publicSurface = true;
+				if (page.url.pathname !== '/') await goto('/');
 			} else {
-				stranger = true;
-				if (page.url.pathname !== '/') await goto('/login');
+				await goto('/login'); // the owner's own app: log in; the portfolio lives on the public surface
 			}
 		} catch {
 			await info().then(() => goto('/import'), () => goto('/login'));
@@ -35,7 +39,7 @@
 {#if ready}
 	<OwnerNav />
 	{@render children()}
-{:else if stranger && page.url.pathname === '/'}
+{:else if publicSurface && page.url.pathname === '/'}
 	<Portfolio />
 {:else}
 	<PageShell><LoadingList rows={2} /></PageShell>

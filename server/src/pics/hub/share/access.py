@@ -3,9 +3,10 @@
 An event's `visibility` is one of:
 
 - `private`: nothing is visible to anyone, in any way — even a valid link, even shared photos.
-- `link`: only people holding the share token (or QR) see the shared photos.
-- `discoverable`: the link works AND the event is listed at `/api/share/discoverable` and reachable
-  by its slug (Event.slug) or any slug alias (Event.slug_aliases) — no token needed to arrive.
+- `link`: only people holding the address see the shared photos. Either address works: the random
+  share token, or the event's slug / any alias (Event.slug, Event.slug_aliases) if it has one. A slug
+  is guessable, so setting one trades unguessability for a pretty, renameable link — the owner's call.
+- `discoverable`: exactly `link`, plus the event is listed on the home page (`/api/discoverable`).
 
 Within a visible event, a stranger sees a photo only if the owner shared it and it isn't rejected.
 Photo ids are sequential, so a photo is addressed only by a signed token from a search result.
@@ -30,13 +31,9 @@ def visible() -> ColumnElement[bool]:
 
 
 def public_event(db: Session, security: SecurityLog, ip: str, name: str) -> Event:
-    """Resolve the URL's name to an event. `name` is the share token, or — for discoverable events
-    only — the slug or any of its aliases."""
-    event = db.scalar(select(Event).where(Event.share_token == name))
-    if not event:
-        event = db.scalar(_event_by_name(name))
-        if event and event.visibility != "discoverable":
-            event = None  # slugs are public addresses only when the event is discoverable
+    """Resolve the URL's name to an event: its share token, or its slug / any alias. Both are
+    addresses for anything not private; only the home page listing cares about `discoverable`."""
+    event = db.scalar(select(Event).where(Event.share_token == name)) or db.scalar(_event_by_name(name))
     if event and event.is_canary:
         security.record("canary_link", ip, f"token {name[:6]}...")
         raise HTTPException(404, NOT_FOUND)
