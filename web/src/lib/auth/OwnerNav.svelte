@@ -15,7 +15,8 @@
 
 	const links = $derived([
 		{ href: '/', label: 'Events', active: page.url.pathname === '/' || page.url.pathname.startsWith('/events') },
-		{ href: '/security', label: 'Security', active: page.url.pathname === '/security' }
+		{ href: '/security', label: 'Security', active: page.url.pathname === '/security' },
+		{ href: '/settings', label: 'Settings', active: page.url.pathname === '/settings' }
 	]);
 </script>
 
