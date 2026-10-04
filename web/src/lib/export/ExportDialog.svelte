@@ -12,17 +12,23 @@
 	import { plural } from '$lib/format';
 	import { canExport, zipUrl, type ExportTarget } from './api';
 
-	let { event, cull }: { event: EventOut; cull: Cull } = $props();
+	type Scope = 'current' | 'selected' | 'rated' | 'all';
 
-	type Scope = 'current' | 'rated' | 'all';
-	let open = $state(false);
+	let { event, cull, open = $bindable(false), defaultScope }: { event: EventOut; cull: Cull; open?: boolean; defaultScope?: Scope } = $props();
+
 	let target = $state<ExportTarget>('full');
 	let scope = $state<Scope>('rated');
 	let minRating = $state(3);
+	// A first open defaults to the hand-picked photos, else the rating (the old default).
+	$effect(() => {
+		if (open) scope = defaultScope ?? (pickedIds.length ? 'selected' : 'rated');
+	});
 
 	const eligible = $derived(cull.photos.filter(canExport));
+	const pickedIds = $derived(cull.selectedPhotos.filter(canExport).map((p) => p.id));
 	const counts = $derived({
 		current: cull.current && canExport(cull.current) ? 1 : 0,
+		selected: pickedIds.length,
 		rated: eligible.filter((p) => p.rating >= minRating).length,
 		all: eligible.length
 	});
@@ -30,7 +36,9 @@
 	const href = $derived(
 		scope === 'current' && cull.current
 			? zipUrl(event.id, target, { ids: [cull.current.id] })
-			: zipUrl(event.id, target, { minRating: scope === 'rated' ? minRating : 0 })
+			: scope === 'selected'
+				? zipUrl(event.id, target, { ids: pickedIds })
+				: zipUrl(event.id, target, { minRating: scope === 'rated' ? minRating : 0 })
 	);
 </script>
 
@@ -69,6 +77,9 @@
 			<RadioGroup bind:value={scope} class="grid gap-2">
 				{#if cull.current}
 					<ChoiceCard value="current" title="This photo ({cull.current.stem})" trailing={String(counts.current)} />
+				{/if}
+				{#if counts.selected}
+					<ChoiceCard value="selected" title="The picked photos" trailing={String(counts.selected)} />
 				{/if}
 				<ChoiceCard value="rated" title="Rated {minRating}+ stars" trailing={String(counts.rated)}>
 					<StarRating size="lg" value={minRating} onchange={(v) => ((minRating = Math.max(1, v)), (scope = 'rated'))} />

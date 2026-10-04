@@ -3,7 +3,8 @@ import { errorMessage } from '$lib/api/client';
 import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
 import { buildEntries, entryPhoto } from './entries';
-import { FILTERS, hasJpeg, isKept, refusal, type FilterId } from './labels';
+import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
+import { plural } from '$lib/format';
 
 type Patch = { decision?: Decision; rating?: number; shared?: boolean };
 
@@ -12,6 +13,9 @@ export class Cull {
 	photos = $state<PhotoOut[]>([]);
 	filter = $state<FilterId>('all');
 	cursor = $state<number | null>(null); // photo id
+	picking = $state(false);
+	selection = new SvelteSet<number>(); // photo ids picked by hand, while `picking` is on
+	selectedPhotos = $derived(this.photos.filter((p) => this.selection.has(p.id)));
 	expanded = new SvelteSet<number>(); // burst ids shown frame by frame
 	loupe = $state(false);
 	zoom = $state(false);
@@ -47,6 +51,21 @@ export class Cull {
 		if (this.cursor === null || !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
 	}
 
+	startPicking() {
+		this.picking = true;
+		if (this.cursor !== null) this.selection.add(this.cursor);
+	}
+
+	pick(id: number) {
+		if (this.selection.has(id)) this.selection.delete(id);
+		else this.selection.add(id);
+	}
+
+	stopPicking() {
+		this.picking = false;
+		this.selection.clear();
+	}
+
 	move(delta: number) {
 		if (!this.order.length) return;
 		const i = this.cursor === null ? -1 : this.order.indexOf(this.cursor);
@@ -72,6 +91,14 @@ export class Cull {
 	}
 
 	decide(decision: Decision) {
+		// While picking, the decision keys act on the hand-picked set instead of the current photo.
+		if (this.picking && this.selection.size) {
+			const targets = this.selectedPhotos.filter((p) => !refusal(p, decision));
+			const refused = this.selection.size - targets.length;
+			if (targets.length) this.change(targets, { decision }, false);
+			if (refused) this.say('info', plural(refused, 'photo') + ` can't be “${DECISIONS[decision].short}”`);
+			return;
+		}
 		const p = this.current;
 		if (!p) return;
 		const why = refusal(p, decision);

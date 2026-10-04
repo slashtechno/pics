@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
+	import SquareCheckBig from '@lucide/svelte/icons/square-check-big';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Kbd from '$lib/components/Kbd.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -35,6 +36,13 @@
 <div class="sticky top-14 z-10 -mx-4 grid gap-2 bg-background/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
 	<FilterChips {cull} />
 	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+		<Button
+			variant={cull.picking ? 'default' : 'outline'}
+			size="sm"
+			onclick={() => (cull.picking ? cull.stopPicking() : cull.startPicking())}
+		>
+			<SquareCheckBig />Select
+		</Button>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}

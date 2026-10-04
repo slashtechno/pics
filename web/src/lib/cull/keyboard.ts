@@ -5,7 +5,7 @@ export const SHORTCUTS: [string, string][] = [
 	['← →', 'Previous / next photo'],
 	['↑ ↓', 'Row up / down (in the loupe: previous / next burst)'],
 	['Enter', 'Open the loupe (on a burst stack: expand it)'],
-	['Esc', 'Close the loupe or zoom; collapse a burst'],
+	['Esc', 'Close the loupe or zoom; collapse a burst; leave select mode'],
 	['B', 'Keep both (JPEG and RAW)'],
 	['J', 'JPEG only (the RAW goes to trash on apply)'],
 	['R', 'RAW only (the JPEG goes to trash on apply)'],
@@ -37,7 +37,8 @@ export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
 			else cull.loupe = true;
 		},
 		Escape: () => {
-			if (cull.zoom) cull.zoom = false;
+			if (cull.picking) cull.stopPicking();
+			else if (cull.zoom) cull.zoom = false;
 			else if (cull.loupe) cull.loupe = false;
 			else if (cull.current?.burst_id != null && cull.expanded.has(cull.current.burst_id))
 				cull.toggleBurst(cull.current.burst_id);

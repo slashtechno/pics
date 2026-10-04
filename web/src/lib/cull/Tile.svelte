@@ -15,7 +15,7 @@
 
 	let { entry, cull }: { entry: Entry; cull: Cull } = $props();
 	const photo = $derived(entryPhoto(entry));
-	const selected = $derived(cull.cursor === photo.id);
+	const selected = $derived(cull.picking ? cull.selection.has(photo.id) : cull.cursor === photo.id);
 	const details = $derived(
 		[
 			photo.face_count > 0 && `${photo.face_count} ${photo.face_count === 1 ? 'face' : 'faces'}`,
@@ -30,7 +30,10 @@
 		if (selected) el?.scrollIntoView({ block: 'nearest' });
 	});
 
-	const open = () => ((cull.cursor = photo.id), (cull.loupe = true));
+	const open = () => {
+		if (cull.picking) return; // picking stays on the wall: the loupe would hide what's in the set
+		(cull.cursor = photo.id), (cull.loupe = true);
+	};
 </script>
 
 <PhotoTile
@@ -41,7 +44,7 @@
 	{selected}
 	dimmed={photo.decision === 'reject'}
 	stacked={entry.kind === 'burst'}
-	onclick={() => (cull.cursor = photo.id)}
+	onclick={() => (cull.picking ? cull.pick(photo.id) : (cull.cursor = photo.id))}
 	ondblclick={open}
 	onopen={open}
 >
