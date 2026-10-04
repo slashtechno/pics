@@ -43,6 +43,7 @@ class _Upload:
     file_id: int
     local: Path
     sha512_prefix: str
+    dest_dir: str = ""  # NAS folder this file lands in: the event folder, maybe under a sub-folder
     resumed: bool = False  # an earlier run may have stored it without telling the hub
 
 
@@ -64,6 +65,8 @@ def run_import(
     models_dir: Path,
     status: Status,
     nas_mount: Path | None = None,
+    subfolder: str = "",
+    mirror: bool = False,
 ) -> None:
     status.phase, status.event_id = "scanning", event_id
     try:
@@ -74,21 +77,29 @@ def run_import(
         hashes = {p: hash_file(p) for pair in pairs for _, p in pair.files}
         known = hub.known([h[0] for h in hashes.values()])
 
+        def nas_dest(local: Path) -> str:
+            """Where this card file goes: the event folder, the chosen sub-folder, the mirrored card folders."""
+            return dest_dir(event["folder"], subfolder, folder, local, mirror)
+
         uploads: queue.Queue[_Upload | None] = queue.Queue()
         uploaders = [
-            threading.Thread(target=_upload_worker, args=(uploads, event["folder"], hub, copyparty, status))
-            for _ in range(UPLOAD_WORKERS)
+            threading.Thread(target=_upload_worker, args=(uploads, hub, copyparty, status)) for _ in range(UPLOAD_WORKERS)
         ]
         for t in uploaders:
             t.start()
         status.phase = "analyzing"
         for pair in pairs:
             seen = [known.get(hashes[p][0]) for _, p in pair.files]
+            try:
+                pair_dest = {p: nas_dest(p) for _, p in pair.files}
+            except ValueError as e:  # a card folder we refuse to mirror; the other pairs carry on
+                status.errors.append(f"{pair.stem}: {e}")
+                continue
             if any(seen):
                 # Imported before. Resume any upload an earlier run didn't finish, analyse nothing.
                 for k, (_, local) in zip(seen, pair.files, strict=True):
                     if k and not k.uploaded and not _nas_path(local, nas_mount, copyparty.root):
-                        uploads.put(_Upload(k.file_id, local, hashes[local][1], resumed=True))
+                        uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
                         status.to_upload += 1
                 # A file the pair gained later (an edited or re-shot JPEG for a RAW imported before)
                 # would be skipped as "known"; register it onto the photo the known file belongs to.
@@ -109,14 +120,14 @@ def run_import(
                         registered = {reg.sha256: reg for reg in hub.add_files(photo_id, files)}
                         for f, (_, local) in zip(files, fresh, strict=True):
                             if not f.path:
-                                uploads.put(_Upload(registered[f.sha256].id, local, hashes[local][1]))
+                                uploads.put(_Upload(registered[f.sha256].id, local, hashes[local][1], pair_dest[local]))
                                 status.to_upload += 1
                     except AlreadyImported:  # another import got there first; nothing to do
                         pass
                 status.skipped += 1
                 continue
             try:
-                _analyze_one(pair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status)
+                _analyze_one(pair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status, pair_dest)
             except AlreadyImported:
                 status.skipped += 1
                 continue
@@ -135,7 +146,7 @@ def run_import(
         log.exception("import failed")
 
 
-def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status):
+def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status, pair_dest):
     jpeg_meta = meta.get(pair.jpeg) if pair.jpeg else None
     raw_meta = meta.get(pair.raw) if pair.raw else None
     m = raw_meta or jpeg_meta  # the RAW always has full EXIF; an edited or exported JPEG may not
@@ -180,7 +191,7 @@ def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models
     file_ids = {reg.sha256: reg.id for reg in registered.files}
     for f, (_, local) in zip(files, pair.files, strict=True):
         if not f.path:
-            uploads.put(_Upload(file_ids[f.sha256], local, hashes[local][1]))
+            uploads.put(_Upload(file_ids[f.sha256], local, hashes[local][1], pair_dest[local]))
             status.to_upload += 1
 
 
@@ -191,11 +202,37 @@ def _nas_path(local: Path, nas_mount: Path | None, root: str) -> str | None:
     return None
 
 
-def _upload_worker(uploads: queue.Queue, event_folder: str, hub: HubClient, copyparty: Copyparty, status: Status):
+def safe_dir(name: str, what: str = "sub-folder") -> str:
+    """Validate a typed folder path for the NAS: no traversal, no hidden or system names; a/b allowed."""
+    name = name.strip("/ ").replace("\\", "/")
+    if not name:
+        return ""
+    for part in name.split("/"):
+        part = part.strip()
+        if not part or part in (".", "..") or part.startswith((".", "_")):
+            raise ValueError(f"{what} '{part or name}' isn't usable as a folder name on the NAS")
+    return name
+
+
+def dest_dir(event_folder: str, subfolder: str, source_root: Path, local: Path, mirror: bool) -> str:
+    """Where a card file lands: the event folder, the chosen sub-folder inside it, and — with `mirror` —
+    the card's own folder names below `source_root`, mirrored. Typed or mirrored names must be plain:
+    no traversal, nothing starting with '.' or '_' (copyparty's own dirs, like _incoming)."""
+    rel = ""
+    if mirror:
+        r = local.parent.relative_to(source_root)
+        rel = "" if r == Path(".") else r.as_posix()
+    for part in "/".join((subfolder, rel)).split("/"):
+        if part and (part in (".", "..") or part.startswith((".", "_"))):
+            raise ValueError(f"can't use the folder name '{part}' on the NAS")
+    return join(event_folder, subfolder, rel)
+
+
+def _upload_worker(uploads: queue.Queue, hub: HubClient, copyparty: Copyparty, status: Status):
     while (item := uploads.get()) is not None:
         try:
-            path = (item.resumed and _stored_copy(item, event_folder, copyparty)) or _upload_verified(
-                item, event_folder, copyparty
+            path = (item.resumed and _stored_copy(item, item.dest_dir, copyparty)) or _upload_verified(
+                item, item.dest_dir, copyparty
             )
             hub.mark_uploaded(item.file_id, path)
             with _status_lock:  # `+=` isn't atomic across the upload threads
@@ -204,19 +241,19 @@ def _upload_worker(uploads: queue.Queue, event_folder: str, hub: HubClient, copy
             status.errors.append(f"upload {item.local.name}: {e}")
 
 
-def _stored_copy(item: _Upload, event_folder: str, copyparty: Copyparty) -> str | None:
-    """Where this file already sits in the event folder, if a run died after the move but before telling
+def _stored_copy(item: _Upload, dest_dir: str, copyparty: Copyparty) -> str | None:
+    """Where this file already sits in its destination folder, if a run died after the move but before telling
     the hub. Uploading it again would leave a second copy."""
     names = {item.local.name, f"{item.local.stem}-{item.file_id}{item.local.suffix}"}
     size = item.local.stat().st_size
-    for f in copyparty.list_files(event_folder):
-        path = join(event_folder, f["name"])
+    for f in copyparty.list_files(dest_dir):
+        path = join(dest_dir, f["name"])
         if f["name"] in names and f["size"] == size and copyparty.sha512_of(path) == item.sha512_prefix:
             return path
     return None
 
 
-def _upload_verified(item: _Upload, event_folder: str, copyparty: Copyparty, attempts: int = 3) -> str:
+def _upload_verified(item: _Upload, dest_dir: str, copyparty: Copyparty, attempts: int = 3) -> str:
     # An interrupted PUT leaves a truncated file under the requested name, and this account can't
     # delete it. So upload to _incoming under a unique name, check the hash, and only then move
     # the file into place. A final name can then only ever hold a complete, verified file.
@@ -231,12 +268,12 @@ def _upload_verified(item: _Upload, event_folder: str, copyparty: Copyparty, att
             continue
         if up.sha512_prefix != item.sha512_prefix:
             raise CopypartyError(f"checksum mismatch after upload; bad copy left at {up.path}")
-        dest = join(event_folder, item.local.name)
+        dest = join(dest_dir, item.local.name)
         try:
             copyparty.move(up.path, dest)
         except CopypartyError:
             # Same name already there (a second camera, or a counter that wrapped): keep both.
-            dest = join(event_folder, f"{item.local.stem}-{item.file_id}{item.local.suffix}")
+            dest = join(dest_dir, f"{item.local.stem}-{item.file_id}{item.local.suffix}")
             copyparty.move(up.path, dest)
         return dest
     raise AssertionError("unreachable")

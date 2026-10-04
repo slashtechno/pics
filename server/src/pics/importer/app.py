@@ -15,7 +15,7 @@ from pics.analysis.files import JPEG_EXTS, RAW_EXTS
 from pics.config import APP_NAME, CopypartySettings, ImporterSettings
 from pics.copyparty import Copyparty
 from pics.importer.hub_client import HubClient, HubError
-from pics.importer.pipeline import Status, run_import
+from pics.importer.pipeline import Status, run_import, safe_dir
 from pics.web import mount_spa
 
 
@@ -49,6 +49,8 @@ class NewEvent(BaseModel):
 class StartIn(BaseModel):
     path: str
     event_id: int
+    subfolder: str = ""  # where inside the event's NAS folder these files go; "" = straight in
+    mirror: bool = False  # also keep the card's own folder names, inside that sub-folder
 
 
 class Info(BaseModel):
@@ -129,10 +131,22 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
         nonlocal status
         if status.phase in ("scanning", "analyzing", "uploading"):
             raise HTTPException(409, "An import is already running")
+        try:
+            subfolder = safe_dir(body.subfolder)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         status = Status()
         threading.Thread(
             target=run_import,
-            args=(Path(body.path).expanduser(), body.event_id, hub, copyparty, models_dir, status, settings.nas_mount),
+            args=(
+                Path(body.path).expanduser(),
+                body.event_id,
+                hub,
+                copyparty,
+                models_dir,
+                status,
+            ),
+            kwargs={"nas_mount": settings.nas_mount, "subfolder": subfolder, "mirror": body.mirror},
             daemon=True,
         ).start()
         return status

@@ -173,8 +173,18 @@
             "title": "Event Id",
             "type": "integer"
           },
+          "mirror": {
+            "default": false,
+            "title": "Mirror",
+            "type": "boolean"
+          },
           "path": {
             "title": "Path",
+            "type": "string"
+          },
+          "subfolder": {
+            "default": "",
+            "title": "Subfolder",
             "type": "string"
           }
         },
