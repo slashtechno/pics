@@ -8,6 +8,10 @@
 	import StatCard from '$lib/components/StatCard.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
+	import { Switch } from '$lib/components/ui/switch';
+	import FormField from '$lib/components/FormField.svelte';
 	import { hubEvents, info, scan, sources, start, status as getStatus, type HubEvent, type ScanOut, type Source, type Status } from './api';
 	import EventPicker from './EventPicker.svelte';
 	import ImportProgress from './ImportProgress.svelte';
@@ -20,6 +24,8 @@
 	let recents = $state<string[]>(JSON.parse(localStorage.getItem('pics.recent-folders') ?? '[]') as string[]);
 	let scanned = $state<ScanOut | null>(null);
 	let eventId = $state<number | null>(null);
+	let subfolder = $state('');
+	let mirror = $state(false);
 	let status = $state<Status | null>(null);
 	let error = $state('');
 	let ready = $state(false);
@@ -68,7 +74,7 @@
 		if (!scanned || eventId === null) return;
 		error = '';
 		try {
-			status = await start(scanned.path, eventId);
+			status = await start(scanned.path, eventId, subfolder, mirror);
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -78,6 +84,8 @@
 		status = null;
 		scanned = null;
 		eventId = null;
+		subfolder = '';
+		mirror = false;
 		hubEvents().then((e) => (events = e));
 	}
 </script>
@@ -118,6 +126,15 @@
 					Photos are analysed here, then uploaded to the NAS. Ones already imported (in any event) are skipped.
 					Nothing on the card is changed.
 				</p>
+				<FormField label="Inside a sub-folder (optional)">
+					<Input placeholder="empty — straight into the event’s folder" bind:value={subfolder} />
+				</FormField>
+				<FormField label="Keep the card’s folder names (optional)">
+					<div class="flex items-center gap-2">
+						<Switch id="mirror" bind:checked={mirror} />
+						<Label for="mirror" class="font-normal">e.g. 100NIKON, inside the sub-folder above</Label>
+					</div>
+				</FormField>
 				<div><Button size="lg" disabled={eventId === null} onclick={go}>Start import</Button></div>
 			</StepCard>
 		{/if}

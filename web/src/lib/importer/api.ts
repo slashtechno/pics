@@ -20,6 +20,6 @@ export const scan = (path: string) => scanApiImportScanPost({ body: { path }, th
 export const hubEvents = () => eventsApiImportEventsGet({ throwOnError: true });
 export const createHubEvent = (name: string, date: string) =>
 	createEventApiImportEventsPost({ body: { name, date }, throwOnError: true });
-export const start = (path: string, eventId: number) =>
-	startApiImportStartPost({ body: { path, event_id: eventId }, throwOnError: true });
+export const start = (path: string, eventId: number, subfolder = '', mirror = false) =>
+	startApiImportStartPost({ body: { path, event_id: eventId, subfolder, mirror }, throwOnError: true });
 export const status = () => getStatusApiImportStatusGet({ throwOnError: true });
