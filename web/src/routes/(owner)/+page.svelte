@@ -11,14 +11,28 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import EventCard from '$lib/events/EventCard.svelte';
 	import NewEventForm from '$lib/events/NewEventForm.svelte';
-	import { createEvent, listEvents, type EventOut } from '$lib/events/api';
+	import { createEvent, listDeletedEvents, listEvents, restoreEvent, type EventOut } from '$lib/events/api';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
 
 	let events = $state<EventOut[] | null>(null);
+	let deleted = $state<EventOut[] | null>(null);
 	let error = $state('');
 	let creating = $state(false);
 
-	const load = () => listEvents().then((e) => (events = e), (e) => (error = errorMessage(e)));
+	const load = () => {
+		listEvents().then((e) => (events = e), (e) => (error = errorMessage(e)));
+		listDeletedEvents().then((all) => (deleted = all.filter((e) => e.deleted)), (e) => (error ||= errorMessage(e)));
+	};
+
+	async function restore(id: number) {
+		error = '';
+		try {
+			await restoreEvent(id);
+			load();
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
 	$effect(() => {
 		load();
 	});
@@ -45,6 +59,19 @@
 		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 			{#each events as event (event.id)}<EventCard {event} ondeleted={load} />{/each}
 		</div>
+	{/if}
+	{#if deleted?.length}
+		<section class="mt-8">
+			<h2 class="mb-2 text-sm font-medium text-muted-foreground">Deleted — files waiting in the trash</h2>
+			<div class="grid gap-2">
+				{#each deleted as event (event.id)}
+					<div class="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-sm">
+						<span class="truncate text-muted-foreground">{event.name} · {event.photo_count} photos — deleted for good when the trash empties</span>
+						<Button variant="outline" size="sm" onclick={() => restore(event.id)}>Restore</Button>
+					</div>
+				{/each}
+			</div>
+		</section>
 	{/if}
 </PageShell>
 

@@ -19,9 +19,9 @@ import { notify } from '$lib/toast';
 			const r = await deleteEvent(event.id, event.name);
 			open = false;
 			typed = '';
-			if (r.left > 0) notify('warn', `${r.left} files couldn't be removed; the gallery stays — try again`, r.errors[0]);
-			else if (r.errors.length) notify('warn', `Deleted the gallery with ${r.errors.length} errors`, r.errors[0]);
-			else notify('success', `“${event.name}” deleted for good.`);
+			if (r.left > 0) notify('warn', `${r.left} files couldn't be moved; the gallery stays — try again`, r.errors[0]);
+			else if (r.errors.length) notify('warn', `“${event.name}” is hidden; ${r.errors.length} files couldn't move — fix and try again`, r.errors[0]);
+			else notify('success', `“${event.name}” deleted. Its files wait in the trash; undo with Restore until the trash empties.`);
 			ondeleted();
 		} catch (e) {
 			notify('error', errorMessage(e));

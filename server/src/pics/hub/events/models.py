@@ -26,6 +26,7 @@ class Event(Base):
     link_active: Mapped[bool] = mapped_column(default=False)  # strangers can open the link; only shared photos show
     gallery: Mapped[bool] = mapped_column(default=False)  # strangers can browse every shared photo, not just matches
     is_canary: Mapped[bool] = mapped_column(default=False)  # decoy; see hub/security/canary.py
+    deleted: Mapped[bool] = mapped_column(default=False)  # deleted gallery: hidden, files in trash; the purge finishes it
     watermark: Mapped[bool] = mapped_column(default=True)
     reduce_downloads: Mapped[bool] = mapped_column(default=True)  # strangers get a smaller copy; off: full size
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

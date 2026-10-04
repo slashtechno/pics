@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 from pics.config import HubSettings
 from pics.copyparty import Copyparty, CopypartyError, join
 from pics.hub.deps import Previews
+from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.settings_runtime import effective
 
@@ -93,10 +94,24 @@ def purge_incoming_junk(copyparty: Copyparty, now: datetime | None = None, days:
     return deleted, errors
 
 
+def forget_finished_galleries(db: Session, previews: Previews) -> None:
+    """Finish deleted galleries once the purge has taken every one of their files: the event's rows and
+    previews go, and its share link dies with the row. A gallery restored by the owner is unflagged, so
+    it's never seen here."""
+    events = db.scalars(select(Event).where(Event.deleted.is_(True)))
+    for event in events:
+        photos = db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))).all()
+        if any(f.state in (FileState.present, FileState.trashed) for p in photos for f in p.files):
+            continue  # its files are back (restored) or still waiting in the trash
+        previews.delete([p.id for p in photos])
+        db.delete(event)  # photos, files, faces, numbers cascade
+        db.commit()
+
+
 def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, settings: HubSettings) -> None:
     """Hourly: purge files that have been in the trash longer than `trash_days` (the runtime override,
     else the config; 0 disables the purge), then sweep `_incoming` junk into the trash and delete what
-    the earlier sweeps left there."""
+    the earlier sweeps left there, then finish off deleted galleries that are fully purged."""
 
     def loop():
         while True:
@@ -106,6 +121,8 @@ def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Preview
                     if days > 0:
                         purge(db, copyparty, previews, trashed(db, datetime.now() - timedelta(days=days)))
                         purge_incoming_junk(copyparty, days=days)
+                    forget_finished_galleries(db, previews)  # runs even with the purge off: a hand-
+                    # emptied trash still needs to finish its deleted galleries (rows die after files)
                 sweep_incoming(copyparty)
             except Exception:  # the NAS being briefly down must not kill the purger for good
                 log.exception("trash purge failed; retrying in an hour")

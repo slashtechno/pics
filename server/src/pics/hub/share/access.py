@@ -29,8 +29,8 @@ def public_event(db: Session, security: SecurityLog, ip: str, share_token: str) 
     if event and event.is_canary:
         security.record("canary_link", ip, f"token {share_token[:6]}...")
         raise HTTPException(404, NOT_FOUND)
-    if not event or not event.link_active:
-        security.record("bad_token", ip, "share link")
+    if not event or not event.link_active or event.deleted:
+        security.record("bad_token", ip, "share link" if not event else "deleted or inactive link")
         raise HTTPException(404, NOT_FOUND)
     return event
 

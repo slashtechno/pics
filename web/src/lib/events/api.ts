@@ -4,6 +4,7 @@ import {
 	deleteEventApiEventsEventIdDelete,
 	listEventsApiEventsGet,
 	readEventApiEventsEventIdGet,
+	restoreEventApiEventsEventIdRestorePost,
 	rotateShareLinkApiEventsEventIdRotateLinkPost,
 	updateEventApiEventsEventIdPatch
 } from '$lib/api/hub/sdk.gen';
@@ -21,4 +22,8 @@ export const rotateLink = (id: number) =>
 	rotateShareLinkApiEventsEventIdRotateLinkPost({ path: { event_id: id }, throwOnError: true });
 export const deleteEvent = (id: number, confirmed: string) =>
 	deleteEventApiEventsEventIdDelete({ path: { event_id: id }, query: { confirmed }, throwOnError: true });
+export const listDeletedEvents = () =>
+	listEventsApiEventsGet({ query: { include_deleted: true }, throwOnError: true });
+export const restoreEvent = (id: number) =>
+	restoreEventApiEventsEventIdRestorePost({ path: { event_id: id }, throwOnError: true });
 export type { DeletedEventOut } from '$lib/api/hub/types.gen';

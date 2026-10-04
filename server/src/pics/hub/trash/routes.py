@@ -12,13 +12,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from pics.config import HubSettings
-from pics.copyparty import Copyparty, CopypartyError
+from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.settings_runtime import effective
+from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Plan, make_plan
 from pics.hub.trash.purge import purge, trashed
 
@@ -89,25 +90,8 @@ def apply_plan(
     plan = _plan(event, db, copyparty)
     if (plan.trash_count, plan.restore_count) != (body.trash_count, body.restore_count):
         raise HTTPException(409, "The plan changed since you reviewed it. Review it again.")
-    result = ApplyOut(trashed=0, restored=0, errors=[])
-    for move in plan.moves:
-        try:
-            copyparty.move(move.src, move.dest)
-        except CopypartyError as e:
-            # A crash after the move but before the commit leaves the file at its destination already
-            if not (copyparty.exists(move.dest) and not copyparty.exists(move.src)):
-                result.errors.append(f"{move.name}: {e}")
-                continue
-        # Record each move as soon as it happens, so a crash mid-way leaves the DB truthful.
-        f = db.get(PhotoFile, move.file_id)
-        if move.to_trash:
-            f.state, f.trash_path, f.trashed_at = FileState.trashed, move.dest, datetime.now()
-            result.trashed += 1
-        else:
-            f.state, f.trash_path, f.trashed_at = FileState.present, None, None
-            result.restored += 1
-        db.commit()
-    return result
+    trashed, restored, errors = execute_moves(plan.moves, db, copyparty)
+    return ApplyOut(trashed=trashed, restored=restored, errors=errors)
 
 
 @router.get("/trash")

@@ -153,10 +153,6 @@
       },
       "DeletedEventOut": {
         "properties": {
-          "deleted": {
-            "title": "Deleted",
-            "type": "integer"
-          },
           "errors": {
             "items": {
               "type": "string"
@@ -175,7 +171,6 @@
         },
         "required": [
           "moved",
-          "deleted",
           "left",
           "errors"
         ],
@@ -288,6 +283,10 @@
             "title": "Date",
             "type": "string"
           },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
           "folder": {
             "title": "Folder",
             "type": "string"
@@ -345,7 +344,8 @@
           "share_url",
           "photo_count",
           "undecided_count",
-          "shared_count"
+          "shared_count",
+          "deleted"
         ],
         "title": "EventOut",
         "type": "object"
@@ -1095,6 +1095,18 @@
     "/api/events": {
       "get": {
         "operationId": "list_events_api_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Deleted",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1109,6 +1121,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Events",
@@ -1158,7 +1180,7 @@
     },
     "/api/events/{event_id}": {
       "delete": {
-        "description": "Delete a whole event gallery: its photos are moved to the trash volume and deleted for good right\naway, then the rows and previews go and the share link dies with the row. `confirmed` must spell the\nevent's name. Safe to re-run after a crash at any step: moves are adopted when the file is found at\nits destination already, and a purge that already happened counts as done.",
+        "description": "Delete a whole event gallery: its files move to the trash volume now, restorably, and the\nhourly purge deletes them for good when their grace ends -- that purge also finishes the event\n(rows, previews, share link). The gallery is hidden from everyone starting at the delete.\n`confirmed` must spell the event's name. Safe to re-run after a crash at any step.",
         "operationId": "delete_event_api_events__event_id__delete",
         "parameters": [
           {
@@ -1505,6 +1527,49 @@
         "summary": "Show Plan",
         "tags": [
           "trash"
+        ]
+      }
+    },
+    "/api/events/{event_id}/restore": {
+      "post": {
+        "description": "Undelete a gallery while its files still wait in the trash: the files its decisions say to\nkeep come back out; rejected photos stay trashed on their own schedule.",
+        "operationId": "restore_event_api_events__event_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Event",
+        "tags": [
+          "events"
         ]
       }
     },
