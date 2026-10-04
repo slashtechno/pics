@@ -16,6 +16,12 @@ def ensure_canary(db: Session, root: str) -> None:
         return
     # Looks like an ordinary, live event so a reader of a leaked database would want to try it
     db.add(
-        Event(name="Spring formal", date=date(2026, 4, 18), folder=f"{root}/.canary", link_active=True, is_canary=True)
+        Event(
+            name="Spring formal",
+            date=date(2026, 4, 18),
+            folder=f"{root}/.canary",
+            visibility="link",
+            is_canary=True,
+        )
     )
     db.commit()

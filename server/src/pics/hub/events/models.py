@@ -23,8 +23,10 @@ class Event(Base):
     date: Mapped[date]
     folder: Mapped[str] = mapped_column(unique=True)  # copyparty path new uploads go to
     share_token: Mapped[str] = mapped_column(unique=True, default=new_share_token)
-    link_active: Mapped[bool] = mapped_column(default=False)  # strangers can open the link; only shared photos show
+    visibility: Mapped[str] = mapped_column(default="private")  # private | link | discoverable; the access law is share/access.py
     gallery: Mapped[bool] = mapped_column(default=False)  # strangers can browse every shared photo, not just matches
+    slug: Mapped[str | None] = mapped_column(unique=True)  # address for discoverable events; None: no public address
+    slug_aliases: Mapped[str] = mapped_column(default="")  # comma-separated old slugs that must keep working
     is_canary: Mapped[bool] = mapped_column(default=False)  # decoy; see hub/security/canary.py
     deleted: Mapped[bool] = mapped_column(default=False)  # deleted gallery: hidden, files in trash; the purge finishes it
     watermark: Mapped[bool] = mapped_column(default=True)

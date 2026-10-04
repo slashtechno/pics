@@ -116,14 +116,14 @@ def test_a_keep_needs_the_file_it_keeps(hub, event):
 def test_share_is_private_until_published(hub, anon, event):
     token = event["share_url"].rsplit("/", 1)[1]
     assert anon.get(f"/api/share/{token}").status_code == 404
-    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     assert anon.get(f"/api/share/{token}").json()["photo_count"] == 0
     register(hub, event["id"])
     assert anon.get(f"/api/share/{token}").json()["photo_count"] == 0  # imported is not shared
 
 
 def test_only_explicitly_shared_photos_are_findable(hub, anon, event):
-    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     register(hub, event["id"], stem="A", sha="a", numbers=["23"], shared=True)
     register(hub, event["id"], stem="B", sha="b", numbers=["23"])  # kept, but never shared
     rejected = register(hub, event["id"], stem="C", sha="c", numbers=["23"], shared=True)
@@ -136,14 +136,14 @@ def test_only_explicitly_shared_photos_are_findable(hub, anon, event):
     assert view.status_code == 200 and view.headers["content-type"] == "image/jpeg"
 
     other = hub.post("/api/events", json={"name": "Other", "date": "2026-10-04"}).json()
-    hub.patch(f"/api/events/{other['id']}", json={"link_active": True})
+    hub.patch(f"/api/events/{other['id']}", json={"visibility": "link"})
     other_token = other["share_url"].rsplit("/", 1)[1]
     assert anon.get(f"/api/share/{other_token}/photos/{found[0]['token']}/view").status_code == 404
     assert anon.get(f"/api/share/{token}/photos/1/view").status_code == 404  # raw ids don't work
 
 
 def test_gallery_lists_only_shared_photos_and_only_when_on(hub, anon, event):
-    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     register(hub, event["id"], stem="A", sha="a", shared=True)
     register(hub, event["id"], stem="B", sha="b")
     token = event["share_url"].rsplit("/", 1)[1]
@@ -153,7 +153,7 @@ def test_gallery_lists_only_shared_photos_and_only_when_on(hub, anon, event):
 
 
 def test_downloads_are_reduced_unless_turned_off(hub, anon, event):
-    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     assert event["reduce_downloads"] is True  # on by default, so it can't be forgotten
     register(hub, event["id"], numbers=["7"], shared=True)
     token = event["share_url"].rsplit("/", 1)[1]
@@ -162,7 +162,7 @@ def test_downloads_are_reduced_unless_turned_off(hub, anon, event):
 
 
 def test_rotating_the_link_kills_the_old_one(hub, anon, event):
-    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     old = event["share_url"].rsplit("/", 1)[1]
     new = hub.post(f"/api/events/{event['id']}/rotate-link").json()["share_url"].rsplit("/", 1)[1]
     assert anon.get(f"/api/share/{old}").status_code == 404
@@ -215,12 +215,12 @@ def test_the_purge_finishes_a_deleted_gallery(hub, event, copyparty, tmp_path, h
 
     pid = register(hub, event["id"])
     store(hub, copyparty, tmp_path, event, pid)
-    hub.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
 
     db = Session(bind=make_engine(hub_settings.data_dir), expire_on_commit=False)
     event_row = db.scalar(select(Event).where(Event.id == event["id"]))
-    assert event_row.deleted  # the flag is what keeps strangers out: not link_active
+    assert event_row.deleted  # the flag is what keeps strangers out (plus visibility=private now)
 
     # grace ends: the purge takes the files, then forget_finished_galleries drops the rows
     purge(db, copyparty, Previews(hub_settings.data_dir), trashed(db))
@@ -364,3 +364,43 @@ def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, copyparty, tmp_
     assert full.namelist() == ["PAIR.jpg", "raw/PAIR.raw"], full.namelist()
     small = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "small", "ids": ids}).content))
     assert small.namelist() == ["PAIR.jpg"]
+
+
+def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, tmp_path):
+    """The one test that walks the whole access model through its states."""
+    token = event["share_url"].rsplit("/", 1)[1]
+    pid = register(hub, event["id"], stem="ST", sha="st", shared=True)
+    store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
+
+    # private: even a valid token and a shared photo show nothing
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "private"})
+    assert anon.get(f"/api/share/{token}/gallery").status_code == 404
+
+    # link: the token works again
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True})
+    assert len(anon.get(f"/api/share/{token}/gallery").json()["photos"]) == 1
+
+    # discoverable: slug + aliases become public addresses
+    hub.patch(f"/api/events/{event['id']}", json={"slug": "championship-2026"})
+    assert anon.get("/api/share/championship-2026/gallery").status_code == 404  # slug dead until discoverable
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"})
+    assert len(anon.get("/api/share/championship-2026/gallery").json()["photos"]) == 1
+    listed = anon.get("/api/discoverable").json()
+    assert [d["slug"] for d in listed] == ["championship-2026"] and listed[0]["photos"] == 1
+    assert listed[0]["cover"]
+
+    # renaming: the old slug becomes an alias that still works
+    hub.patch(f"/api/events/{event['id']}", json={"slug": "state-finals", "slug_aliases": "championship-2026"})
+    assert anon.get("/api/share/state-finals/gallery").status_code == 200
+    assert anon.get("/api/share/championship-2026/gallery").status_code == 200
+
+    # uniqueness and characters
+    other = hub.post("/api/events", json={"name": "Second", "date": "2026-10-03"}).json()
+    r = hub.patch(f"/api/events/{other['id']}", json={"slug": "state-finals", "visibility": "discoverable"})
+    assert r.status_code == 409
+    assert hub.patch(f"/api/events/{other['id']}", json={"slug": "bad slug!"}).status_code == 422
+
+    # private again: the slug dies with the visibility, links and all
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "private"})
+    assert anon.get("/api/share/state-finals/gallery").status_code == 404
+    assert anon.get("/api/discoverable").json() == []

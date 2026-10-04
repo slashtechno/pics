@@ -10,11 +10,12 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
+	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Separator } from '$lib/components/ui/separator';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { errorMessage } from '$lib/api/client';
 	import { notify } from '$lib/toast';
-	import { rotateLink, updateEvent, type EventOut } from './api';
+	import { rotateLink, updateEvent, type EventOut, type EventPatch } from './api';
 
 	let { event = $bindable(), sharedCount, total }: { event: EventOut; sharedCount: number; total: number } = $props();
 
@@ -22,15 +23,25 @@
 	let copied = $state(false);
 	let confirmRotate = $state(false);
 	let showQr = $state(false);
+	let editSlug = $state('');
+	let editAliases = $state('');
+
+	$effect(() => {
+		(editSlug = event.slug ?? ''), (editAliases = event.slug_aliases);
+	});
+
+	const VISIBILITIES = [
+		{ value: 'private', label: 'Private', hint: 'nothing is public' },
+		{ value: 'link', label: 'Link only', hint: 'with the link' },
+		{ value: 'discoverable', label: 'Discoverable', hint: 'also on the home page' }
+	] as const;
 
 	$effect(() => {
 		QRCode.toDataURL(event.share_url, { width: 640, margin: 1 }).then((url) => (qr = url));
 	});
 
 	/** Saves one setting. Returns false on failure so the switch flips back. */
-	async function save(
-		patch: Partial<Pick<EventOut, 'link_active' | 'watermark' | 'gallery' | 'reduce_downloads' | 'hidden_mark'>>
-	) {
+	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'slug' | 'slug_aliases'>>) {
 		try {
 			event = await updateEvent(event.id, patch);
 			return true;
@@ -62,7 +73,7 @@
 		{#snippet child({ props })}
 			<Button {...props} variant="outline">
 				<Share2 />Share
-				{#if event.link_active}<span class="size-1.5 rounded-full bg-shared" title="Link is on"></span>{/if}
+				{#if event.visibility !== 'private'}<span class="size-1.5 rounded-full bg-shared" title="{event.visibility}"></span>{/if}
 			</Button>
 		{/snippet}
 	</Sheet.Trigger>
@@ -74,7 +85,34 @@
 			</Sheet.Description>
 		</Sheet.Header>
 		<div class="grid content-start gap-4 overflow-y-auto px-4 pb-4">
-			<SettingSwitch bind:checked={event.link_active} label="Share link on" onchange={(v) => save({ link_active: v })} />
+			<div role="radiogroup" aria-label="Who can see this event" class="grid grid-cols-3 gap-1 rounded-lg border p-1">
+				{#each VISIBILITIES as vis (vis.value)}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={event.visibility === vis.value}
+						class="flex cursor-pointer flex-col items-center gap-0.5 rounded-md px-2 py-2 text-center text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground/90 aria-checked:text-background"
+						onclick={() => save({ visibility: vis.value })}
+					>
+						<span class="font-medium">{vis.label}</span>
+						<span class="text-muted-foreground aria-checked:text-background/70">{vis.hint}</span>
+					</button>
+				{/each}
+			</div>
+			{#if event.visibility === 'discoverable'}
+				<Input
+					bind:value={editSlug}
+					placeholder="slug, e.g. championship-2026"
+					aria-label="Public slug"
+					onchange={() => save({ slug: editSlug })}
+				/>
+				<Input
+					bind:value={editAliases}
+					placeholder="old slugs that keep working, comma-separated"
+					aria-label="Slug aliases"
+					onchange={() => save({ slug_aliases: editAliases })}
+				/>
+			{/if}
 			<SettingSwitch
 				bind:checked={event.gallery}
 				label="Gallery"
@@ -103,7 +141,7 @@
 				Guest downloads carry no camera metadata; the Artist name in settings becomes their EXIF © tag.
 			</Callout>
 			<Separator />
-			{#if !event.link_active}<Callout tone="info">The link is off: it shows nothing until you turn it on.</Callout>{/if}
+			{#if event.visibility === 'private'}<Callout tone="info">Private: links and slugs show nothing.</Callout>{/if}
 			<div class="flex gap-2">
 				<Input readonly value={event.share_url} aria-label="Share link" class="font-mono text-xs" onfocus={(e) => e.currentTarget.select()} />
 				<Button variant="outline" onclick={copy}>{#if copied}<Check />Copied{:else}<Copy />Copy{/if}</Button>

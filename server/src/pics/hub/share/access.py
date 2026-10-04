@@ -1,9 +1,14 @@
 """The one place that decides what a stranger may see.
 
-A stranger sees a photo only if all of these hold: the event's link is active, the owner shared that
-photo, and it isn't rejected. They reach the event only through its share token and a photo only
-through a signed photo token handed out by a search. Photo ids are sequential, so exposing them would
-let anyone page through the whole event.
+An event's `visibility` is one of:
+
+- `private`: nothing is visible to anyone, in any way — even a valid link, even shared photos.
+- `link`: only people holding the share token (or QR) see the shared photos.
+- `discoverable`: the link works AND the event is listed at `/api/share/discoverable` and reachable
+  by its slug (Event.slug) or any slug alias (Event.slug_aliases) — no token needed to arrive.
+
+Within a visible event, a stranger sees a photo only if the owner shared it and it isn't rejected.
+Photo ids are sequential, so a photo is addressed only by a signed token from a search result.
 """
 
 from fastapi import HTTPException
@@ -24,15 +29,27 @@ def visible() -> ColumnElement[bool]:
     return and_(Photo.shared.is_(True), Photo.decision != Decision.reject)
 
 
-def public_event(db: Session, security: SecurityLog, ip: str, share_token: str) -> Event:
-    event = db.scalar(select(Event).where(Event.share_token == share_token))
+def public_event(db: Session, security: SecurityLog, ip: str, name: str) -> Event:
+    """Resolve the URL's name to an event. `name` is the share token, or — for discoverable events
+    only — the slug or any of its aliases."""
+    event = db.scalar(select(Event).where(Event.share_token == name))
+    if not event:
+        event = db.scalar(_event_by_name(name))
+        if event and event.visibility != "discoverable":
+            event = None  # slugs are public addresses only when the event is discoverable
     if event and event.is_canary:
-        security.record("canary_link", ip, f"token {share_token[:6]}...")
+        security.record("canary_link", ip, f"token {name[:6]}...")
         raise HTTPException(404, NOT_FOUND)
-    if not event or not event.link_active or event.deleted:
-        security.record("bad_token", ip, "share link" if not event else "deleted or inactive link")
+    if not event or event.deleted or event.visibility == "private":
+        security.record("bad_token", ip, "share link" if not event else "deleted or private event")
         raise HTTPException(404, NOT_FOUND)
     return event
+
+
+def _event_by_name(name: str):
+    """Slug-or-alias lookup. Aliases are stored comma-wrapped (`",a,b,"`), so `contains` matches whole
+    names only and can't collide with substrings; uniqueness is enforced on write."""
+    return select(Event).where((Event.slug == name) | (Event.slug_aliases.contains(f",{name},")))
 
 
 def _signer(secret: str) -> URLSafeTimedSerializer:

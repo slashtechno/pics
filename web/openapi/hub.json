@@ -177,6 +177,48 @@
         "title": "DeletedEventOut",
         "type": "object"
       },
+      "DiscoverableEvent": {
+        "description": "One row of the public portfolio at /: the guest pages load it without a token.",
+        "properties": {
+          "cover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "date",
+          "photos",
+          "cover"
+        ],
+        "title": "DiscoverableEvent",
+        "type": "object"
+      },
       "DroppedPending": {
         "properties": {
           "dropped_files": {
@@ -326,10 +368,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "link_active": {
-            "title": "Link Active",
-            "type": "boolean"
-          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -350,9 +388,28 @@
             "title": "Shared Count",
             "type": "integer"
           },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "slug_aliases": {
+            "title": "Slug Aliases",
+            "type": "string"
+          },
           "undecided_count": {
             "title": "Undecided Count",
             "type": "integer"
+          },
+          "visibility": {
+            "title": "Visibility",
+            "type": "string"
           },
           "watermark": {
             "title": "Watermark",
@@ -364,7 +421,9 @@
           "name",
           "date",
           "folder",
-          "link_active",
+          "visibility",
+          "slug",
+          "slug_aliases",
           "gallery",
           "watermark",
           "hidden_mark",
@@ -402,17 +461,6 @@
             ],
             "title": "Hidden Mark"
           },
-          "link_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Link Active"
-          },
           "name": {
             "anyOf": [
               {
@@ -434,6 +482,44 @@
               }
             ],
             "title": "Reduce Downloads"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "slug_aliases": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug Aliases"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "link",
+                  "discoverable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visibility"
           },
           "watermark": {
             "anyOf": [
@@ -1128,6 +1214,32 @@
         "summary": "Me",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/discoverable": {
+      "get": {
+        "description": "Events the owner set to discoverable, newest first. Only shared photos count.",
+        "operationId": "discoverable_events_api_discoverable_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DiscoverableEvent"
+                  },
+                  "title": "Response Discoverable Events Api Discoverable Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Discoverable Events",
+        "tags": [
+          "share"
         ]
       }
     },

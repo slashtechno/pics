@@ -16,6 +16,11 @@ docker run -d --name pics --restart unless-stopped --read-only --tmpfs /tmp \
 
 ## Exposing share links
 
+Point a public hostname (for example a Cloudflare tunnel) at the hub, forwarding only these paths and
+returning 404 for the rest: `^/(e/|api/discoverable|api/share/|_app/|favicon|robots\.txt)`. In
+THE boundary for what strangers reach — the hub deliberately doesn't second-guess it (no
+proxy-header sniffing); owner pages are password-gated wherever they're reachable. `api/discoverable`
+belongs on the allowlist only when you have discoverable (portfolio) events.
 
 ## Backups
 

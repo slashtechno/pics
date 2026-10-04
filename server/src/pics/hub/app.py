@@ -22,6 +22,7 @@ from pics.hub.security.guards import SecurityHeaders
 from pics.hub.security.log import SecurityLog
 from pics.hub.security.routes import router as security_router
 from pics.hub.settings_runtime import router as settings_router
+from pics.hub.share.routes import discoverable_router
 from pics.hub.share.routes import router as share_router
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
@@ -55,6 +56,7 @@ def create_app(
     public = APIRouter(prefix="/api")
     public.include_router(auth.public_router)
     public.include_router(share_router)
+    public.include_router(discoverable_router)
     owner = APIRouter(prefix="/api", dependencies=[Depends(auth.require_owner)])
     for router in (
         events_router,

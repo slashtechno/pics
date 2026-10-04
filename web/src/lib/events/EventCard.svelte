@@ -21,7 +21,7 @@
 		<Card.Title class="truncate text-base">{event.name}</Card.Title>
 		<Card.Description>{day(event.date)}</Card.Description>
 		<Card.Action class="relative z-10 flex items-center gap-1.5">
-			{#if event.link_active}<Pill dot="bg-shared">Share link on</Pill>{/if}
+			{#if event.visibility !== 'private'}<Pill dot="bg-shared">{event.visibility}</Pill>{/if}
 			<DeleteEventDialog {event} ondeleted={() => ondeleted?.()} />
 		</Card.Action>
 	</Card.Header>

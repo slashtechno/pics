@@ -42,7 +42,7 @@ def test_a_forged_lookalike_payload_cannot_steal_the_match():
 def test_a_below_download_copy_holds_no_mark(hub, anon, event, copyparty, tmp_path):
     pid = register(hub, event["id"], shared=True)
     store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
-    hub.patch(f"/api/events/{event['id']}", json={"link_active": True, "gallery": True, "hidden_mark": True})
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True, "hidden_mark": True})
     token = event["share_url"].rsplit("/", 1)[1]
     photos = anon.get(f"/api/share/{token}/gallery").json()["photos"]
     view = anon.get(f"/api/share/{token}/photos/{photos[0]['token']}/view").content

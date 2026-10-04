@@ -21,3 +21,12 @@ export const gallery = (token: string) =>
 
 export const photoUrl = (token: string, photo: string, variant: 'thumb' | 'view' | 'download') =>
 	`/api/share/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/${variant}`;
+
+import { discoverableEventsApiDiscoverableGet } from '$lib/api/hub/sdk.gen';
+import type { DiscoverableEvent } from '$lib/api/hub/types.gen';
+
+export type { DiscoverableEvent };
+
+/** The portfolio: events the owner made discoverable, no token needed. */
+export const discoverable = () =>
+	discoverableEventsApiDiscoverableGet({ throwOnError: true }) as unknown as Promise<DiscoverableEvent[]>;

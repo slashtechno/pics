@@ -115,7 +115,7 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     assert do_import(card, event["id"], live_hub, copyparty).skipped == 6
 
     # A stranger finds themselves by selfie and downloads, but only once the photo is shared
-    owner.patch(f"/api/events/{event['id']}", json={"link_active": True})
+    owner.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     owner.patch(f"/api/photos/{p1['id']}", json={"shared": True})
     (hub_settings.data_dir / "models").symlink_to(MODELS)
     face = faces.largest(faces.detect(Image.open(card / "100NIKON" / "DSC_0001.JPG"), MODELS))

@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from pics.analysis import faces as face_model
@@ -204,3 +204,41 @@ def photo_image(
         security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'
     return Response(body, media_type="image/jpeg", headers=headers)
+
+
+class DiscoverableEvent(BaseModel):
+    """One row of the public portfolio at /: the guest pages load it without a token."""
+
+    slug: str
+    name: str
+    date: date
+    photos: int
+    cover: str | None  # signed photo token of the newest shared photo, for the tile image
+
+
+discoverable_router = APIRouter(prefix="/discoverable", tags=["share"])
+
+
+@discoverable_router.get("")
+def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)) -> list[DiscoverableEvent]:
+    """Events the owner set to discoverable, newest first. Only shared photos count."""
+    rows = db.execute(
+        select(Event, func.count(Photo.id))
+        .outerjoin(Photo, and_(Photo.event_id == Event.id, visible()))
+        .where(Event.visibility == "discoverable", Event.deleted.is_(False), Event.is_canary.is_(False))
+        .group_by(Event.id)
+        .order_by(Event.date.desc(), Event.id.desc())
+    ).all()
+    secret = settings.secret_key
+    out = []
+    for event, count in rows:
+        cover = db.scalar(
+            select(Photo).where(Photo.event_id == event.id, visible()).order_by(Photo.captured_at.desc()).limit(1)
+        )
+        out.append(
+            DiscoverableEvent(
+                slug=event.slug, name=event.name, date=event.date, photos=count,
+                cover=photo_token(secret, cover) if cover else None,
+            )
+        )
+    return out

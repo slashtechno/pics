@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -25,13 +26,34 @@ class EventIn(BaseModel):
     folder: str | None = Field(None, pattern=r"^[^/\\]+$")  # existing folder name in the photos volume (reindex)
 
 
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
 class EventPatch(BaseModel):
     name: str | None = None
-    link_active: bool | None = None
+    visibility: Literal["private", "link", "discoverable"] | None = None
+    slug: str | None = None  # "" clears the address
+    slug_aliases: str | None = None  # csv; "" clears
     gallery: bool | None = None
     watermark: bool | None = None
     hidden_mark: bool | None = None
     reduce_downloads: bool | None = None
+
+
+def _slugs_of(db: Session) -> set[str]:
+    """Every public name any event claims: slugs and aliases together, so nothing collides.
+    Aliases are stored comma-wrapped (`",a,b,"`), so splitting is exact, never substrings."""
+    names = set()
+    for slug, aliases in db.execute(select(Event.slug, Event.slug_aliases)):
+        if slug:
+            names.add(slug)
+        names.update(a for a in aliases.split(",") if a)
+    return names
+
+
+def _slugs(event: Event) -> set[str]:
+    """Every name this event claims: its slug plus all aliases."""
+    return ({event.slug} if event.slug else set()) | {a for a in event.slug_aliases.split(",") if a}
 
 
 class EventOut(BaseModel):
@@ -39,7 +61,9 @@ class EventOut(BaseModel):
     name: str
     date: date
     folder: str
-    link_active: bool
+    visibility: str
+    slug: str | None
+    slug_aliases: str
     gallery: bool
     watermark: bool
     hidden_mark: bool
@@ -65,17 +89,20 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         ).all()
     )
     shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
+    address = event.slug if event.slug and event.visibility == "discoverable" else event.share_token
     return EventOut(
         id=event.id,
         name=event.name,
         date=event.date,
         folder=event.folder,
-        link_active=event.link_active,
+        visibility=event.visibility,
+        slug=event.slug,
+        slug_aliases=event.slug_aliases.strip(","),
         gallery=event.gallery,
         watermark=event.watermark,
         hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,
-        share_url=f"{settings.public_url.rstrip('/')}/e/{event.share_token}",
+        share_url=f"{settings.public_url.rstrip('/')}/e/{address}",
         photo_count=sum(counts.values()),
         undecided_count=counts.get(Decision.undecided, 0),
         shared_count=shared,
@@ -133,8 +160,24 @@ def update_event(
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
 ) -> EventOut:
-    for field, value in body.model_dump(exclude_none=True).items():
-        setattr(event, field, value)
+    patch = body.model_dump(exclude_none=True)
+    if "slug" in patch or "slug_aliases" in patch:  # '' clears; public names, so validate before writing
+        slug = (patch.get("slug") or "").strip().lower()
+        aliases = {a.strip().lower() for a in (patch.get("slug_aliases") or "").split(",") if a.strip()}
+        new_names = ({slug} if slug else set()) | aliases
+        for name in new_names:
+            if not SLUG.fullmatch(name):
+                raise HTTPException(422, f"'{name}' isn't a valid slug: lowercase letters, digits, dashes")
+        clash = new_names & (_slugs_of(db) - _slugs(event))
+        if clash:
+            raise HTTPException(409, f"'{clash.pop()}' is already in use by another event")
+        event.slug = slug or None
+        event.slug_aliases = f",{','.join(sorted(aliases))}," if aliases else ""
+    for field, value in patch.items():
+        if field not in ("slug", "slug_aliases"):
+            setattr(event, field, value)
+    if event.visibility == "discoverable" and not event.slug:
+        raise HTTPException(422, "A discoverable event needs a slug: it becomes the event's public address")
     db.commit()
     return _out(event, db, settings)
 
