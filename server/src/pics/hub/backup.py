@@ -7,7 +7,11 @@ import time
 from datetime import date
 from pathlib import Path
 
+from sqlalchemy.orm import sessionmaker
+
+from pics.config import HubSettings
 from pics.hub.db import db_path
+from pics.hub.settings_runtime import effective
 
 log = logging.getLogger(__name__)
 CHECK_EVERY_S = 3600
@@ -37,15 +41,17 @@ def daily_backup(data_dir: Path, keep: int, today: date | None = None) -> bool:
     return written
 
 
-def start_backups(data_dir: Path, keep: int) -> None:
-    """Hourly check that today's snapshot exists. 0 disables it."""
-    if keep <= 0:
-        return
+def start_backups(sessions: sessionmaker, data_dir: Path, settings: HubSettings) -> None:
+    """Hourly check that today's snapshot exists, and keep `backups_keep` (the runtime override, else the
+    config). 0 disables it."""
 
     def loop():
         while True:
             try:
-                daily_backup(data_dir, keep)
+                with sessions() as db:
+                    keep = effective(db, settings).backups_keep
+                if keep > 0:
+                    daily_backup(data_dir, keep)
             except Exception:
                 log.exception("database backup failed; retrying in an hour")
             time.sleep(CHECK_EVERY_S)

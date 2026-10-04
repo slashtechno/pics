@@ -763,6 +763,36 @@
         "title": "RegisteredFile",
         "type": "object"
       },
+      "RuntimeOut": {
+        "properties": {
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "backups_keep": {
+            "minimum": 0.0,
+            "title": "Backups Keep",
+            "type": "integer"
+          },
+          "trash_days": {
+            "minimum": 0.0,
+            "title": "Trash Days",
+            "type": "integer"
+          },
+          "watermark_text": {
+            "title": "Watermark Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "watermark_text",
+          "artist",
+          "trash_days",
+          "backups_keep"
+        ],
+        "title": "RuntimeOut",
+        "type": "object"
+      },
       "SearchResult": {
         "properties": {
           "photos": {
@@ -1941,6 +1971,66 @@
         "summary": "List Events",
         "tags": [
           "security"
+        ]
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "operationId": "show_settings_api_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Show Settings",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "change_settings_api_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuntimeOut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Settings",
+        "tags": [
+          "settings"
         ]
       }
     },

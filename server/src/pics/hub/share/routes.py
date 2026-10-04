@@ -28,6 +28,7 @@ from pics.hub.events.models import Event
 from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from pics.hub.ratelimit import RateLimit, client_ip
 from pics.hub.security.log import SecurityLog
+from pics.hub.settings_runtime import effective
 from pics.hub.share.access import photo_token, public_event, public_photo, visible
 from pics.hub.share.render import SHARE_EDGE, render
 from pics.hub.share.watermark import settings_watermark
@@ -192,8 +193,9 @@ def photo_image(
     if variant == "thumb":
         return Response(previews.path(photo.id, "thumb").read_bytes(), media_type="image/jpeg", headers=headers)
     reduced = variant != "download" or event.reduce_downloads
-    mark = settings_watermark(settings) if event.watermark else None
-    body = render(_share_source(photo, variant, copyparty, previews, reduced), mark, settings.artist, reduced)
+    runtime = effective(db, settings)
+    mark = settings_watermark(settings, runtime.watermark_text) if event.watermark else None
+    body = render(_share_source(photo, variant, copyparty, previews, reduced), mark, runtime.artist, reduced)
     if variant == "download":
         security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'

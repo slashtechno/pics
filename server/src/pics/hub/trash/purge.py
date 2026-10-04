@@ -9,8 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from pics.copyparty import Copyparty, CopypartyError
+from pics.config import HubSettings
 from pics.hub.deps import Previews
 from pics.hub.photos.models import FileState, Photo, PhotoFile
+from pics.hub.settings_runtime import effective
 
 log = logging.getLogger(__name__)
 CHECK_EVERY_S = 3600
@@ -43,16 +45,17 @@ def _drop_previews_of_gone_photos(db: Session, previews: Previews, photo_ids: se
     previews.delete([p.id for p in photos if all(f.state == FileState.deleted for f in p.files)])
 
 
-def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, days: int) -> None:
-    """Hourly: delete files that have been in the trash longer than `days`. 0 disables it."""
-    if days <= 0:
-        return
+def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, settings: HubSettings) -> None:
+    """Hourly: delete files that have been in the trash longer than trash_days (the runtime override,
+    else the config; 0 disables the purge)."""
 
     def loop():
         while True:
             try:
                 with sessions() as db:
-                    purge(db, copyparty, previews, trashed(db, datetime.now() - timedelta(days=days)))
+                    days = effective(db, settings).trash_days
+                    if days > 0:
+                        purge(db, copyparty, previews, trashed(db, datetime.now() - timedelta(days=days)))
             except Exception:  # the NAS being briefly down must not kill the purger for good
                 log.exception("trash purge failed; retrying in an hour")
             time.sleep(CHECK_EVERY_S)

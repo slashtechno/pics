@@ -26,6 +26,7 @@ from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.photos.routes import get_photo
+from pics.hub.settings_runtime import Runtime, effective
 from pics.hub.share.render import render
 from pics.hub.share.watermark import settings_watermark
 
@@ -45,12 +46,14 @@ def _jpeg_bytes(photo: Photo, copyparty: Copyparty) -> bytes:
     raise HTTPException(404, f"{photo.stem} has no file on the NAS to export")
 
 
-def export_jpeg(photo: Photo, target: Target, copyparty: Copyparty, settings: HubSettings, watermark: bool) -> bytes:
+def export_jpeg(
+    photo: Photo, target: Target, copyparty: Copyparty, settings: HubSettings, watermark: bool, runtime: Runtime
+) -> bytes:
     data = _jpeg_bytes(photo, copyparty)
     if target == "full":
         return data
-    mark = settings_watermark(settings) if watermark else None
-    return render(open_jpeg(data, INSTAGRAM_EDGE), mark, settings.artist, reduced=True)
+    mark = settings_watermark(settings, runtime.watermark_text) if watermark else None
+    return render(open_jpeg(data, INSTAGRAM_EDGE), mark, runtime.artist, reduced=True)
 
 
 @router.get("/photos/{photo_id}/export/{target}", response_class=Response)
@@ -64,7 +67,7 @@ def export_one(
     event = db.get(Event, photo.event_id)
     if event.is_canary or photo.decision == Decision.reject:
         raise HTTPException(404, "No such photo")
-    body = export_jpeg(photo, target, copyparty, settings, event.watermark)
+    body = export_jpeg(photo, target, copyparty, settings, event.watermark, effective(db, settings))
     return Response(
         body, media_type="image/jpeg", headers={"Content-Disposition": f'attachment; filename="{photo.stem}.jpg"'}
     )
@@ -95,14 +98,14 @@ class _Sink(io.RawIOBase):
 
 
 def _zip(
-    photos: list[Photo], target: Target, copyparty: Copyparty, settings: HubSettings, watermark: bool
+    photos: list[Photo], target: Target, copyparty: Copyparty, settings: HubSettings, watermark: bool, runtime: Runtime
 ) -> Iterator[bytes]:
     sink, used = _Sink(), set()
     with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:  # JPEGs don't compress
         for photo in photos:
             name = f"{photo.stem}.jpg" if f"{photo.stem}.jpg" not in used else f"{photo.stem}-{photo.id}.jpg"
             used.add(name)
-            zf.writestr(name, export_jpeg(photo, target, copyparty, settings, watermark))
+            zf.writestr(name, export_jpeg(photo, target, copyparty, settings, watermark, runtime))
             yield sink.drain()
     yield sink.drain()
 
@@ -130,7 +133,7 @@ def export_many(
         raise HTTPException(404, "No photos match")
     filename = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{event.name}-{target}").strip("-") + ".zip"
     return StreamingResponse(
-        _zip(photos, target, copyparty, settings, event.watermark),
+        _zip(photos, target, copyparty, settings, event.watermark, effective(db, settings)),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

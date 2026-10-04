@@ -21,6 +21,7 @@ from pics.hub.security.canary import ensure_canary
 from pics.hub.security.guards import SecurityHeaders
 from pics.hub.security.log import SecurityLog
 from pics.hub.security.routes import router as security_router
+from pics.hub.settings_runtime import router as settings_router
 from pics.hub.share.routes import router as share_router
 from pics.hub.share.watermark import owner_router as watermark_router
 from pics.hub.trash.purge import start_purger
@@ -48,8 +49,8 @@ def create_app(
         ensure_canary(db, copyparty_settings.root)
     app.add_middleware(SecurityHeaders)
     if start_background:
-        start_purger(sessions, app.state.copyparty, app.state.previews, settings.trash_days)
-        start_backups(settings.data_dir, settings.backups_keep)
+        start_purger(sessions, app.state.copyparty, app.state.previews, settings)
+        start_backups(sessions, settings.data_dir, settings)
 
     # Two routers so auth can't be forgotten: anything on `owner` requires login.
     public = APIRouter(prefix="/api")
@@ -63,6 +64,7 @@ def create_app(
         ingest_router,
         trash_router,
         security_router,
+        settings_router,
         watermark_router,
     ):
         owner.include_router(router)

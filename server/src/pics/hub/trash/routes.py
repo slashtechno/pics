@@ -18,6 +18,7 @@ from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import FileState, Photo, PhotoFile
+from pics.hub.settings_runtime import effective
 from pics.hub.trash.plan import Plan, make_plan
 from pics.hub.trash.purge import purge, trashed
 
@@ -116,10 +117,9 @@ def trash_summary(db: Session = Depends(get_db), settings: HubSettings = Depends
             PhotoFile.state == FileState.trashed
         )
     ).one()
-    purge_after = oldest + timedelta(days=settings.trash_days) if oldest and settings.trash_days else None
-    return TrashOut(
-        file_count=count, bytes=size, oldest_at=oldest, grace_days=settings.trash_days, purge_after=purge_after
-    )
+    days = effective(db, settings).trash_days
+    purge_after = oldest + timedelta(days=days) if oldest and days else None
+    return TrashOut(file_count=count, bytes=size, oldest_at=oldest, grace_days=days, purge_after=purge_after)
 
 
 @router.post("/trash/empty")
