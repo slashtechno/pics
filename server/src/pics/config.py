@@ -94,10 +94,6 @@ class HubSettings(_Base):
         "",
         description="Where security alerts go: one or more [Apprise URLs](https://github.com/caronc/apprise/wiki), separated by spaces, e.g. `discord://id/token mailto://user:pass@gmail.com`. Empty: alerts only appear on the Security page.",
     )
-    owner_over_internet: bool = Field(
-        False,
-        description="Allow the owner login and cull UI through the Cloudflare tunnel or any proxy. Off: owner pages work only on your LAN or tailnet, and the internet sees only share pages.",
-    )
 
 
 class ImporterSettings(_Base):

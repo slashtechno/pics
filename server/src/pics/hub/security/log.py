@@ -43,7 +43,7 @@ RULES: dict[str, Rule] = {
     "login_failed": Rule("Repeated failed owner logins", threshold=5, window=timedelta(minutes=15)),
     "bad_token": Rule("Someone is guessing share or photo links", threshold=30),
 }
-# Recorded without alerting: login_ok, owner_blocked, selfie_search, number_search, download
+# Recorded without alerting: login_ok, selfie_search, number_search, download
 # (bulk downloads are what a shared gallery is FOR; they stay on the Security page, noise-free)
 
 

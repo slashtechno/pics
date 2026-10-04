@@ -59,23 +59,11 @@ def test_weak_secrets_refused():
         HubSettings(password="long-enough-password", secret_key="short")
 
 
-def test_owner_pages_do_not_exist_through_the_tunnel(hub, anon):
-    assert hub.get("/api/events", headers=TUNNEL).status_code == 404  # even with the right password
-    assert anon.post("/api/auth/login", json={"password": OWNER_PW}, headers=TUNNEL).status_code == 404
-    assert (
-        anon.post(
-            "/api/auth/login", json={"password": OWNER_PW}, headers={"X-Forwarded-For": "192.168.1.5"}
-        ).status_code
-        == 404
-    )  # forged LAN address
-    events = hub.get("/api/security/events").json()
-    assert {e["kind"] for e in events} == {"owner_blocked"}
-
-
-def test_owner_over_internet_is_opt_in(hub_settings, cp_settings):
-    app = create_app(hub_settings.model_copy(update={"owner_over_internet": True}), cp_settings, start_background=False)
-    client = TestClient(app, headers={"Authorization": f"Bearer {OWNER_PW}", **TUNNEL})
-    assert client.get("/api/events").status_code == 200
+def test_owner_pages_exist_wherever_the_hub_is_reachable(hub):
+    # The hostname/header seatbelt was removed: the boundary is the password plus the deploy-time
+    # proxy allowlist (docs/deploy.md). The hub itself can't tell a proxy request from a LAN one, and
+    # the login is rate-limited and alerted, so the password is the check.
+    assert hub.get("/api/events", headers=TUNNEL).status_code == 200
 
 
 def test_cookie_writes_need_same_origin(anon):
@@ -126,14 +114,20 @@ def test_the_event_that_meets_a_rule_is_marked(alerting_hub, webhook):
     assert events == {"login_ok": False, "login_new_ip": True}
 
 
-@pytest.mark.parametrize("over_internet, secure", [(False, False), (True, True)])
-def test_login_cookie_works_over_plain_http_on_the_lan(hub_settings, cp_settings, over_internet, secure):
-    # The public URL is https, but the owner logs in over http on the LAN or tailnet. A Secure cookie would
-    # be dropped by the browser there, so login would look like it works and then bounce back to the form.
-    settings = hub_settings.model_copy(
-        update={"public_url": "https://pics.example.com", "owner_over_internet": over_internet}
-    )
+def test_login_cookie_works_per_site_samesite(hub_settings, cp_settings):
+    # No Secure flag: the owner logs in over plain http on the LAN or tailnet, and a Secure cookie set
+    # there is never sent back over http — login would look like it works and then bounce to the form.
+    settings = hub_settings.model_copy(update={"public_url": "https://pics.example.com"})
     client = TestClient(create_app(settings, cp_settings, start_background=False))
     cookie = client.post("/api/auth/login", json={"password": OWNER_PW}).headers["set-cookie"].lower()
-    assert ("secure" in cookie) is secure
-    assert "httponly" in cookie and "samesite=strict" in cookie
+    assert "httponly" in cookie and "samesite=strict" in cookie and "secure" not in cookie
+
+
+def test_ai_crawlers_are_refused_and_not_just_robots_txted(hub):
+    # robots.txt is a politeness signal; this is enforcement: same list, refused on every route
+    for ua in ("GPTBot", "claudebot/1.0", "Mozilla/5.0 (compatible; Bytespider; spider@bytedance.com)"):
+        assert hub.get("/e/whatever", headers={"User-Agent": ua}).status_code == 403
+    r = hub.get("/", headers={"User-Agent": "Mozilla/5.0 (Macintosh) Safari"})  # normal browsers pass
+    assert r.status_code == 200
+    head = hub.get("/", headers={"User-Agent": "Googlebot/2.1"}).status_code  # search stays allowed
+    assert head == 200

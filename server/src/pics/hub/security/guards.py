@@ -1,14 +1,46 @@
-"""Request-level protections: security headers, and keeping owner routes off the internet."""
+"""Response headers applied to every route: browser hardening and crawler policy.
+
+The CSP's script-src comes from the <meta> tag SvelteKit writes with hashes of its inline scripts.
+Share links carry secret tokens, so they must never leak via referrer (and must never be indexed).
+AI crawlers are refused outright below, not just robots.txt-ed: robots.txt is a politeness signal,
+not enforcement. Normal search engines stay allowed for the portfolio.
+"""
+
+import re
 
 from fastapi import Request
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-# Headers only a reverse proxy or tunnel adds. A request carrying any of them came from outside the
-# LAN/tailnet. Deliberately not "is the client IP private": X-Forwarded-For can be forged to look private.
-PROXY_HEADERS = ("cf-connecting-ip", "x-forwarded-for", "forwarded", "tailscale-funnel-request")
+# Same list as web/static/robots.txt (kept in one place — this file). Matched on the raw user-agent.
+AI_CRAWLERS = (
+    "GPTBot",
+    "ChatGPT-User",
+    "OAI-SearchBot",
+    "ClaudeBot",
+    "anthropic-ai",
+    "Claude-Web",
+    "Claude-User",
+    "Google-Extended",
+    "GoogleOther",
+    "PerplexityBot",
+    "Perplexity-User",
+    "Applebot",
+    "Amazonbot",
+    "Bytespider",
+    "Meta-ExternalAgent",
+    "Meta-ExternalFetcher",
+    "CCBot",
+    "DuckAssistBot",
+    "cohere-ai",
+    "cohere-training-data-crawler",
+    "Diffbot",
+    "img2dataset",
+    "ImagesiftBot",
+)
+_AI_PATTERN = re.compile("|".join(AI_CRAWLERS), re.IGNORECASE)
 
 HEADERS = {
-    # script-src comes from the <meta> CSP SvelteKit writes with hashes of its inline scripts
     "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
@@ -16,13 +48,10 @@ HEADERS = {
     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
-    # Share pages sit behind unguessable tokens; a link that leaks to a search engine must not stay there (X-Robots-Tag)
-    "X-Robots-Tag": "noindex",
+    # never indexed (tokens in links), never used for AI training (noai/noimageai are the de-facto
+    # directives DeviantArt and others honor; the strict bot list is robots.txt, served by the SPA mount)
+    "X-Robots-Tag": "noindex, noai, noimageai",
 }
-
-
-def came_through_proxy(request: Request) -> bool:
-    return any(h in request.headers for h in PROXY_HEADERS)
 
 
 def same_origin(request: Request) -> bool:
@@ -33,6 +62,9 @@ def same_origin(request: Request) -> bool:
 
 class SecurityHeaders(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        ua = request.headers.get("user-agent", "")
+        if _AI_PATTERN.search(ua):
+            return JSONResponse({"detail": "AI crawlers not allowed"}, status_code=403)  # every route, outright
         response = await call_next(request)
         for name, value in HEADERS.items():
             response.headers.setdefault(name, value)

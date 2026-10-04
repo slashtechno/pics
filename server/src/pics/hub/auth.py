@@ -1,7 +1,8 @@
 """Owner login. One password; the browser gets a signed cookie, the importer sends a bearer token.
 
-Owner routes refuse requests that came through a proxy or tunnel unless HUB_OWNER_OVER_INTERNET is
-on, so from the internet the owner pages don't exist. See docs/security.md.
+What the internet can reach is decided by the proxy config (deploy.md), not here: the owner pages
+are protected by the password, its rate limit, and the same-origin check below - not by guessing
+which request came through a proxy.
 """
 
 import hmac
@@ -13,7 +14,7 @@ from pydantic import BaseModel
 from pics.config import HubSettings
 from pics.hub.deps import get_security_log, get_settings
 from pics.hub.ratelimit import RateLimit, client_ip
-from pics.hub.security.guards import came_through_proxy, same_origin
+from pics.hub.security.guards import same_origin
 from pics.hub.security.log import SecurityLog
 
 COOKIE = "pics_session"
@@ -41,16 +42,9 @@ def _cookie_ok(request: Request, settings: HubSettings) -> bool:
         return False
 
 
-def _reachable(request: Request, settings: HubSettings) -> bool:
-    return settings.owner_over_internet or not came_through_proxy(request)
-
-
 def require_owner(
     request: Request, settings: HubSettings = Depends(get_settings), security: SecurityLog = Depends(get_security_log)
 ) -> None:
-    if not _reachable(request, settings):
-        security.record("owner_blocked", client_ip(request), f"{request.method} {request.url.path}")
-        raise HTTPException(404)
     if _bearer_ok(request, settings):
         return
     if not _cookie_ok(request, settings):
@@ -76,9 +70,6 @@ def login(
     security: SecurityLog = Depends(get_security_log),
 ) -> Me:
     ip = client_ip(request)
-    if not _reachable(request, settings):
-        security.record("owner_blocked", ip, "login")
-        raise HTTPException(404)
     if not hmac.compare_digest(body.password, settings.password):
         security.record("login_failed", ip)
         raise HTTPException(401, "Wrong password")
@@ -93,9 +84,9 @@ def login(
         max_age=SESSION_DAYS * 86400,
         httponly=True,
         samesite="strict",
-        # Owners log in over plain http on the LAN or tailnet, where browsers drop a Secure cookie. It only
-        # matters when owner pages are allowed over the internet.
-        secure=settings.owner_over_internet and settings.public_url.startswith("https"),
+        # No Secure flag: the owner logs in over plain http on the LAN or tailnet, and a Secure cookie
+        # set there is never sent back over http — login would look fine and then bounce to the form.
+        # https, where used, comes from the tunnel; it works fine without the flag.
     )
     return Me(owner=True)
 
@@ -108,5 +99,5 @@ def logout(response: Response) -> Me:
 
 @public_router.get("/me")
 def me(request: Request, settings: HubSettings = Depends(get_settings)) -> Me:
-    owner = _reachable(request, settings) and (_bearer_ok(request, settings) or _cookie_ok(request, settings))
+    owner = _bearer_ok(request, settings) or _cookie_ok(request, settings)
     return Me(owner=owner)
