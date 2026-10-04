@@ -207,3 +207,8 @@ def make_raw_for(jpeg: Path) -> Path:
     subprocess.run(["exiftool", "-q", "-overwrite_original", f"-ThumbnailImage<={embedded}", str(tmp)], check=True)
     embedded.unlink()
     return tmp.rename(jpeg.with_suffix(".NEF"))
+
+
+@pytest.fixture
+def event(hub) -> dict:
+    return hub.post("/api/events", json={"name": "Championship / game", "date": "2026-10-03"}).json()

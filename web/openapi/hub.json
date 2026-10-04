@@ -318,6 +318,10 @@
             "title": "Gallery",
             "type": "boolean"
           },
+          "hidden_mark": {
+            "title": "Hidden Mark",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -363,6 +367,7 @@
           "link_active",
           "gallery",
           "watermark",
+          "hidden_mark",
           "reduce_downloads",
           "share_url",
           "photo_count",
@@ -385,6 +390,17 @@
               }
             ],
             "title": "Gallery"
+          },
+          "hidden_mark": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden Mark"
           },
           "link_active": {
             "anyOf": [

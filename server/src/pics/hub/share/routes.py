@@ -29,6 +29,7 @@ from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from pics.hub.ratelimit import RateLimit, client_ip
 from pics.hub.security.log import SecurityLog
 from pics.hub.settings_runtime import effective
+from pics.hub.share import hidden
 from pics.hub.share.access import photo_token, public_event, public_photo, visible
 from pics.hub.share.render import SHARE_EDGE, render
 from pics.hub.share.watermark import settings_watermark
@@ -197,6 +198,8 @@ def photo_image(
     mark = settings_watermark(settings, runtime.watermark_text) if event.watermark else None
     body = render(_share_source(photo, variant, copyparty, previews, reduced), mark, runtime.artist, reduced)
     if variant == "download":
+        if event.hidden_mark:
+            body = hidden.embed(body, hidden.payload_for(event.id, event.folder))
         security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'
     return Response(body, media_type="image/jpeg", headers=headers)

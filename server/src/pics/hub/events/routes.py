@@ -30,6 +30,7 @@ class EventPatch(BaseModel):
     link_active: bool | None = None
     gallery: bool | None = None
     watermark: bool | None = None
+    hidden_mark: bool | None = None
     reduce_downloads: bool | None = None
 
 
@@ -41,6 +42,7 @@ class EventOut(BaseModel):
     link_active: bool
     gallery: bool
     watermark: bool
+    hidden_mark: bool
     reduce_downloads: bool
     share_url: str
     photo_count: int
@@ -71,6 +73,7 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         link_active=event.link_active,
         gallery=event.gallery,
         watermark=event.watermark,
+        hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,
         share_url=f"{settings.public_url.rstrip('/')}/e/{event.share_token}",
         photo_count=sum(counts.values()),

@@ -6,6 +6,7 @@ import webbrowser
 from pathlib import Path
 
 from platformdirs import user_data_dir
+from sqlalchemy.orm import Session
 
 from pics.config import APP_NAME, CONFIG_FILE, create_config_file, warn_if_config_is_readable_by_others
 
@@ -34,6 +35,11 @@ def main() -> None:
     )
     snap = sub.add_parser("snapshot-db", help="write a consistent copy of the hub database, for backups")
     snap.add_argument("dest", type=Path)
+    verify = sub.add_parser(
+        "verify",
+        help="read the hidden ownership mark out of photo files, e.g. one re-uploaded to social media",
+    )
+    verify.add_argument("images", nargs="+", type=Path)
     args = parser.parse_args()
     warn_if_config_is_readable_by_others()
 
@@ -51,6 +57,8 @@ def main() -> None:
         _reindex()
     elif args.command == "snapshot-db":
         _snapshot_db(args.dest)
+    elif args.command == "verify":
+        _verify(args.images)
 
 
 def _check() -> None:
@@ -146,3 +154,28 @@ def _snapshot_db(dest: Path) -> None:
 
     snapshot(hub_settings().data_dir, dest)
     print(f"wrote {dest}")
+
+
+def _verify(paths: list[Path]) -> None:
+    """For each file: does it carry an event's hidden mark? The payloads come from the events table."""
+    from sqlalchemy import select
+
+    from pics.config import hub_settings
+    from pics.hub import models as hub_models  # every model, so the mapper registry resolves
+    from pics.hub.db import make_engine
+    from pics.hub.share import hidden
+
+    with Session(make_engine(hub_settings().data_dir)) as db:
+        events = db.scalars(select(hub_models.Event)).all()
+    expected = [
+        (hidden.payload_for(e.id, e.folder), f"{e.name} — event {e.id}, folder {e.folder}, {e.date}")
+        for e in events
+    ]
+    for path in paths:
+        jpeg = path.read_bytes()
+        found = hidden.match(jpeg, expected)
+        if found:
+            label, size, wrong = found
+            print(f"{path}: YES — {label} (read at {size}, {wrong} flipped bits)")
+        else:
+            print(f"{path}: no readable mark (screenshot, crop, heavy edit, or an unknown event)")

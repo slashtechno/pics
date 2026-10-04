@@ -62,12 +62,12 @@
 				<ChoiceCard
 					value="full"
 					title="Google Photos"
-					description="Full quality: the camera JPEG, untouched, with its capture date."
+					description="Full quality: the camera JPEG, untouched — capture date and any camera-set tags intact."
 				/>
 				<ChoiceCard
 					value="instagram"
 					title="Instagram"
-					description="2048 px with metadata removed{event.watermark ? ' and your watermark' : ''}. Instagram recompresses photos and crops anything outside 4:5 to 1.91:1."
+					description="2048 px, camera metadata stripped, your © tag (the Artist name on the settings page) added{event.watermark ? ', watermark stamped' : ''}. Instagram recompresses photos and crops anything outside 4:5 to 1.91:1."
 				/>
 			</RadioGroup>
 		</div>

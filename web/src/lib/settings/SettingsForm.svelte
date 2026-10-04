@@ -38,7 +38,10 @@
 			<FormField label="Watermark text (your Instagram handle)">
 				<Input bind:value={value.watermark_text} placeholder="@you" maxlength={80} />
 			</FormField>
-			<FormField label="Artist" hint="Written into the EXIF of downloads and exports.">
+			<FormField
+				label="Artist"
+				hint="Written as the EXIF Artist and © Copyright tags of guest downloads and Instagram exports. Not on 'full' exports (those are the untouched camera files) or on-screen gallery views."
+			>
 				<Input bind:value={value.artist} placeholder="Your name" maxlength={80} />
 			</FormField>
 			<FormField

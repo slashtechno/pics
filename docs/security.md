@@ -10,7 +10,11 @@ A guest sees a photo only when all of these hold:
 
 They reach an event only by its share token (128 bits) and a photo only through a signed link from a search, valid for 7 days. Photo ids never appear in public URLs, so nobody can page through an event. The one place these rules live is `hub/share/access.py`.
 
-Downloads have all camera metadata stripped (GPS, serial numbers), carry your watermark if the event has it on, and are 2400 px unless you turn off "smaller downloads" for that event. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
+Downloads have all camera metadata stripped (GPS, serial numbers), carry your watermark if the event has it on, are 2400 px unless you turn off "smaller downloads" for that event, and a hidden fingerprint if that event has the mark on. If an Artist name is set (settings page), downloads write it into EXIF Artist and © Copyright; "full" exports and on-screen views don't carry it — downloads are new files, so camera tags never survive a guest download. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
+
+## Proving a photo is yours
+
+Metadata can't: every social network strips it on upload. That's what the hidden ownership mark is for — an invisible fingerprint, embedded in the image itself (event-specific; off by default, per-event switch in Share). If a guest re-uploads a download, the copy on their post still identifies itself: run `pics verify <file>` against it and it names the event. Limits, on purpose: it's not DRM — screenshots, prints and crops survive nothing; a heavy downscale the verify search doesn't guess stays unread. The visible watermark remains the best deterrent; this is the evidence when that's cropped off.
 
 ## Owner pages stay off the internet
 

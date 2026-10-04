@@ -49,9 +49,6 @@ def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg",
 
 
 @pytest.fixture
-def event(hub):
-    return hub.post("/api/events", json={"name": "Championship / game", "date": "2026-10-03"}).json()
-
 
 def test_every_non_public_route_requires_login(anon):
     checked = 0
@@ -241,13 +238,13 @@ def test_deleting_while_still_uploading_is_refused(hub, event):
     assert r.status_code == 409 and "still uploading" in r.json()["detail"]
 
 
-def store(hub, copyparty, tmp_path, event, pid, color=(90, 90, 90)):
+def store(hub, copyparty, tmp_path, event, pid, color=(90, 90, 90), jpeg=None):
     """Put each of the photo's files on the NAS and report it uploaded, like the importer does."""
     photo = next(p for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid)
     paths = {}
     for f in photo["files"]:
         local = tmp_path / f["name"]
-        local.write_bytes(jpeg_bytes(color))
+        local.write_bytes(jpeg or (jpeg_bytes(color)))
         paths[f["kind"]] = copyparty.upload(local, join(event["folder"], f["name"])).path
         assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": paths[f["kind"]]}).status_code == 204
     return paths

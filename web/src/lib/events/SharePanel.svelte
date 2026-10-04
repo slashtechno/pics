@@ -28,7 +28,9 @@
 	});
 
 	/** Saves one setting. Returns false on failure so the switch flips back. */
-	async function save(patch: Partial<Pick<EventOut, 'link_active' | 'watermark' | 'gallery' | 'reduce_downloads'>>) {
+	async function save(
+		patch: Partial<Pick<EventOut, 'link_active' | 'watermark' | 'gallery' | 'reduce_downloads' | 'hidden_mark'>>
+	) {
 		try {
 			event = await updateEvent(event.id, patch);
 			return true;
@@ -85,7 +87,24 @@
 				hint="Guests get a 2400px copy; you keep the originals."
 				onchange={(v) => save({ reduce_downloads: v })}
 			/>
-			<SettingSwitch bind:checked={event.watermark} label="Watermark downloads" hint="Your watermark text from the settings page, or HUB_WATERMARK_TEXT." onchange={(v) => save({ watermark: v })} />
+			<SettingSwitch
+				bind:checked={event.watermark}
+				label="Watermark downloads"
+				hint="Stamps your watermark text (settings page) on every download, bottom-right. Visible in the copy; removable only with an editor."
+				onchange={(v) => save({ watermark: v })}
+			/>
+			<SettingSwitch
+				bind:checked={event.hidden_mark}
+				label="Hidden ownership mark"
+				hint="Embeds this event's fingerprint in every download — invisible, but readable with `pics verify <file>` even after someone re-uploads it to social media (which strips EXIF). Survives recompression and resizing; not screenshots or crops."
+				onchange={(v) => save({ hidden_mark: v })}
+			/>
+			<Callout tone="info">
+				What a guest download carries: camera metadata (GPS, serials, dates) is <b>stripped</b>;
+				the Artist name on the settings page, if set, is written as its EXIF © tag; this event's
+				watermark and hidden mark if they're on. On-screen views (thumbs, gallery) are stripped
+				copies without the Artist tag or marks.
+			</Callout>
 			<Separator />
 			{#if !event.link_active}<Callout tone="info">The link is off: it shows nothing until you turn it on.</Callout>{/if}
 			<div class="flex gap-2">
