@@ -26,5 +26,5 @@ docker run -d --name pics --restart unless-stopped --read-only --tmpfs /tmp \
 
 | Lost | Do |
 |---|---|
-| The database | Copy the newest `backups/pics-*.db` over `pics.db` (hub stopped). With no snapshot: mount the photos volume where the importer runs, set `nas_mount` under `[importer]` in the settings file (or `IMPORTER_NAS_MOUNT`), and run `pics reindex`. Everything comes back unshared and undecided. |
+| The database | Copy the newest `backups/pics-*.db` over `pics.db` (hub stopped). With no snapshot: mount the photos volume where the importer runs, set `nas_mount` under `[importer]` in the settings file (or `IMPORTER_NAS_MOUNT`), and run `pics reindex`. Everything comes back unshared and undecided, and the Settings page's values revert to the config: it stores only overrides. |
 | Previews or face models | Nothing: models download again; previews come back with `pics reindex` after deleting the affected events. |
