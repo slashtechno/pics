@@ -44,4 +44,6 @@ The hub creates one decoy event, with a live-looking share link that is never sh
 
 ## Biometric data
 
-Face embeddings of everyone photographed are stored in the hub's database. Some places regulate this (Illinois' BIPA, the EU's GDPR). Keep the database private, and delete an event in pics when you no longer share it: that removes its faces and previews but leaves the photos on the NAS.
+Face embeddings of everyone photographed are stored in the hub's database. Some places regulate this (Illinois' BIPA, the EU's GDPR). Keep the database private, and delete an event in pics when you no longer share it: that hides it everywhere at once, moves its photos to the trash, and deletes them for good when the trash empties — its faces and previews go with it (docs/storage.md).
+
+A shared photo a guest can reach is served from the importer's preview until its file finishes uploading, then from the copy the importer stored. So sharing does **not** wait for an upload, and a guest never sees more than the file the owner shared — a pending photo that never arrives simply shows the preview.

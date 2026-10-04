@@ -3,7 +3,7 @@
 | copyparty volume | Holds | Service account | Why |
 |---|---|---|---|
 | `/photos` | One folder per event, files as named on the card | `rwm`, no delete | Without `d`, copyparty refuses deletes, renames instead of overwriting, and won't move onto an existing file. No bug in pics can destroy a photo here. |
-| `/photos-trash` | Culled files, same folder layout, prefixed with a file id | `rwmd` | The only place pics may delete. Files reach it only through an apply you confirmed. |
+| `/photos-trash` | Culled files, same folder layout, prefixed with a file id | `rwmd` | The only place pics may delete. Files reach it only through an owner-confirmed action: an apply, or deleting a gallery. |
 
 `copyparty.py` also refuses `delete()` outside the trash volume, before copyparty would. These properties are tested against a real copyparty in `server/tests/test_copyparty_safety.py`.
 
@@ -12,6 +12,14 @@
 An interrupted upload leaves a truncated file behind, and the service account can't delete it. So each file is uploaded to `/photos/_incoming/` under a unique name, its checksum is compared with the one copyparty reports, and only then is it moved to its real name. Junk from interrupted uploads can only collect in `_incoming/`: the hourly purger moves it to `/photos-trash/_incoming/` once it's older than a day (a finished upload never waits in there that long) and deletes it after the trash's own grace period.
 
 A file with the same name as one already there (a second camera, a wrapped file counter) is kept as `DSC_0005-<id>.JPG`.
+
+## Files still uploading
+
+A photo's files are registered before they're uploaded, so a file the hub knows but the NAS doesn't hold yet is `pending`. Decisions don't touch pending files: applying a cull just reports how many are still waiting, and a decision that *keeps* a still-uploading file holds that photo's other files too — nothing is trashed until what the decision keeps is actually on the NAS. Once an upload lands, the next apply carries the decision out.
+
+If an import was stopped or crashed and won't be resumed: the import page's next run of the same card resumes the upload by itself (it skips whatever is already there). To drop the unfinished uploads instead, the event's "Free up space" sheet has **Forget the unfinished uploads** — that also removes photos left with no file at all, and an event left empty. The folder copy of a file whose hub row was dropped mid-upload is the one case the importer can't clean up; it names the path to delete by hand in copyparty.
+
+A deleted gallery waits in the trash like everything else: restore it from the events page until the trash empties.
 
 ## Duplicates
 
