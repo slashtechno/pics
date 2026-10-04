@@ -86,6 +86,12 @@
 				</ChoiceCard>
 				<ChoiceCard value="all" title="Everything not rejected" trailing={String(counts.all)} />
 			</RadioGroup>
+			<p class="text-xs text-muted-foreground">
+				Your decisions apply immediately, whether or not you've run "Apply" on the culling: rejected photos never
+				export, and "JPEG only" / "RAW only" pick the surviving file — a RAW-only photo exports the JPEG the
+				camera embeds in the RAW. Applying a decision moves files to the trash, which changes nothing for the
+				export except a photo whose files are all gone for good. Photos still uploading are skipped.
+			</p>
 		</div>
 
 		<Dialog.Footer>
