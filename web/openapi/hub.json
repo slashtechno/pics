@@ -1433,7 +1433,7 @@
             "schema": {
               "enum": [
                 "full",
-                "instagram"
+                "small"
               ],
               "title": "Target",
               "type": "string"
@@ -1988,7 +1988,7 @@
             "schema": {
               "enum": [
                 "full",
-                "instagram"
+                "small"
               ],
               "title": "Target",
               "type": "string"

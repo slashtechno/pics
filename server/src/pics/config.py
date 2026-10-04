@@ -77,7 +77,7 @@ class HubSettings(_Base):
     port: int = Field(8000, description="Port to bind.")
     watermark_text: str = Field(
         "",
-        description="Watermark text, e.g. your Instagram handle. Rendered into a PNG; empty: no watermark.",
+        description="Watermark text, e.g. your handle. Rendered into a PNG; empty: no watermark.",
     )
     artist: str = Field("", description="Written to the EXIF Artist/Copyright tags of public downloads.")
     trash_days: int = Field(

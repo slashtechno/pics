@@ -2,29 +2,11 @@
 
 import io
 
-import cv2
-import numpy as np
 from PIL import Image
 
 from pics.hub.share import hidden
+from tests.conftest import textured_jpeg
 from tests.test_hub_api import register, store  # the shared helpers the event fixtures use
-
-
-def textured_jpeg(width=2048, height=1365, quality=90):
-    """A photo-like image at download size: full 0–255 contrast at many scales, like real luma.
-    Generated, so tests don't depend on gitignored photos."""
-    rng = np.random.default_rng(9)
-    base = rng.random((height // 8, width // 8)).astype(np.float32)
-    luma = cv2.resize(base, (width, height), interpolation=cv2.INTER_CUBIC)
-    luma = 0.6 * luma + 0.4 * cv2.GaussianBlur(luma, (0, 0), 25)
-    detail = cv2.resize(rng.random((height // 2, width // 2)).astype(np.float32), (width, height))
-    y = np.clip((luma * 0.75 + detail * 0.25) * 255, 0, 255)
-    cb = cv2.resize(rng.random((height // 16, width // 16)).astype(np.float32), (width, height), interpolation=cv2.INTER_CUBIC) * 80
-    cr = cv2.resize(rng.random((height // 16, width // 16)).astype(np.float32), (width, height), interpolation=cv2.INTER_CUBIC) * 80
-    rgb = cv2.cvtColor(np.stack([y, cb + 128, cr + 128], axis=2).astype(np.uint8), cv2.COLOR_YCrCb2RGB)
-    buf = io.BytesIO()
-    Image.fromarray(rgb).save(buf, "JPEG", quality=quality)
-    return buf.getvalue()
 
 
 def test_mark_survives_a_hash_reencode():
@@ -34,11 +16,11 @@ def test_mark_survives_a_hash_reencode():
     assert marked == ("ev", "2048x1365", 0)  # no flipped bits: a plain re-save reads perfectly
 
 
-def test_mark_survives_an_instagram_style_downscale():
+def test_mark_survives_a_downscale_and_reencode():
     payload = hidden.payload_for(42, "2026-state-final")
     expected = [(payload, "ev"), (hidden.payload_for(3, "z"), "other")]
     img = Image.open(io.BytesIO(hidden.embed(textured_jpeg(), payload)))
-    victim = img.resize((1080, round(img.height * 1080 / img.width)))  # what Instagram serves
+    victim = img.resize((1080, round(img.height * 1080 / img.width)))  # what a socials re-upload does
     out = io.BytesIO()
     victim.save(out, "JPEG", quality=80)
     found = hidden.match(out.getvalue(), expected)

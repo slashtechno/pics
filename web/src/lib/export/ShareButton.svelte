@@ -12,8 +12,8 @@
 	let { id, stem }: { id: number; stem: string } = $props();
 
 	const TARGETS: { target: ExportTarget; label: string }[] = [
-		{ target: 'instagram', label: 'Instagram (2048 px)' },
-		{ target: 'full', label: 'Google Photos (full quality)' }
+		{ target: 'small', label: 'Small (2400 px, modified)' },
+		{ target: 'full', label: 'Full quality (untouched)' }
 	];
 
 	// Phones (over https) can hand a file to another app. Everywhere else the JPEG just downloads.

@@ -1,6 +1,7 @@
 """Shared fixtures. Storage tests run against a real copyparty, never a mock: its refusal to
 delete or overwrite is the safety property the whole app relies on."""
 
+import io
 import os
 import socket
 import subprocess
@@ -212,3 +213,23 @@ def make_raw_for(jpeg: Path) -> Path:
 @pytest.fixture
 def event(hub) -> dict:
     return hub.post("/api/events", json={"name": "Championship / game", "date": "2026-10-03"}).json()
+
+
+def textured_jpeg(width=2048, height=1365, quality=90) -> bytes:
+    """A photo-like test image at download size: full 0-255 contrast at many scales, like real luma.
+    Generated, so tests don't depend on gitignored photos."""
+    import cv2
+    import numpy as np
+
+    rng = np.random.default_rng(9)
+    base = rng.random((height // 8, width // 8)).astype(np.float32)
+    luma = cv2.resize(base, (width, height), interpolation=cv2.INTER_CUBIC)
+    luma = 0.6 * luma + 0.4 * cv2.GaussianBlur(luma, (0, 0), 25)
+    detail = cv2.resize(rng.random((height // 2, width // 2)).astype(np.float32), (width, height))
+    y = np.clip((luma * 0.75 + detail * 0.25) * 255, 0, 255)
+    cb = cv2.resize(rng.random((height // 16, width // 16)).astype(np.float32), (width, height), interpolation=cv2.INTER_CUBIC) * 80
+    cr = cv2.resize(rng.random((height // 16, width // 16)).astype(np.float32), (width, height), interpolation=cv2.INTER_CUBIC) * 80
+    rgb = cv2.cvtColor(np.stack([y, cb + 128, cr + 128], axis=2).astype(np.uint8), cv2.COLOR_YCrCb2RGB)
+    buf = io.BytesIO()
+    Image.fromarray(rgb).save(buf, "JPEG", quality=quality)
+    return buf.getvalue()

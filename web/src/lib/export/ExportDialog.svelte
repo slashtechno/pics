@@ -52,7 +52,8 @@
 		<Dialog.Header>
 			<Dialog.Title>Export photos</Dialog.Title>
 			<Dialog.Description>
-				Download a zip to upload to Google Photos or Instagram. Rejected photos are never included.
+				Download a zip. Full quality is the untouched camera file; Small is the sharing size. Rejected photos
+				are never included.
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -61,13 +62,13 @@
 			<RadioGroup bind:value={target} class="grid gap-2">
 				<ChoiceCard
 					value="full"
-					title="Google Photos"
-					description="The camera JPEG, untouched — camera tags intact."
+					title="Full quality — untouched"
+					description="The camera file byte-for-byte: tags, capture date, everything."
 				/>
 				<ChoiceCard
-					value="instagram"
-					title="Instagram"
-					description="2048 px; camera metadata stripped; your © tag added{event.watermark ? '; watermark stamped' : ''}; crops to 4:5."
+					value="small"
+					title="Small — 2400 px, modified"
+					description="Camera metadata stripped; your © tag if Artist is set{event.watermark ? '; watermark stamped' : ''}{event.hidden_mark ? '; hidden mark' : ''}."
 				/>
 			</RadioGroup>
 		</div>
@@ -95,8 +96,8 @@
 		<Dialog.Footer>
 			<p class="text-xs text-muted-foreground" aria-live="polite">
 				{target === 'full'
-					? 'Untouched camera file: your tags and capture date stay in; no watermark.'
-					: `Camera metadata stripped; © tag if Artist is set in settings${event.watermark ? '; this event watermarks' : ''}.`}
+					? 'Untouched camera file: your tags and capture date stay in; no watermark, no mark.'
+					: `Camera metadata stripped; © tag if Artist is set${event.watermark ? '; this event watermarks' : ''}${event.hidden_mark ? '; this event marks' : ''}.`}
 			</p>
 			<Button {href} download disabled={count === 0} onclick={() => (open = false)}>
 				<Download />Download zip{count ? ` (${plural(count, 'photo')})` : ''}

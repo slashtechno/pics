@@ -9,7 +9,7 @@ from PIL import Image
 from pics.copyparty import join
 from pics.hub.ingest.schemas import FileIn, PhotoIn
 from pics.hub.trash.plan import trash_path
-from tests.conftest import OWNER_PW
+from tests.conftest import OWNER_PW, textured_jpeg
 
 PUBLIC_PREFIXES = ("/api/auth/", "/api/share/")
 
@@ -275,14 +275,14 @@ def test_export_one_and_many(hub, event, copyparty, tmp_path):
     hub.patch(f"/api/photos/{meh}", json={"rating": 1})
 
     assert hub.get(f"/api/photos/{good}/export/full").content == jpeg_bytes()  # the camera file, untouched
-    small = Image.open(io.BytesIO(hub.get(f"/api/photos/{good}/export/instagram").content))
+    small = Image.open(io.BytesIO(hub.get(f"/api/photos/{good}/export/small").content))
     assert small.size == (64, 48) and not small.getexif().get(0x8825)  # never upscaled, no GPS tag
     assert hub.get(f"/api/photos/{bad}/export/full").status_code == 404
 
     z = hub.get(f"/api/events/{event['id']}/export", params={"target": "full", "min_rating": 4})
     assert z.headers["content-disposition"].endswith('.zip"')
     assert zipfile.ZipFile(io.BytesIO(z.content)).namelist() == ["GOOD.jpg"]
-    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "instagram"})
+    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "small"})
     assert sorted(zipfile.ZipFile(io.BytesIO(z.content)).namelist()) == ["GOOD.jpg", "MEH.jpg"]  # BAD is rejected
     assert (
         hub.get(
@@ -334,3 +334,22 @@ def test_mark_uploaded_is_idempotent_and_cleans_trash_fields(hub, event, copypar
     fid = files[0]["id"]
     assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
     assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
+
+
+def test_small_export_carries_the_hidden_mark(hub, event, copyparty, tmp_path):
+    from pics.hub.share import hidden
+
+    pid = register(hub, event["id"], stem="MARKED", sha="mk", shared=False)
+    store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
+    hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": True})
+    payload = hidden.payload_for(event["id"], event["folder"])
+    expected = [(payload, "event"), (hidden.payload_for(999, "elsewhere"), "other")]
+    one = hub.get(f"/api/photos/{pid}/export/small").content
+    assert hidden.match(one, expected) is not None  # the owner's small export carries the mark too
+    full_untouched = hub.get(f"/api/photos/{pid}/export/full").content == textured_jpeg()  # full stays untouched
+    assert full_untouched
+    ids = str(pid)
+    z = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "small", "ids": ids}).content))
+    assert hidden.match(z.read("MARKED.jpg"), expected) is not None  # zip entries carry it as well
+    hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": False})
+    assert hidden.match(hub.get(f"/api/photos/{pid}/export/small").content, expected) is None  # off again

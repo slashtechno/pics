@@ -2,8 +2,8 @@ import '$lib/api/client';
 import { exportOneApiPhotosPhotoIdExportTargetGet } from '$lib/api/hub/sdk.gen';
 import type { PhotoOut } from '$lib/api/hub/types.gen';
 
-/** full: the camera JPEG untouched (Google Photos). instagram: 2048 px, metadata stripped. */
-export type ExportTarget = 'full' | 'instagram';
+/** full: the camera file untouched. small: the app's one reduced size (2400), metadata modified. */
+export type ExportTarget = 'full' | 'small';
 
 /** The server skips photos without a file on the NAS (export/routes.py has_exportable_file) and always
  *  skips rejects; this mirrors that for counts. A trashed same-kind row doesn't count: only what's

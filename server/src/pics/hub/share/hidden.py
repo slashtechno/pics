@@ -25,11 +25,16 @@ PAYLOAD_LENGTH = 17  # bytes; the fixed bit length `match` reads at (= 136 bits)
 MATCH_MAX_BITS = 8  # a read within this many bits of a known payload, and closer than any other, is a hit
 # Long edges worth trying when a re-uploader resized the photo; the mark's tiles only align (and so
 # only read back) at the pixel grid of whatever size the image was marked at.
-SEARCH_LONG_EDGES = (2048, 1920, 1620, 1440, 1350, 1280, 1080, 1024)
+SEARCH_LONG_EDGES = (2048, 2400, 1920, 1620, 1440, 1350, 1280, 1080, 1024)
 
 
 def payload_for(event_id: int, folder: str) -> str:
     return f"pw1-{event_id:04x}-{hashlib.sha256(folder.encode()).hexdigest()[:8]}"
+
+
+def hidden_payload_for(event) -> str:
+    """The payload for an Event row; events pass themselves in."""
+    return payload_for(event.id, event.folder)
 
 
 def embed(jpeg: bytes, payload: str) -> bytes:

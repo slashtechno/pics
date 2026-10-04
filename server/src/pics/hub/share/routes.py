@@ -31,7 +31,8 @@ from pics.hub.security.log import SecurityLog
 from pics.hub.settings_runtime import effective
 from pics.hub.share import hidden
 from pics.hub.share.access import photo_token, public_event, public_photo, visible
-from pics.hub.share.render import SHARE_EDGE, render
+from pics.hub.share.hidden import hidden_payload_for
+from pics.hub.share.render import REDUCED_EDGE, render
 from pics.hub.share.watermark import settings_watermark
 
 router = APIRouter(prefix="/share/{share_token}", tags=["share"])
@@ -168,12 +169,12 @@ def _share_source(photo: Photo, variant: str, copyparty: Copyparty, previews: Pr
     """Best source for what a stranger gets: the camera JPEG, else the JPEG embedded in the RAW
     (photos kept as RAW only), else the stored preview. The on-screen view always uses the preview."""
     jpeg, raw = photo.file("jpeg"), photo.file("raw")
-    edge = SHARE_EDGE if reduced else None
+    edge = REDUCED_EDGE if reduced else None
     if variant == "download" and jpeg and jpeg.state == FileState.present:
         return open_jpeg(copyparty.read(jpeg.path), edge)
     if variant == "download" and raw and raw.state == FileState.present:
         return open_embedded(copyparty.read(raw.path), edge)
-    return open_jpeg(previews.path(photo.id, "large").read_bytes(), SHARE_EDGE)
+    return open_jpeg(previews.path(photo.id, "large").read_bytes(), REDUCED_EDGE)
 
 
 @router.get("/photos/{photo_token}/{variant}", response_class=Response, dependencies=[Depends(image_limit)])
@@ -199,7 +200,7 @@ def photo_image(
     body = render(_share_source(photo, variant, copyparty, previews, reduced), mark, runtime.artist, reduced)
     if variant == "download":
         if event.hidden_mark:
-            body = hidden.embed(body, hidden.payload_for(event.id, event.folder))
+            body = hidden.embed(body, hidden_payload_for(event))
         security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'
     return Response(body, media_type="image/jpeg", headers=headers)
