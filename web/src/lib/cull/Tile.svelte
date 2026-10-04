@@ -12,7 +12,6 @@
 	import type { Entry } from './entries';
 	import { entryPhoto } from './entries';
 	import { isGone, isInTrash } from './labels';
-
 	let { entry, cull }: { entry: Entry; cull: Cull } = $props();
 	const photo = $derived(entryPhoto(entry));
 	const selected = $derived(cull.picking ? cull.selection.has(photo.id) : cull.cursor === photo.id);
@@ -50,7 +49,9 @@
 >
 	{#snippet badges()}
 		{#if photo.decision !== 'undecided'}<DecisionBadge decision={photo.decision} overlay />{/if}
-		{#if photo.shared}<Pill overlay dot="bg-shared"><Share2 class="size-3" />Shared</Pill>{/if}
+		{#if cull.stagedShared?.has(photo.id)}
+			<Pill overlay dot="bg-shared" class="opacity-75">staged</Pill>
+		{:else if photo.shared}<Pill overlay dot="bg-shared"><Share2 class="size-3" />Shared</Pill>{/if}
 	{/snippet}
 	{#snippet corner()}
 		{#if photo.rating > 0}<Pill overlay class="px-1.5"><StarRating value={photo.rating} /></Pill>{/if}

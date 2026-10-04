@@ -1,4 +1,4 @@
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { errorMessage } from '$lib/api/client';
 import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
@@ -124,11 +124,33 @@ export class Cull {
 		if (this.current) this.change([this.current], { rating }, false);
 	}
 
-	toggleShared() {
+	/** Sharing is staged, never applied by a stray key: the bar applies it on purpose (A). */
+	stagedShared = new SvelteMap<number, boolean>(); // photo id -> target shared value
+	stagedSharedSummary = $derived([...this.stagedShared.entries()]);
+
+	stageShare() {
 		const p = this.current;
 		if (!p) return;
 		if (p.decision === 'reject') return this.say('error', "Rejected photos can't be shared");
-		this.change([p], { shared: !p.shared }, false);
+		const next = this.stagedShared.get(p.id) ?? !p.shared;
+		if (next === p.shared) this.stagedShared.delete(p.id);
+		else this.stagedShared.set(p.id, next);
+	}
+
+	discardShare() {
+		this.stagedShared.clear();
+	}
+
+	async applySharing() {
+		const entries = [...this.stagedShared];
+		this.stagedShared.clear();
+		for (const value of [true, false]) {
+			const targets = entries
+				.filter(([, v]) => v === value)
+				.map(([id]) => this.photos.find((p) => p.id === id))
+				.filter((p): p is PhotoOut => Boolean(p));
+			if (targets.length) await this.change(targets, { shared: value }, false);
+		}
 	}
 
 	/** K: keep the current frame, reject the rest of its burst. */
@@ -160,7 +182,10 @@ export class Cull {
 		const next = advance ? this.neighbour() : null;
 		for (const p of targets) {
 			Object.assign(p, patch);
-			if (p.decision === 'reject') p.shared = false; // the server does the same
+			if (p.decision === 'reject') {
+				p.shared = false; // the server does the same
+				this.stagedShared.delete(p.id); // a staged share can't survive a rejection
+			}
 		}
 		if (next !== null) this.cursor = next;
 		else if (this.cursor !== null && !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;

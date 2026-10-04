@@ -12,6 +12,7 @@
 	import PhotoGrid from '$lib/cull/PhotoGrid.svelte';
 	import SelectionBar from '$lib/cull/SelectionBar.svelte';
 	import ShortcutsDialog from '$lib/cull/ShortcutsDialog.svelte';
+	import StagedShareBar from '$lib/cull/StagedShareBar.svelte';
 	import Toolbar from '$lib/cull/Toolbar.svelte';
 	import { getEvent, type EventOut } from '$lib/events/api';
 
@@ -51,6 +52,7 @@
 	</PageShell>
 	{#if cull.loupe && cull.current}<Loupe {cull} />{/if}
 	{#if cull.picking && cull.selection.size}<SelectionBar {cull} {event} />{/if}
+	<StagedShareBar {cull} />
 {/if}
 
 <ShortcutsDialog bind:open={help} />

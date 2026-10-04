@@ -13,6 +13,7 @@
 	import type { Cull } from './cull.svelte';
 	import { isInTrash } from './labels';
 	import PhotoBadges from './PhotoBadges.svelte';
+import { cn } from '$lib/utils';
 
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
@@ -25,7 +26,7 @@
 			<strong class="truncate font-mono text-sm">{p.stem}</strong>
 			<span class="truncate text-xs text-muted-foreground">{time(p.captured_at)}<span class="max-sm:hidden">{' · '}{p.camera}</span></span>
 		</div>
-		<div class="max-sm:hidden"><PhotoBadges photo={p} /></div>
+		<div class="max-sm:hidden"><PhotoBadges photo={p} stagedShared={cull.stagedShared} /></div>
 		{#if isInTrash(p)}
 			<span class="text-xs text-muted-foreground max-sm:hidden">In trash: restore by changing its decision and applying</span>
 		{/if}
@@ -34,13 +35,17 @@
 		<Button
 			variant="ghost"
 			size="sm"
-			aria-pressed={p.shared}
-			aria-label="Shared with guests (S)"
-			title="Shared with guests (S)"
-			class={p.shared ? 'text-shared' : ''}
-			onclick={() => cull.toggleShared()}
+			aria-pressed={cull.stagedShared.get(p.id) ?? p.shared}
+			aria-label="Shared with guests (S) — staged, apply to save"
+			title="Shared with guests (S) — staged; press A or Apply to save"
+			class={cn('relative', cull.stagedShared.get(p.id) ?? p.shared ? 'text-shared' : '')}
+			onclick={() => cull.stageShare()}
 		>
-			<Globe /><span class="max-lg:sr-only">{p.shared ? 'Shared' : 'Share with guests'}</span>
+			<Globe />
+			<span class="max-lg:sr-only">
+				{#if cull.stagedShared.has(p.id)}{cull.stagedShared.get(p.id) ? 'Shared · staged' : 'Unshare · staged'}{:else if p.shared}Shared{:else}Share with guests{/if}
+			</span>
+			{#if cull.stagedShared.has(p.id)}<span class="absolute -top-0.5 right-0 size-2 rounded-full bg-shared ring-2 ring-stage"></span>{/if}
 		</Button>
 		<ShareButton id={p.id} stem={p.stem} />
 		{#if downloads.length}

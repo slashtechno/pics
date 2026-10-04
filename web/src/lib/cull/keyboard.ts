@@ -14,7 +14,8 @@ export const SHORTCUTS: [string, string][] = [
 	['U', 'Undecided'],
 	['K', 'Keep this frame (both files), reject the rest of its burst'],
 	['0–5', 'Star rating'],
-	['S', 'Share / unshare'],
+	['S', 'Stage a share change (nothing happens until you apply)'],
+	['A', 'Apply the staged share changes'],
 	['Z', 'Zoom to 100% (loads the original JPEG)'],
 	['?', 'This help']
 ];
@@ -51,7 +52,8 @@ export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
 		x: () => cull.decide('reject'),
 		u: () => cull.decide('undecided'),
 		k: () => cull.keepOnlyThis(),
-		s: () => cull.toggleShared(),
+		s: () => cull.stageShare(),
+		a: () => cull.applySharing(),
 		z: () => (cull.loupe ? (cull.zoom = !cull.zoom) : ((cull.loupe = true), (cull.zoom = true))),
 		'?': showHelp
 	};
