@@ -43,7 +43,7 @@
 		</EmptyState>
 	{:else if events}
 		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			{#each events as event (event.id)}<EventCard {event} />{/each}
+			{#each events as event (event.id)}<EventCard {event} ondeleted={load} />{/each}
 		</div>
 	{/if}
 </PageShell>

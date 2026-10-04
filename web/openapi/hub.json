@@ -151,6 +151,37 @@
         "title": "Decision",
         "type": "string"
       },
+      "DeletedEventOut": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          },
+          "moved": {
+            "title": "Moved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "moved",
+          "deleted",
+          "left",
+          "errors"
+        ],
+        "title": "DeletedEventOut",
+        "type": "object"
+      },
       "EmptyIn": {
         "properties": {
           "file_count": {
@@ -1127,7 +1158,7 @@
     },
     "/api/events/{event_id}": {
       "delete": {
-        "description": "Forget the event here: its photos' rows and previews. Files on the NAS are not touched.",
+        "description": "Delete a whole event gallery: its photos are moved to the trash volume and deleted for good right\naway, then the rows and previews go and the share link dies with the row. `confirmed` must spell the\nevent's name. Safe to re-run after a crash at any step: moves are adopted when the file is found at\nits destination already, and a purge that already happened counts as done.",
         "operationId": "delete_event_api_events__event_id__delete",
         "parameters": [
           {
@@ -1138,10 +1169,27 @@
               "title": "Event Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "confirmed",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Confirmed",
+              "type": "string"
+            }
           }
         ],
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedEventOut"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {

@@ -1,18 +1,19 @@
 import re
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from pics.config import HubSettings
-from pics.copyparty import join
+from pics.copyparty import Copyparty, CopypartyError, join
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event, new_share_token
-from pics.hub.photos.models import Decision, Photo
+from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.share.access import visible
+from pics.hub.trash.plan import trash_path
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -135,12 +136,59 @@ def rotate_share_link(
     return _out(event, db, settings)
 
 
-@router.delete("/{event_id}", status_code=204)
+class DeletedEventOut(BaseModel):
+    moved: int  # files moved into the trash volume
+    deleted: int  # purged for good, right away
+    left: int  # files the NAS still holds; if any, the gallery stays so you can try again
+    errors: list[str]
+
+
+@router.delete("/{event_id}")
 def delete_event(
-    event: Event = Depends(get_event), db: Session = Depends(get_db), previews: Previews = Depends(get_previews)
-) -> None:
-    """Forget the event here: its photos' rows and previews. Files on the NAS are not touched."""
-    photo_ids = list(db.scalars(select(Photo.id).where(Photo.event_id == event.id)))
+    event: Event = Depends(get_event),
+    db: Session = Depends(get_db),
+    copyparty: Copyparty = Depends(get_copyparty),
+    previews: Previews = Depends(get_previews),
+    confirmed: str = "",
+) -> DeletedEventOut:
+    """Delete a whole event gallery: its photos are moved to the trash volume and deleted for good right
+    away, then the rows and previews go and the share link dies with the row. `confirmed` must spell the
+    event's name. Safe to re-run after a crash at any step: moves are adopted when the file is found at
+    its destination already, and a purge that already happened counts as done."""
+    if confirmed != event.name:
+        raise HTTPException(400, f'Type the event name (“{event.name}”) to confirm deleting it')
+    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
+    pending = sum(1 for p in photos for f in p.files if f.state == FileState.pending)
+    if pending:
+        raise HTTPException(409, f"{pending} files are still uploading; let the import finish, then try again")
+    out = DeletedEventOut(moved=0, deleted=0, left=0, errors=[])
+    for p in photos:
+        for f in p.files:
+            if f.state == FileState.present:
+                dest = trash_path(copyparty.root, copyparty.trash_root, f)
+                try:
+                    copyparty.move(f.path, dest)
+                    out.moved += 1
+                except CopypartyError as e:
+                    # A crash after the move but before the commit leaves the file at its destination;
+                    # adopting it there keeps a re-run going instead of piling up errors.
+                    if not (copyparty.exists(dest) and not copyparty.exists(f.path)):
+                        out.errors.append(f"{f.name}: {e}")
+                        continue
+                f.state, f.trash_path, f.trashed_at = FileState.trashed, dest, datetime.now()
+                db.commit()  # each move recorded as it happens: any crash point re-runs
+            if f.state == FileState.trashed:
+                try:
+                    copyparty.delete(f.trash_path)  # deleting the gallery is the point: no grace period
+                    f.state, f.path, f.trash_path, f.trashed_at = FileState.deleted, None, None, None
+                    out.deleted += 1
+                    db.commit()
+                except CopypartyError as e:
+                    out.errors.append(f"{f.name}: {e}")
+    out.left = sum(1 for p in photos for f in p.files if f.state in (FileState.present, FileState.trashed))
+    if out.left:
+        return out
+    previews.delete([p.id for p in photos])
     db.delete(event)
     db.commit()
-    previews.delete(photo_ids)
+    return out

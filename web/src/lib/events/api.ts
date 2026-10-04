@@ -19,5 +19,6 @@ export const updateEvent = (id: number, patch: EventPatch) =>
 	updateEventApiEventsEventIdPatch({ path: { event_id: id }, body: patch, throwOnError: true });
 export const rotateLink = (id: number) =>
 	rotateShareLinkApiEventsEventIdRotateLinkPost({ path: { event_id: id }, throwOnError: true });
-export const deleteEvent = (id: number) =>
-	deleteEventApiEventsEventIdDelete({ path: { event_id: id }, throwOnError: true });
+export const deleteEvent = (id: number, confirmed: string) =>
+	deleteEventApiEventsEventIdDelete({ path: { event_id: id }, query: { confirmed }, throwOnError: true });
+export type { DeletedEventOut } from '$lib/api/hub/types.gen';

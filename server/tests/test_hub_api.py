@@ -173,13 +173,30 @@ def test_rotating_the_link_kills_the_old_one(hub, anon, event):
     assert anon.get(f"/api/share/{new}").status_code == 200
 
 
-def test_deleting_an_event_removes_rows_and_previews(hub, event, hub_settings):
+def test_deleting_an_event_needs_the_name_and_removes_everything(hub, event, copyparty, tmp_path, hub_settings):
+
     pid = register(hub, event["id"])
+    store(hub, copyparty, tmp_path, event, pid)  # both files land on the photos volume
     preview_dir = hub_settings.data_dir / "previews" / str(pid)
     assert preview_dir.exists()
-    assert hub.delete(f"/api/events/{event['id']}").status_code == 204
+
+    r = hub.delete(f"/api/events/{event['id']}", params={"confirmed": "wrong name"})
+    assert r.status_code == 400 and event["name"] in r.json()["detail"]
+
+    r = hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"moved": 2, "deleted": 2, "left": 0, "errors": []}
+    assert copyparty.list_files(event["folder"]) == []  # gone from the photos volume
+    assert hub.get("/api/trash").json()["file_count"] == 0  # not held in the trash either: deleting is
     assert not preview_dir.exists()
-    assert hub.post("/api/ingest/known", json={"sha256": ["a-jpeg"]}).json() == []  # cascaded
+    assert hub.post("/api/ingest/known", json={"sha256": ["a-jpeg", "a-raw"]}).json() == []  # cascaded
+    assert hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]}).status_code == 404
+
+
+def test_deleting_while_still_uploading_is_refused(hub, event):
+    register(hub, event["id"])  # never reported uploaded: pending files would be orphaned on the NAS
+    r = hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
+    assert r.status_code == 409 and "still uploading" in r.json()["detail"]
 
 
 def store(hub, copyparty, tmp_path, event, pid, color=(90, 90, 90)):
