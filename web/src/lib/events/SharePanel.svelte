@@ -96,7 +96,7 @@
 			<SettingSwitch
 				bind:checked={event.hidden_mark}
 				label="Hidden ownership mark"
-				hint="Invisible fingerprint in downloads; `pics verify file.jpg` names the event even after a social re-upload. Not screenshots or crops."
+				hint="Invisible fingerprint in downloads and small exports; `pics verify file.jpg` names the event even after an as-is social re-upload. Dies to crops and edits."
 				onchange={(v) => save({ hidden_mark: v })}
 			/>
 			<Callout tone="info">

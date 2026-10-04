@@ -7,9 +7,12 @@ The pixel math is `stegmath.py` — behavior edits never go there. What you can 
 - where it lives in a JPEG: `embed` (render quality, subsampling) and `extract`
 - how a file is matched to an event: `match` (size search + Hamming tolerance)
 
-Guarantees the math side holds up: `pics verify <file>` names the event of a download re-uploaded
-to social media (metadata stripping kills EXIF; this dies only to screenshots, crops and prints —
-docs/security.md). Tests: tests/test_hidden_mark.py.
+Survives social re-uploads of marked downloads (recompression, their resize, 4:2:0 — measured on
+real photos: 0 flipped bits). Dies to screenshots, crops, rotations, and even small
+contrast/saturation edits — the grid or its quantization shifts. Determined editing defeats it;
+research-grade neural watermarks (ROBIN, InvisMark) survive that but are ML models — out of scope.
+The visible watermark stays the deterrent; this is the evidence for a takedown.
+Tests: tests/test_hidden_mark.py.
 """
 
 import hashlib

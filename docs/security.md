@@ -14,7 +14,13 @@ Downloads have all camera metadata stripped (GPS, serial numbers), carry your wa
 
 ## Proving a photo is yours
 
-Metadata can't: every social network strips it on upload. That's what the hidden ownership mark is for — an invisible fingerprint, embedded in the image itself (event-specific; off by default, per-event switch in Share). If a guest re-uploads a download, the copy on their post still identifies itself: run `pics verify <file>` against it and it names the event. Limits, on purpose: it's not DRM — screenshots, prints and crops survive nothing; a heavy downscale the verify search doesn't guess stays unread. The visible watermark remains the best deterrent; this is the evidence when that's cropped off.
+Metadata can't: every social network strips it on upload. That's what the hidden ownership mark is
+for — an invisible fingerprint, embedded in the image itself (event-specific; off by default,
+per-event switch in Share). It rides guest downloads *and* small exports. If a guest re-uploads a
+download as-is — including to Instagram, whose resize and recompression were measured — `pics verify
+<file>` names the event. Limits, on purpose: it's not DRM. Screenshots, crops, rotations and small
+contrast/saturation edits defeat it; the visible watermark is the deterrent, this is the evidence
+for a takedown.
 
 ## Owner pages stay off the internet
 
