@@ -52,3 +52,15 @@ def test_files_still_uploading_wait():
 def test_trash_path_is_in_the_trash_volume_and_unique():
     plan = make_plan([photo(Decision.reject, ("raw", P))], "/photos", "/photos-trash")
     assert plan.moves[0].dest == "/photos-trash/ev/10-DSC_1.raw"
+
+
+def test_a_decision_that_keeps_a_still_uploading_file_holds_the_photo():
+    # "RAW only" while the RAW is uploading: the present JPEG must NOT be trashed yet
+    plan = make_plan([photo(Decision.keep_raw, ("jpeg", P), ("raw", W))], "/photos", "/photos-trash")
+    assert (plan.waiting, plan.moves) == (1, [])
+    # "JPEG only" while the JPEG is uploading: same hold
+    plan = make_plan([photo(Decision.keep_jpeg, ("jpeg", W), ("raw", P))], "/photos", "/photos-trash")
+    assert (plan.waiting, plan.moves) == (1, [])
+    # a pending file the decision DROPS is merely waiting, as before
+    plan = make_plan([photo(Decision.reject, ("jpeg", W), ("raw", P))], "/photos", "/photos-trash")
+    assert (plan.waiting, [m.name for m in plan.moves]) == (1, ["DSC_1.raw"])

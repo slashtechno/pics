@@ -46,6 +46,13 @@ def _jpeg_bytes(photo: Photo, copyparty: Copyparty) -> bytes:
     raise HTTPException(404, f"{photo.stem} has no file on the NAS to export")
 
 
+def has_exportable_file(photo: Photo) -> bool:
+    """What _jpeg_bytes accepts: the camera JPEG, or the RAW with the embedded preview. Only files still
+    on the photos volume count (a trashed file's path is gone from the NAS; it's on the trash volume)."""
+    jpeg, raw = photo.file("jpeg"), photo.file("raw")
+    return bool((jpeg and jpeg.state == FileState.present) or (raw and raw.state == FileState.present))
+
+
 def export_jpeg(
     photo: Photo, target: Target, copyparty: Copyparty, settings: HubSettings, watermark: bool, runtime: Runtime
 ) -> bytes:
@@ -103,6 +110,8 @@ def _zip(
     sink, used = _Sink(), set()
     with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:  # JPEGs don't compress
         for photo in photos:
+            if not has_exportable_file(photo):
+                continue  # still uploading (rare: the route pre-filtered); a dead photo must not kill the zip
             name = f"{photo.stem}.jpg" if f"{photo.stem}.jpg" not in used else f"{photo.stem}-{photo.id}.jpg"
             used.add(name)
             zf.writestr(name, export_jpeg(photo, target, copyparty, settings, watermark, runtime))
@@ -131,6 +140,9 @@ def export_many(
     )
     if not photos:
         raise HTTPException(404, "No photos match")
+    photos = [p for p in photos if has_exportable_file(p)]  # a still-uploading photo must not kill the zip
+    if not photos:
+        raise HTTPException(404, "None of those photos are on the NAS yet — wait for the upload")
     filename = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{event.name}-{target}").strip("-") + ".zip"
     return StreamingResponse(
         _zip(photos, target, copyparty, settings, event.watermark, effective(db, settings)),

@@ -15,10 +15,21 @@
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
 	let zoomFailed = $state(false);
+	let zoomPane = $state<HTMLElement>();
 
 	$effect(() => {
 		void p.id;
 		zoomFailed = false;
+	});
+
+	// Entering 100% zoom starts on the middle of the image, not an arbitrary corner; scrolling stays
+	// inside this pane, so the decision bar and the filmstrip never move.
+	$effect(() => {
+		void cull.zoom;
+		if (!cull.zoom || !zoomPane) return;
+		const el = zoomPane;
+		el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+		el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
 	});
 
 	// The page behind must not scroll under the viewer
@@ -40,13 +51,17 @@
 	<div class="relative min-h-0">
 		<div class="absolute inset-2 sm:inset-3">
 		{#if cull.zoom && !zoomFailed && hasJpeg(p)}
-			<div class="size-full overflow-auto">
+			<div bind:this={zoomPane} class="size-full cursor-grab overflow-auto overscroll-contain">
 				<img
 					src={originalUrl(p.id, 'jpeg')}
 					alt={p.stem}
 					class="m-auto block max-w-none"
+					draggable="false"
 					onerror={() => ((zoomFailed = true), cull.say('info', 'No JPEG on the NAS yet; showing the preview'))}
 				/>
+				<div class="sticky bottom-0 mx-auto w-fit rounded-full bg-black/60 px-3 py-1 text-xs text-white/90">
+					100% — scroll or trackpad to pan, Z to leave
+				</div>
 			</div>
 		{:else if cull.burst.length > 1 && !cull.zoom}
 			<BurstCompare {cull} />

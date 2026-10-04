@@ -9,8 +9,8 @@ export const DECISIONS: Record<Decision, { label: string; short: string; key: st
 	reject: { label: 'Reject', short: 'Reject', key: 'X', dot: 'bg-d-reject' }
 };
 
-export const hasJpeg = (p: PhotoOut) => p.files.some((f) => f.kind === 'jpeg');
-export const hasRaw = (p: PhotoOut) => p.files.some((f) => f.kind === 'raw');
+export const hasJpeg = (p: PhotoOut) => p.files.some((f) => f.kind === 'jpeg' && f.state !== 'deleted');
+export const hasRaw = (p: PhotoOut) => p.files.some((f) => f.kind === 'raw' && f.state !== 'deleted');
 /** What a stranger can see: the server's rule in share/access.py, mirrored for counts. */
 export const isVisibleToStrangers = (p: PhotoOut) => p.shared && p.decision !== 'reject';
 export const isKept = (p: PhotoOut) => ['keep_both', 'keep_jpeg', 'keep_raw'].includes(p.decision);

@@ -58,11 +58,15 @@ def make_plan(photos: list[Photo], root: str, trash_root: str) -> Plan:
     for photo in photos:
         if not keeps_something(photo):
             continue  # never strip a kept photo of its only file
-        for f in photo.files:
+        files = [f for f in photo.files if f.state != FileState.deleted]
+        # A file the decision KEEPS is still uploading: hold the whole photo's moves. Trashing its other
+        # file now could leave the photo with nothing if the kept file never arrives (dropped or purged).
+        held = any(f.state == FileState.pending and f.kind not in DROPS[photo.decision] for f in files)
+        for f in files:
             drop = f.kind in DROPS[photo.decision]
             if f.state == FileState.pending:
                 waiting += 1
-            elif drop and f.state == FileState.present:
+            elif drop and f.state == FileState.present and not held:
                 moves.append(Move(f.id, f.name, f.size, f.path, trash_path(root, trash_root, f), True))
             elif not drop and f.state == FileState.trashed:
                 moves.append(Move(f.id, f.name, f.size, f.trash_path, f.path, False))

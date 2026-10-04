@@ -18,7 +18,7 @@ from pics.analysis.metadata import read_metadata
 from pics.analysis.preview import THUMB_EDGE, encode_jpeg, load_working_image
 from pics.copyparty import Copyparty, CopypartyError, join
 from pics.hub.ingest.schemas import FaceIn, FileIn, PhotoIn
-from pics.importer.hub_client import AlreadyImported, HubClient
+from pics.importer.hub_client import AlreadyImported, HubClient, HubError
 
 INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
 log = logging.getLogger("pics.importer")  # the terminal shows the whole traceback, the page the one-line reason
@@ -127,6 +127,8 @@ def run_import(
                                 status.to_upload += 1
                     except AlreadyImported:  # another import got there first; nothing to do
                         pass
+                    except HubError as e:  # e.g. the photo already had that kind: say so, don't swallow it
+                        status.errors.append(f"{pair.stem}: {e}")
                 status.skipped += 1
                 continue
             try:

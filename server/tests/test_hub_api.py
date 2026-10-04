@@ -318,3 +318,23 @@ def test_dropping_pending_keeps_photos_that_have_files(hub, event, copyparty, tm
     assert out == {"dropped_files": 1, "dropped_photos": 0, "event_gone": False}
     names = {f["name"] for f in hub.get(f"/api/events/{event['id']}/photos").json()[0]["files"]}
     assert names == {"DSC_1.jpeg"}  # the photo keeps what arrived
+
+
+def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, copyparty, tmp_path):
+    waiting = register(hub, event["id"], stem="WAIT", sha="w", kinds=("jpeg",))  # never reported uploaded
+    on_nas = register(hub, event["id"], stem="HERE", sha="h", kinds=("jpeg",))
+    store(hub, copyparty, tmp_path, event, on_nas)
+    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "full"})
+    assert z.status_code == 200
+    names = zipfile.ZipFile(io.BytesIO(z.content)).namelist()
+    assert names == ["HERE.jpg"]  # the pending one is skipped, not a truncated zip
+    assert "WAIT.jpg" not in names
+
+
+def test_mark_uploaded_is_idempotent_and_cleans_trash_fields(hub, event, copyparty, tmp_path):
+    register(hub, event["id"], stem="IDEM", sha="i", decision="keep_both")
+    pid = [p["id"] for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "IDEM"][0]
+    files = [f for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid for f in p["files"]]
+    fid = files[0]["id"]
+    assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
+    assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204

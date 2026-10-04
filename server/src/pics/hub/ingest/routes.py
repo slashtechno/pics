@@ -122,6 +122,8 @@ def add_files(photo_id: int, files: list[FileIn], db: Session = Depends(get_db))
 def mark_uploaded(file_id: int, body: UploadedIn, db: Session = Depends(get_db)) -> None:
     f = db.get(PhotoFile, file_id)
     if not f:
-        raise HTTPException(404, "No such file")
-    f.path, f.state = body.path, FileState.present
+        raise HTTPException(404, "No such file")  # e.g. its pending row was dropped while uploading
+    if f.state == FileState.present and f.path == body.path:
+        return  # the importer retries; the report already stands
+    f.path, f.state, f.trash_path, f.trashed_at = body.path, FileState.present, None, None
     db.commit()

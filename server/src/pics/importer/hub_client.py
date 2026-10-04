@@ -67,11 +67,20 @@ class HubClient:
         return Registered.model_validate(self._ok(r).json())
 
     def mark_uploaded(self, file_id: int, path: str) -> None:
-        self._ok(self._http.post(f"/ingest/files/{file_id}/uploaded", json=UploadedIn(path=path).model_dump()))
+        r = self._http.post(f"/ingest/files/{file_id}/uploaded", json=UploadedIn(path=path).model_dump())
+        if r.status_code == 404:
+            raise HubError(
+                f"the hub no longer knows this file (dropped while it uploaded?) — its copy on the NAS "
+                f"at {path} must be deleted by hand in copyparty"
+            )
+        self._ok(r)
 
     def add_files(self, photo_id: int, files: list[FileIn]) -> list[RegisteredFile]:
-        """Files a pair gained after its photo was registered. 409: the hub refuses (already there)."""
+        """Files a pair gained after its photo was registered. 409 with 'already has its' means the
+        conflict is real (the photo already had that kind) and worth reporting, not a benign dup."""
         r = self._http.post(f"/ingest/photos/{photo_id}/files", json=[f.model_dump() for f in files])
         if r.status_code == 409:
-            raise AlreadyImported
+            raise AlreadyImported if "already imported" in r.text.lower() else HubError(
+                f"the hub refused the new file: {r.text[:160]}"
+            )
         return [RegisteredFile.model_validate(x) for x in self._ok(r).json()]

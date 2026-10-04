@@ -101,8 +101,8 @@ def forget_finished_galleries(db: Session, previews: Previews) -> None:
     events = db.scalars(select(Event).where(Event.deleted.is_(True)))
     for event in events:
         photos = db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))).all()
-        if any(f.state in (FileState.present, FileState.trashed) for p in photos for f in p.files):
-            continue  # its files are back (restored) or still waiting in the trash
+        if any(f.state != FileState.deleted for p in photos for f in p.files):
+            continue  # present or trashed files are still restorable / still waiting (pending)
         previews.delete([p.id for p in photos])
         db.delete(event)  # photos, files, faces, numbers cascade
         db.commit()

@@ -110,8 +110,8 @@ export class Cull {
 		const p = this.current;
 		if (!p) return;
 		if (p.decision === 'reject') return this.say('error', 'Rejected photos can\'t be exported');
-		const jpeg = p.files.find((f) => f.kind === 'jpeg' && (f.state === 'present' || f.state === 'trashed'));
-		if (!jpeg) return this.say('error', 'Not on the NAS yet — wait for its upload (a RAW-only photo exports the RAW\'s built-in JPEG)');
+		if (!p.files.some((f) => f.state === 'present'))
+			return this.say('error', 'Not on the NAS yet — wait for its upload (a RAW-only photo exports the RAW\'s built-in JPEG)');
 		const a = document.createElement('a');
 		a.href = photoExportUrl(p.id, 'full');
 		a.download = '';

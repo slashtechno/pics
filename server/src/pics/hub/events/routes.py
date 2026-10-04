@@ -11,7 +11,7 @@ from pics.copyparty import Copyparty, join
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event, new_share_token
-from pics.hub.photos.models import Decision, FileState, Photo
+from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
 from pics.hub.share.access import visible
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Move, make_plan, trash_path
@@ -176,8 +176,19 @@ def delete_event(
         if f.state == FileState.present
     ]
     moved, _, errors = execute_moves(moves, db, copyparty)
-    left = sum(1 for p in photos for f in p.files if f.state == FileState.present)
-    if not left:
+    # Fresh counts, not the snapshot: a concurrent upload could have flipped a pending file to present
+    # after the census above. Only when every file now rests in the trash is the gallery "deleted".
+    counts = {
+        state: n
+        for state, n in db.execute(
+            select(PhotoFile.state, func.count())
+            .join(Photo, PhotoFile.photo_id == Photo.id)
+            .where(Photo.event_id == event.id)
+            .group_by(PhotoFile.state)
+        ).all()
+    }
+    left = counts.get(FileState.present, 0)
+    if not left and not counts.get(FileState.pending):
         event.deleted = True  # hidden from the owner's list and from every share link from here on
         db.commit()
     return DeletedEventOut(moved=moved, left=left, errors=errors)
