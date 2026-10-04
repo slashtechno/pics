@@ -197,6 +197,11 @@
       },
       "Status": {
         "properties": {
+          "aborted": {
+            "default": false,
+            "title": "Aborted",
+            "type": "boolean"
+          },
           "analyzed": {
             "default": 0,
             "title": "Analyzed",
@@ -549,6 +554,28 @@
           }
         },
         "summary": "Get Status",
+        "tags": [
+          "import"
+        ]
+      }
+    },
+    "/api/import/stop": {
+      "post": {
+        "description": "Ask the running import to stop as soon as it can: analysis stops before the next photo,\nuploads still queued are skipped and stay pending (they resume on the next run, or can be\ndropped on the hub). A GET /status afterwards shows phase=stopped.",
+        "operationId": "stop_api_import_stop_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stop",
         "tags": [
           "import"
         ]

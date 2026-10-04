@@ -266,3 +266,33 @@ def test_check_names_the_source_of_each_setting_and_never_prints_a_secret(
 
     wrong_cp = cp_settings.model_copy(update={"password": "nope"})
     assert "can't see /photos" in "\n".join(run_check(good, wrong_cp))
+
+
+def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, copyparty, monkeypatch):
+    import httpx
+
+    from pics.importer.hub_client import HubClient as HC
+
+    hub = HC(live_hub, OWNER_PW)
+    client_owner = httpx.Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+    event = client_owner.post("/api/events", json={"name": "Stopped", "date": "2026-10-03"}).json()
+
+    # stop as soon as the first pair is analysed: everything after it must be pending, not absent
+    status = Status()
+    original_analyze = pipeline._analyze_one
+    calls = {"n": 0}
+
+    def analyze_then_abort(*args, **kwargs):
+        calls["n"] += 1
+        result = original_analyze(*args, **kwargs)
+        if calls["n"] == 2:
+            status.aborted = True
+        return result
+
+    monkeypatch.setattr(pipeline, "_analyze_one", analyze_then_abort)
+    run_import(card, event["id"], hub, copyparty, MODELS, status)
+    assert status.phase == "stopped" and status.aborted
+    photos = client_owner.get(f"/api/events/{event['id']}/photos").json()
+    assert len(photos) >= 1 and len(photos) <= 6
+    pending = sum(1 for p in photos for f in p["files"] if f["state"] == "pending")
+    assert pending > 0  # the queued rest was skipped, not lost: resumable later

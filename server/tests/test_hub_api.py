@@ -294,3 +294,27 @@ def test_export_one_and_many(hub, event, copyparty, tmp_path):
         ).status_code
         == 404
     )
+
+
+def test_dropping_pending_uploads(hub, event, copyparty, tmp_path):
+    register(hub, event["id"])  # registered, never uploaded: the crashed-and-not-resuming case
+    r = hub.delete(f"/api/events/{event['id']}/pending")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"dropped_files": 2, "dropped_photos": 1, "event_gone": True}
+    assert hub.get("/api/events").json() == []  # the now-empty event went too
+    assert hub.delete(f"/api/events/{event['id']}/pending").status_code == 404
+
+
+def test_dropping_pending_keeps_photos_that_have_files(hub, event, copyparty, tmp_path):
+    pid = register(hub, event["id"], decision="keep_both", kinds=("jpeg",))
+    store(hub, copyparty, tmp_path, event, pid)  # the JPEG arrived
+    # the late-file seam: a RAW the pair gained later, waiting for its upload
+    r = hub.post(
+        f"/api/ingest/photos/{pid}/files",
+        json=[{"kind": "raw", "name": "late-arrived.NEF", "size": 1, "sha256": "late-arrived"}],
+    )
+    assert r.status_code == 200, r.text
+    out = hub.delete(f"/api/events/{event['id']}/pending").json()
+    assert out == {"dropped_files": 1, "dropped_photos": 0, "event_gone": False}
+    names = {f["name"] for f in hub.get(f"/api/events/{event['id']}/photos").json()[0]["files"]}
+    assert names == {"DSC_1.jpeg"}  # the photo keeps what arrived

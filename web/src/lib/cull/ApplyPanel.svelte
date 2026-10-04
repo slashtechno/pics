@@ -8,6 +8,7 @@
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
 	import { notify } from '$lib/toast';
+	import { dropPending } from '$lib/events/api';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
 	import { applyPlan, getPlan, type PlanOut } from './api';
 	import type { Cull } from './cull.svelte';
@@ -16,6 +17,7 @@
 
 	let plan = $state<PlanOut | null>(null);
 	let confirming = $state(false);
+	let forgetting = $state(false);
 	let busy = $state(false);
 	let errors = $state<string[]>([]);
 	let applied = $state(0); // bumps the trash summary after each apply
@@ -28,6 +30,22 @@
 		const t = setTimeout(refresh, 600);
 		return () => clearTimeout(t);
 	});
+
+	async function forget() {
+		if (!plan) return;
+		busy = true;
+		try {
+			const r = await dropPending(cull.eventId);
+			if (r.event_gone) notify('warn', 'Nothing was left in the event; it is gone.');
+			else notify('success', `Forgot ${r.dropped_files} unfinished upload${r.dropped_files === 1 ? '' : 's'}.`);
+			await cull.load();
+		} catch (e) {
+			notify('error', errorMessage(e));
+		} finally {
+			busy = false;
+			await refresh();
+		}
+	}
 
 	const nothing = $derived(!plan || (plan.trash_count === 0 && plan.restore_count === 0));
 	const pending = $derived(plan ? plan.trash_count + plan.restore_count : 0);
@@ -86,7 +104,15 @@
 		</Sheet.Header>
 		<div class="grid content-start gap-4 overflow-y-auto px-4 pb-4">
 			{#if plan && plan.waiting}
-				<p class="text-sm text-muted-foreground">{plan.waiting} still uploading (handled next time).</p>
+				<div class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
+					{plan.waiting} file{plan.waiting === 1 ? '' : 's'} still uploading. A stopped or crashed import
+					waits here for its next run — or forget those uploads and they're re-imported like new files later.
+					<div class="mt-1.5">
+						<Button variant="outline" size="sm" onclick={() => (forgetting = true)}>
+							Forget the {plural(plan.waiting, 'unfinished upload')}…
+						</Button>
+					</div>
+				</div>
 			{/if}
 			<div>
 				<Button disabled={nothing} onclick={() => (confirming = true)}>
@@ -122,4 +148,18 @@
 		</ul>
 		<p>Nothing is deleted yet. Until the trash empties, undo by changing a decision and applying again.</p>
 	{/if}
+</ConfirmDialog>
+
+<ConfirmDialog
+	bind:open={forgetting}
+	title="Forget the unfinished uploads?"
+	confirmLabel="Forget them"
+	destructive
+	{busy}
+	onconfirm={forget}
+>
+	<p>
+		These uploads never arrived. The photos stay, but one left with no file at all goes (and an event
+		left empty goes with it). A future run of the same card uploads them again like new files.
+	</p>
 </ConfirmDialog>

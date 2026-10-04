@@ -12,7 +12,7 @@
 	import { Label } from '$lib/components/ui/label';
 	import { Switch } from '$lib/components/ui/switch';
 	import FormField from '$lib/components/FormField.svelte';
-	import { hubEvents, info, scan, sources, start, status as getStatus, type HubEvent, type ScanOut, type Source, type Status } from './api';
+	import { hubEvents, info, scan, sources, start, status as getStatus, stopImport, type HubEvent, type ScanOut, type Source, type Status } from './api';
 	import EventPicker from './EventPicker.svelte';
 	import ImportProgress from './ImportProgress.svelte';
 	import SourcePicker from './SourcePicker.svelte';
@@ -80,6 +80,14 @@
 		}
 	}
 
+	async function stop() {
+		try {
+			status = await stopImport();
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+
 	function reset() {
 		status = null;
 		scanned = null;
@@ -100,7 +108,7 @@
 		<LoadingList rows={2} class="h-32" />
 	{:else if status}
 		<StepCard title={running ? 'Importing' : 'Import'}>
-			<ImportProgress {status} {hubUrl} />
+			<ImportProgress {status} {hubUrl} onstop={stop} />
 			{#if !running}<div><Button variant="outline" onclick={reset}>Import another card</Button></div>{/if}
 		</StepCard>
 	{:else if ready}

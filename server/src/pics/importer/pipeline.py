@@ -28,7 +28,7 @@ UPLOAD_WORKERS = 3  # parallel uploads; one stream rarely fills a fast link like
 
 @dataclass
 class Status:
-    phase: str = "idle"  # idle | scanning | analyzing | uploading | done | failed
+    phase: str = "idle"  # idle | scanning | analyzing | uploading | stopped | done | failed
     event_id: int | None = None
     total: int = 0
     skipped: int = 0  # already imported, in this or another event
@@ -36,6 +36,7 @@ class Status:
     to_upload: int = 0
     uploaded: int = 0
     errors: list[str] = field(default_factory=list)
+    aborted: bool = False  # the import page asked to stop; analyzed/uploaded work stays as it stands
 
 
 @dataclass
@@ -89,6 +90,8 @@ def run_import(
             t.start()
         status.phase = "analyzing"
         for pair in pairs:
+            if status.aborted:  # stop scheduling new work; already-uploaded files just stay uploaded
+                break
             seen = [known.get(hashes[p][0]) for _, p in pair.files]
             try:
                 pair_dest = {p: nas_dest(p) for _, p in pair.files}
@@ -139,7 +142,7 @@ def run_import(
             uploads.put(None)  # one stop signal per worker
         for t in uploaders:
             t.join()
-        status.phase = "done"
+        status.phase = "stopped" if status.aborted else "done"
     except Exception as e:
         status.errors.append(str(e))
         status.phase = "failed"
@@ -230,6 +233,8 @@ def dest_dir(event_folder: str, subfolder: str, source_root: Path, local: Path, 
 
 def _upload_worker(uploads: queue.Queue, hub: HubClient, copyparty: Copyparty, status: Status):
     while (item := uploads.get()) is not None:
+        if status.aborted:
+            continue  # skip the rest queued behind the stop: their files stay pending and resume next run
         try:
             path = (item.resumed and _stored_copy(item, item.dest_dir, copyparty)) or _upload_verified(
                 item, item.dest_dir, copyparty

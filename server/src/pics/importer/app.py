@@ -151,6 +151,16 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
         ).start()
         return status
 
+    @api.post("/stop", status_code=202)
+    def stop() -> Status:
+        """Ask the running import to stop as soon as it can: analysis stops before the next photo,
+        uploads still queued are skipped and stay pending (they resume on the next run, or can be
+        dropped on the hub). A GET /status afterwards shows phase=stopped."""
+        if status.phase not in ("scanning", "analyzing", "uploading"):
+            raise HTTPException(409, "No import is running")
+        status.aborted = True
+        return status
+
     @api.get("/status")
     def get_status() -> Status:
         return status

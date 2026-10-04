@@ -7,7 +7,7 @@
 	import { plural } from '$lib/format';
 	import type { Status } from './api';
 
-	let { status, hubUrl }: { status: Status; hubUrl: string } = $props();
+	let { status, hubUrl, onstop }: { status: Status; hubUrl: string; onstop?: () => void } = $props();
 	const running = $derived(['scanning', 'analyzing', 'uploading'].includes(status.phase ?? ''));
 	const cullUrl = $derived(`${hubUrl.replace(/\/$/, '')}/events/${status.event_id}`);
 	const PHASES: Record<string, string> = {
@@ -15,7 +15,8 @@
 		analyzing: 'Finding faces, numbers, bursts and exposure…',
 		uploading: 'Finishing uploads to the NAS…',
 		done: 'Import finished',
-		failed: 'Import stopped'
+		failed: 'Import stopped',
+		stopped: 'Import stopped early'
 	};
 </script>
 
@@ -32,6 +33,15 @@
 	{/if}
 	{#if status.skipped}<p class="text-sm text-muted-foreground">{status.skipped} already imported before, skipped.</p>{/if}
 
+	{#if status.phase === 'stopped'}
+		<Callout tone="warn">
+			Stopped early. Uploaded photos are imported as usual; the rest stays pending on the hub — a next run
+			of this card resumes it, or “Forget unfinished uploads” on the event's cull page drops it instead.
+		</Callout>
+	{/if}
+	{#if running && onstop}
+		<div><Button variant="outline" onclick={onstop}>Stop the import</Button></div>
+	{/if}
 	{#if running}
 		<Callout tone="warn">Don't eject the card or let this computer sleep until uploads finish.</Callout>
 	{/if}

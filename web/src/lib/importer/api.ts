@@ -7,7 +7,8 @@ import {
 	infoApiImportInfoGet,
 	scanApiImportScanPost,
 	sourcesApiImportSourcesGet,
-	startApiImportStartPost
+	startApiImportStartPost,
+	stopApiImportStopPost
 } from '$lib/api/importer/sdk.gen';
 import type { BrowseOut, HubEvent, ScanOut, Source, Status } from '$lib/api/importer/types.gen';
 
@@ -23,3 +24,4 @@ export const createHubEvent = (name: string, date: string) =>
 export const start = (path: string, eventId: number, subfolder = '', mirror = false) =>
 	startApiImportStartPost({ body: { path, event_id: eventId, subfolder, mirror }, throwOnError: true });
 export const status = () => getStatusApiImportStatusGet({ throwOnError: true });
+export const stopImport = () => stopApiImportStopPost({ throwOnError: true });

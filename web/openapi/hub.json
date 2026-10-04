@@ -177,6 +177,29 @@
         "title": "DeletedEventOut",
         "type": "object"
       },
+      "DroppedPending": {
+        "properties": {
+          "dropped_files": {
+            "title": "Dropped Files",
+            "type": "integer"
+          },
+          "dropped_photos": {
+            "title": "Dropped Photos",
+            "type": "integer"
+          },
+          "event_gone": {
+            "title": "Event Gone",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dropped_files",
+          "dropped_photos",
+          "event_gone"
+        ],
+        "title": "DroppedPending",
+        "type": "object"
+      },
       "EmptyIn": {
         "properties": {
           "file_count": {
@@ -1439,6 +1462,49 @@
         "summary": "Export Many",
         "tags": [
           "export"
+        ]
+      }
+    },
+    "/api/events/{event_id}/pending": {
+      "delete": {
+        "description": "Forget an import that was stopped or crashed and won't be resumed: the files that never arrived\nare deleted from the event. Photos left file-less go (with their previews), and an event left with\nno photos at all goes with them. Only sensible while no import is running: a running one holds\nthese files' ids and will mark them uploaded into the void.",
+        "operationId": "drop_pending_uploads_api_events__event_id__pending_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DroppedPending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Drop Pending Uploads",
+        "tags": [
+          "events"
         ]
       }
     },

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from pics.config import HubSettings
 from pics.copyparty import Copyparty, join
 from pics.hub.db import get_db
-from pics.hub.deps import get_copyparty, get_settings
+from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event, new_share_token
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.share.access import visible
@@ -181,6 +181,46 @@ def delete_event(
         event.deleted = True  # hidden from the owner's list and from every share link from here on
         db.commit()
     return DeletedEventOut(moved=moved, left=left, errors=errors)
+
+
+class DroppedPending(BaseModel):
+    dropped_files: int  # uploads that never finished and are now forgotten
+    dropped_photos: int  # photos left with no file at all
+    event_gone: bool  # nothing was left, so the event's row went too
+
+
+@router.delete("/{event_id}/pending")
+def drop_pending_uploads(
+    event: Event = Depends(get_event),
+    db: Session = Depends(get_db),
+    previews: Previews = Depends(get_previews),
+) -> DroppedPending:
+    """Forget an import that was stopped or crashed and won't be resumed: the files that never arrived
+    are deleted from the event. Photos left file-less go (with their previews), and an event left with
+    no photos at all goes with them. Only sensible while no import is running: a running one holds
+    these files' ids and will mark them uploaded into the void."""
+    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
+    pending = [f for p in photos for f in p.files if f.state == FileState.pending]
+    if not pending:
+        raise HTTPException(404, "No unfinished uploads in this event")
+    out = DroppedPending(dropped_files=len(pending), dropped_photos=0, event_gone=False)
+    gone_previews = []
+    for f in pending:
+        db.delete(f)  # the hash dies with the row: that file would be re-imported like any new file
+    db.commit()
+    for p in photos:
+        db.refresh(p)
+        if not p.files:  # a file-less photo has nothing left to show or decide on
+            gone_previews.append(p.id)
+            db.delete(p)
+            out.dropped_photos += 1
+    db.commit()
+    previews.delete(gone_previews)
+    if not db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id)):
+        db.delete(event)
+        db.commit()
+        out.event_gone = True
+    return out
 
 
 @router.post("/{event_id}/restore")
