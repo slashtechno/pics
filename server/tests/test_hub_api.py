@@ -353,3 +353,14 @@ def test_small_export_carries_the_hidden_mark(hub, event, copyparty, tmp_path):
     assert hidden.match(z.read("MARKED.jpg"), expected) is not None  # zip entries carry it as well
     hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": False})
     assert hidden.match(hub.get(f"/api/photos/{pid}/export/small").content, expected) is None  # off again
+
+
+def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, copyparty, tmp_path):
+    register(hub, event["id"], stem="PAIR", sha="pf")  # jpeg + raw
+    store(hub, copyparty, tmp_path, event, pid := next(p["id"] for p in hub.get(
+        f"/api/events/{event['id']}/photos").json()))
+    ids = str(pid)
+    full = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "full", "ids": ids}).content))
+    assert full.namelist() == ["PAIR.jpg", "raw/PAIR.raw"], full.namelist()
+    small = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "small", "ids": ids}).content))
+    assert small.namelist() == ["PAIR.jpg"]

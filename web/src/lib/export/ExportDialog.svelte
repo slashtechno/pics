@@ -63,7 +63,7 @@
 				<ChoiceCard
 					value="full"
 					title="Full quality — untouched"
-					description="The camera file byte-for-byte: tags, capture date, everything."
+					description="The camera file byte-for-byte, plus the RAWs. Tags, capture date, everything."
 				/>
 				<ChoiceCard
 					value="small"

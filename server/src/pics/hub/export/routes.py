@@ -132,6 +132,9 @@ def _zip(
             name = f"{photo.stem}.jpg" if f"{photo.stem}.jpg" not in used else f"{photo.stem}-{photo.id}.jpg"
             used.add(name)
             zf.writestr(name, export_jpeg(photo, target, copyparty, settings, event.watermark, runtime, event))
+            raw = photo.file("raw")
+            if target == "full" and raw and raw.state == FileState.present:
+                zf.writestr(f"raw/{raw.name}", copyparty.read(raw.path))  # full-quality zips archive the RAWs
             yield sink.drain()
     yield sink.drain()
 
