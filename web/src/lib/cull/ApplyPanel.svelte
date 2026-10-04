@@ -85,13 +85,18 @@
 			</Sheet.Description>
 		</Sheet.Header>
 		<div class="grid content-start gap-4 overflow-y-auto px-4 pb-4">
-			{#if plan}
-				<p class="text-sm">
-					{summary}
-					{#if plan.waiting}<span class="text-muted-foreground">{plan.waiting} still uploading (handled next time).</span>{/if}
-				</p>
+			{#if plan && plan.waiting}
+				<p class="text-sm text-muted-foreground">{plan.waiting} still uploading (handled next time).</p>
 			{/if}
-			<div><Button disabled={nothing} onclick={() => (confirming = true)}>Review and apply…</Button></div>
+			<div>
+				<Button disabled={nothing} onclick={() => (confirming = true)}>
+					{#if !plan || nothing}
+						Nothing to move
+					{:else}
+						Apply — {summary.replace('.', '')}
+					{/if}
+				</Button>
+			</div>
 			{#if errors.length}
 				<Callout tone="warn" title="Some files couldn't be moved" ondismiss={() => (errors = [])}>
 					{#each errors as err (err)}<div class="font-mono text-xs">{err}</div>{/each}
