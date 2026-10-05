@@ -10,7 +10,7 @@ from pydantic_settings import SettingsConfigDict
 from sqlalchemy import create_engine, inspect
 
 import pics.hub.models  # noqa: F401  registers every table on Base.metadata
-from pics import _gen
+from pics.gen import generate
 from pics.hub.backup import daily_backup
 from pics.hub.db import Base, dbmate, make_engine, migrate
 
@@ -32,7 +32,7 @@ def test_migrations_match_the_models(tmp_path):
 
 
 def test_generated_files_are_current():
-    assert _gen(check=True) == 0, "run `uv run pics gen`"
+    assert generate(check=True) == 0, "run `uv run pics gen`"
 
 
 def test_daily_backup_is_written_once_and_pruned(tmp_path):

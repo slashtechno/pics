@@ -1,6 +1,7 @@
 """Render generated files from the code that declares them. Run through `pics gen`."""
 
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -74,3 +75,20 @@ def _hub_defaults(data_dir: Path) -> dict:
 
 def _dump(schema: dict) -> str:
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
+
+
+def generate(check: bool) -> int:
+    """Write every generated file that is out of date; with `check`, only report them. Returns the exit code."""
+    outputs = {"config": render_config_doc(), **render_openapi()}
+    stale = [
+        name for name, text in outputs.items() if not GENERATED[name].exists() or GENERATED[name].read_text() != text
+    ]
+    if check:
+        for name in stale:
+            print(f"{GENERATED[name]} is out of date: run `uv run pics gen`", file=sys.stderr)
+        return 1 if stale else 0
+    for name in stale:
+        GENERATED[name].parent.mkdir(parents=True, exist_ok=True)
+        GENERATED[name].write_text(outputs[name])
+        print(f"wrote {GENERATED[name]}")
+    return 0

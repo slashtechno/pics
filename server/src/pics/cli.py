@@ -1,0 +1,156 @@
+"""The `pics` command line: one subparser per command, each naming the function that runs it."""
+
+import argparse
+import sys
+import webbrowser
+from pathlib import Path
+
+from pics.config import APP_NAME, CONFIG_FILE, create_config_file, models_dir, warn_if_config_is_readable_by_others
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog=APP_NAME, description=f"Settings are read from the environment and {CONFIG_FILE}"
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def command(name: str, run, help: str) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=help)
+        p.set_defaults(func=run)
+        return p
+
+    command("config", _config, "create the settings file (if there is none) and print where it is")
+    command(
+        "check",
+        _check,
+        "show where the importer's settings come from and whether the hub and copyparty accept them",
+    )
+    command("hub", _run_hub, "run the hub: database, cull UI and public share pages")
+    command("importer", _run_importer, "run the import page on this machine and open it in a browser")
+    gen = command("gen", _gen, "regenerate docs/config.md and the OpenAPI schemas the web app is typed from")
+    gen.add_argument("--check", action="store_true", help="fail if anything generated is out of date")
+    command(
+        "reindex", _reindex, "rebuild events from the folders in IMPORTER_NAS_MOUNT, e.g. after losing the database"
+    )
+    snap = command("snapshot-db", _snapshot_db, "write a consistent copy of the hub database, for backups")
+    snap.add_argument("dest", type=Path)
+    verify = command(
+        "verify",
+        _verify,
+        "read the hidden ownership mark out of photo files, e.g. one re-uploaded to social media",
+    )
+    verify.add_argument("images", nargs="+", type=Path)
+
+    args = parser.parse_args(argv)
+    warn_if_config_is_readable_by_others()
+    args.func(args)
+
+
+def _check(args: argparse.Namespace) -> None:
+    from pydantic import ValidationError
+
+    from pics.check import run_check
+    from pics.config import copyparty_settings, importer_settings
+
+    try:
+        lines = run_check(importer_settings(), copyparty_settings())
+    except ValidationError as e:
+        missing = ", ".join(".".join(str(p) for p in err["loc"]) for err in e.errors())
+        raise SystemExit(
+            f"Missing or invalid settings: {missing}. Run `pics config` to find the settings file."
+        ) from None
+    print("\n".join(lines))
+
+
+def _config(args: argparse.Namespace) -> None:
+    made = create_config_file()
+    print(f"{'Created' if made else 'Already there'}: {CONFIG_FILE}")
+    print("Edit it with any text editor; the settings are listed in docs/config.md.")
+
+
+def _run_hub(args: argparse.Namespace) -> None:
+    import threading
+
+    import uvicorn
+
+    from pics.config import copyparty_settings, hub_settings
+    from pics.hub.app import create_app, create_guest_app
+    from pics.web import ensure_built
+
+    ensure_built()
+    settings = hub_settings()
+    app = create_app(settings, copyparty_settings())
+    # The guest surface runs alongside on its own port: point a tunnel there and no proxy path rules
+    # are needed — it has no owner routes to protect.
+    guest = uvicorn.Server(
+        uvicorn.Config(
+            create_guest_app(app),
+            host=settings.host,
+            port=settings.public_port,
+            # Never trust X-Forwarded-For: it can be forged. See hub/security/guards.py.
+            proxy_headers=False,
+            log_level="warning",
+        )
+    )
+    threading.Thread(target=guest.run, daemon=True).start()
+    uvicorn.run(app, host=settings.host, port=settings.port, proxy_headers=False)
+
+
+def _run_importer(args: argparse.Namespace) -> None:
+    import uvicorn
+
+    from pics.config import copyparty_settings, importer_settings
+    from pics.importer.app import create_app
+    from pics.web import ensure_built
+
+    ensure_built()
+    settings = importer_settings()
+    url = f"http://127.0.0.1:{settings.port}/import"
+    print(f"Import page: {url}")
+    webbrowser.open(url)
+    uvicorn.run(create_app(settings, copyparty_settings(), models_dir()), host="127.0.0.1", port=settings.port)
+
+
+def _reindex(args: argparse.Namespace) -> None:
+    from pics.config import copyparty_settings, importer_settings
+    from pics.importer.hub_client import HubClient
+    from pics.importer.reindex import reindex
+    from pics.storage import open_storage
+
+    settings = importer_settings()
+    if not settings.nas_mount:
+        raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
+    hub = HubClient(settings.hub_url, settings.hub_password)
+    reindex(settings.nas_mount, hub, open_storage(copyparty_settings(), settings.nas_mount), models_dir())
+
+
+def _existing_hub_data_dir() -> Path:
+    """The hub's data dir, or exit: opening a missing database would create an empty one and look like success."""
+    from pics.config import hub_settings
+    from pics.hub.db import db_path
+
+    data_dir = hub_settings().data_dir
+    if not db_path(data_dir).exists():
+        raise SystemExit(
+            f"no database at {db_path(data_dir)}: run `pics hub` once, or set HUB_DATA_DIR to the hub's data folder"
+        )
+    return data_dir
+
+
+def _snapshot_db(args: argparse.Namespace) -> None:
+    from pics.hub.backup import snapshot
+
+    snapshot(_existing_hub_data_dir(), args.dest)
+    print(f"wrote {args.dest}")
+
+
+def _gen(args: argparse.Namespace) -> None:
+    from pics.gen import generate
+
+    sys.exit(generate(check=args.check))
+
+
+def _verify(args: argparse.Namespace) -> None:
+    from pics.hub.share.verify import verify
+
+    verify(args.images, _existing_hub_data_dir())

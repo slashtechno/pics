@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-import pics
+from pics import main
 from pics.hub import ratelimit
 from pics.hub.ratelimit import RateLimit, client_ip, reset_limits
 from pics.net import first_reachable
@@ -71,9 +71,9 @@ def test_delete_refuses_a_dotdot_path_and_sends_nothing(cp_settings, monkeypatch
 def test_snapshot_and_verify_refuse_a_missing_database(hub_settings, tmp_path, monkeypatch):
     monkeypatch.setattr("pics.config.hub_settings", lambda: hub_settings)
     with pytest.raises(SystemExit, match="no database"):
-        pics._snapshot_db(tmp_path / "out.db")
+        main(["snapshot-db", str(tmp_path / "out.db")])
     with pytest.raises(SystemExit, match="no database"):
-        pics._verify([tmp_path / "a.jpg"])
+        main(["verify", str(tmp_path / "a.jpg")])
     assert not (hub_settings.data_dir / "pics.db").exists()
 
 
