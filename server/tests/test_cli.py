@@ -44,3 +44,11 @@ def test_snapshot_closes_both_connections_when_the_copy_fails(tmp_path, monkeypa
     with pytest.raises(RuntimeError):
         backup.snapshot(tmp_path, tmp_path / "out" / "x.db")
     assert len(opened) == 2 and all(c.closed for c in opened)
+
+
+@pytest.mark.parametrize("command", [["reanalyze", "1"], ["reindex"], ["check"]])
+def test_importer_side_commands_name_the_missing_settings_instead_of_a_traceback(command, monkeypatch):
+    for name in ("IMPORTER_HUB_URL", "IMPORTER_HUB_PASSWORD", "COPYPARTY_URL", "COPYPARTY_PASSWORD"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(SystemExit, match="Missing or invalid settings: .*hub_url"):
+        main(command)

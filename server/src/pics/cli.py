@@ -53,20 +53,22 @@ def main(argv: list[str] | None = None) -> None:
     args.func(args)
 
 
-def _check(args: argparse.Namespace) -> None:
+def _settings(*loaders):
+    """Each settings object, or a one-line exit naming what is missing instead of a pydantic traceback."""
     from pydantic import ValidationError
 
+    try:
+        return [load() for load in loaders]
+    except ValidationError as e:
+        missing = ", ".join(".".join(str(p) for p in err["loc"]) for err in e.errors())
+        raise SystemExit(f"Missing or invalid settings: {missing}. Run `pics config` to find the settings file.") from None
+
+
+def _check(args: argparse.Namespace) -> None:
     from pics.check import run_check
     from pics.config import copyparty_settings, importer_settings
 
-    try:
-        lines = run_check(importer_settings(), copyparty_settings())
-    except ValidationError as e:
-        missing = ", ".join(".".join(str(p) for p in err["loc"]) for err in e.errors())
-        raise SystemExit(
-            f"Missing or invalid settings: {missing}. Run `pics config` to find the settings file."
-        ) from None
-    print("\n".join(lines))
+    print("\n".join(run_check(*_settings(importer_settings, copyparty_settings))))
 
 
 def _config(args: argparse.Namespace) -> None:
@@ -124,28 +126,31 @@ def _reindex(args: argparse.Namespace) -> None:
     from pics.importer.reindex import reindex
     from pics.storage import open_storage
 
-    settings = importer_settings()
+    settings, copyparty = _settings(importer_settings, copyparty_settings)
     if not settings.nas_mount:
         raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
     hub = HubClient(settings.hub_url, settings.hub_password)
-    reindex(settings.nas_mount, hub, open_storage(copyparty_settings(), settings.nas_mount), models_dir())
+    reindex(settings.nas_mount, hub, open_storage(copyparty, settings.nas_mount), models_dir())
 
 
 def _reanalyze(args: argparse.Namespace) -> None:
     from pics.config import copyparty_settings, importer_settings
-    from pics.importer.hub_client import HubClient
+    from pics.importer.hub_client import HubClient, HubError
     from pics.importer.reanalyze import reanalyze
     from pics.storage import open_storage
 
-    settings = importer_settings()
+    settings, copyparty = _settings(importer_settings, copyparty_settings)
     hub = HubClient(settings.hub_url, settings.hub_password)
-    events = hub.events()
-    matches = [e for e in events if str(e["id"]) == args.event or e["name"] == args.event]
-    if len(matches) != 1:
-        known = ", ".join(f"{e['id']}: {e['name']}" for e in events) or "none yet"
-        raise SystemExit(f"{'No' if not matches else 'More than one'} event matches '{args.event}'. Events: {known}")
-    storage = open_storage(copyparty_settings(), settings.nas_mount)
-    result = reanalyze(matches[0]["id"], hub, storage, models_dir(), set(args.stem) if args.stem else None)
+    try:
+        events = hub.events()
+        matches = [e for e in events if str(e["id"]) == args.event or e["name"] == args.event]
+        if len(matches) != 1:
+            known = ", ".join(f"{e['id']}: {e['name']}" for e in events) or "none yet"
+            raise SystemExit(f"{'No' if not matches else 'More than one'} event matches '{args.event}'. Events: {known}")
+        storage = open_storage(copyparty, settings.nas_mount)
+        result = reanalyze(matches[0]["id"], hub, storage, models_dir(), set(args.stem) if args.stem else None)
+    except HubError as e:
+        raise SystemExit(str(e)) from None
     print(f"{result.done} photos measured again, {len(result.errors)} errors")
     for error in result.errors:
         print(f"  {error}")
