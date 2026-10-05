@@ -38,8 +38,8 @@
 			<FormField label="Website" hint="Watermarked on downloads as `example.com`, and linked from the home page.">
 				<Input bind:value={value.website} placeholder="example.com" maxlength={120} />
 			</FormField>
-			<FormField label="Instagram" hint="Watermarked as `@you`, and linked from the home page.">
-				<Input bind:value={value.instagram} placeholder="@you" maxlength={120} />
+			<FormField label="Instagram" hint="Watermarked as `@you`, and linked from the home page. The @ is added for you.">
+				<Input bind:value={value.instagram} placeholder="you" maxlength={120} />
 			</FormField>
 			<FormField
 				label="Artist"
