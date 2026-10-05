@@ -28,6 +28,16 @@ Misses are numbers half-hidden by a glove or arm, cut off by the frame edge, or 
 
 RapidOCR's detector missed white digits on some saturated colours given colour input, so it reads luma with stretched contrast. Jersey fonts are stylised, so a crop with one big number reads far better than a wide shot. A person detector would also find people facing away; it was left out to avoid another model to maintain.
 
+## Measuring photos again
+
+`uv run --project server pics reanalyze <event id or name> [--stem DSC_0001 ...]` measures an event's stored photos again, for example after changing a model or a threshold. Run it where `pics importer` runs (it needs the face model and the importer settings).
+
+For each photo it fetches the picture from the NAS (the camera JPEG, else the JPEG embedded in the RAW), runs the same `analyze_photo` (`analysis/photo.py`) the importer uses, and replaces faces, numbers, exposure, sharpness and previews through `PUT /api/ingest/photos/{id}/analysis`. Decisions, ratings, sharing, covers and files stay as they are. Capture time, camera and camera stars aren't measured from the picture, so they stay too. Photos with no file on the NAS (still uploading, trashed or purged) are skipped, and a photo that fails doesn't stop the rest.
+
+## Files you add to the NAS by hand
+
+The hub only knows photos the importer registered, so a file dropped straight into copyparty stays invisible. To add it, set `nas_mount` to where the photos volume is mounted, then import the event's own folder on the import page and choose that event. Files the hub already has are skipped by checksum; each new one is analysed and registered where it already is, not uploaded again. `pics reindex` is for the other case: it creates events only for folders that aren't one yet.
+
 ## Models
 
 insightface downloads `buffalo_l` (about 280 MB) on first use into the data folder. Its pretrained models are licensed for non-commercial use only, which fits a hobby; selling photos through this would need a different face model. RapidOCR's models ship inside its package.
