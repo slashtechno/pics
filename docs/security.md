@@ -7,13 +7,14 @@ Each event has a visibility. The one place these rules live is `hub/share/access
 | Visibility | What guests get |
 |---|---|
 | **Private** | Nothing, in any way — the link, the address and the shared flags all mean nothing. |
-| **Link only** | People holding an address see the photos you marked **Shared**: the random share link/QR, or the event's address (`slug`, e.g. `/e/championship-2026`) if you set one. Not listed anywhere. |
+| **Link only** | People holding the event's address see the photos you marked **Shared**. Not listed anywhere. |
 | **Discoverable** | Exactly *link only*, and additionally listed on the public home page. The only difference. |
 
-A slug is a **readable address you choose**, so it's guessable — setting one trades the link's
-unguessability for something you can say out loud and rename later (old addresses keep working as
-aliases). Leave it empty to hand out the random link only. Renaming, or turning an event private,
-takes effect immediately.
+An event has **one address** (`/e/…`), and everything that used to be that address keeps working as an
+*alias* — so renaming an event, or replacing its address with a fresh random one, never breaks a link
+you already handed out. An address you type yourself is a readable one, and therefore guessable: that
+is the trade you make for something you can say out loud. Removing an alias is how you revoke that link
+— it stops working immediately, as does turning the event private.
 
 Within a visible event, a guest sees a photo only if you marked it **Shared** (rejecting unshares it). Photos are addressed only by signed links (valid 7 days); photo ids never appear in public URLs, so nobody can page through an event.
 
@@ -45,7 +46,7 @@ publish (`docker run -p <lan-or-tailnet-ip>:8100:8000 …`), which tailnet devic
 tailnet IP with no `tailscale serve`. Details: [deploy.md](deploy.md).
 
 Within the guest surface, each event's `visibility` decides what exists: `private` (nothing at all),
-`link` (token/QR only), `discoverable` (also listed on the home page and reachable by slug).
+`link` (only with the address), `discoverable` (also listed on the home page).
 
 Cookie: `SameSite=Strict`, httpOnly, no `Secure` flag — the owner logs in over plain http on the LAN
 or tailnet, and a `Secure` cookie set there is never sent back. Password: 12+ characters, 5 tries a

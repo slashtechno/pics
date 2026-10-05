@@ -119,3 +119,39 @@ def test_the_db_pool_is_never_the_bottleneck(tmp_path):
     pool = make_engine(tmp_path).pool
     assert isinstance(pool, QueuePool)
     assert pool.size() + pool._max_overflow >= anyio.run(anyio_ceiling)
+
+
+def test_the_address_merge_keeps_links_that_were_already_handed_out(tmp_path, monkeypatch):
+    """The data half of the one-address migration, on a database that predates it: an event whose name
+    had taken over the link must still answer to the random link that came before it, and aliases must
+    survive. Links people already hold are the thing this migration could lose."""
+    from sqlalchemy import text
+
+    from pics.hub import db as dbmod
+
+    merge = dbmod.MIGRATIONS_DIR / "20261004200000_one_address.sql"
+    earlier = tmp_path / "earlier"
+    earlier.mkdir()
+    for f in dbmod.MIGRATIONS_DIR.glob("*.sql"):
+        if f != merge:
+            (earlier / f.name).write_bytes(f.read_bytes())
+
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", earlier)  # the schema before the merge
+    data_dir = tmp_path / "hub"
+    dbmod.migrate(data_dir)
+    with dbmod.make_engine(data_dir).begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO events (name, date, folder, share_token, slug, slug_aliases, visibility) VALUES "
+                "('Named', '2026-10-02', '/photos/named', 'RaNd0m-ToKen', 'named-2026', ',old-one,', 'link'),"
+                "('Bare', '2026-10-03', '/photos/bare', 'An0ther-ToKen', NULL, '', 'link')"
+            )
+        )
+
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", merge.parent)  # now the merge itself
+    dbmod.migrate(data_dir)
+    with dbmod.make_engine(data_dir).connect() as conn:
+        # share_token is the column the address lives in (the model maps it to `address`)
+        rows = dict(conn.execute(text("SELECT name, share_token || '|' || aliases FROM events")).all())
+    assert rows["Named"] == "named-2026|RaNd0m-ToKen,old-one"
+    assert rows["Bare"] == "An0ther-ToKen|"

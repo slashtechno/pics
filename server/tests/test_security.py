@@ -85,7 +85,7 @@ def test_security_headers(anon):
 def test_canary_link_alerts_and_stays_hidden(alerting_hub, webhook, hub_settings):
     with alerting_hub.app.state.sessions() as db:
         canary = db.scalar(select(Event).where(Event.is_canary))
-    assert alerting_hub.get(f"/api/share/{canary.share_token}").status_code == 404
+    assert alerting_hub.get(f"/api/share/{canary.address}").status_code == 404
     assert "leaked" in wait_for_alert(webhook[1])[0]["message"]
     owner = TestClient(alerting_hub.app, headers={"Authorization": f"Bearer {OWNER_PW}"})
     assert all(e["name"] != canary.name for e in owner.get("/api/events").json())
@@ -180,6 +180,6 @@ def test_every_route_on_the_guest_surface_is_a_public_one(hub):
     guest = create_guest_app(hub.app)
     paths = list(guest.openapi()["paths"])
     # Only meaningful while the sweep can actually see the routes (openapi_url is off for guests)
-    assert "/api/share/{share_token}/gallery" in paths and "/api/discoverable" in paths
+    assert "/api/share/{address}/gallery" in paths and "/api/discoverable" in paths
     leaked = [route for route in paths if not route.startswith(PUBLIC_PREFIXES)]
     assert leaked == []

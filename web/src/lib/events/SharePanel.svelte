@@ -17,7 +17,7 @@
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { errorMessage } from '$lib/api/client';
 	import { notify } from '$lib/toast';
-	import { rotateLink, updateEvent, type EventOut, type EventPatch } from './api';
+	import { newAddress, updateEvent, type EventOut, type EventPatch } from './api';
 	import { profile, type ProfileOut } from '$lib/share/api';
 
 	let { event = $bindable(), sharedCount, total }: { event: EventOut; sharedCount: number; total: number } = $props();
@@ -26,18 +26,16 @@
 	let copied = $state(''); // the url just copied, so only its own button says so
 	let confirmRotate = $state(false);
 	let showQr = $state(false);
-	let editSlug = $state('');
+	let editAddress = $state('');
 	let newAlias = $state('');
-	const aliasList = $derived(event.slug_aliases.split(',').filter(Boolean));
+	const aliasList = $derived(event.aliases.split(',').filter(Boolean));
+	/** A name the owner typed is a link; a random address isn't, and shouldn't be read as one. */
+	const named = $derived(/^[a-z0-9][a-z0-9-]*$/.test(event.address));
 
-	/** An unguessable link name, same idea as the share token: for when the owner doesn't want to
-	 *  think of a name and doesn't want to be guessed either. 8 letters/digits ≖ 40 bits. */
-	const randomName = () =>
-		Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 	let who = $state<ProfileOut | null>(null);
 
 	$effect(() => {
-		editSlug = event.slug ?? '';
+		editAddress = event.address;
 		profile().then((a) => (who = a), () => (who = null));
 	});
 
@@ -52,7 +50,7 @@
 	});
 
 	/** Saves one setting. Returns false on failure so the switch flips back. */
-	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'watermark_website' | 'watermark_instagram' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'slug' | 'slug_aliases'>>) {
+	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'watermark_website' | 'watermark_instagram' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'address' | 'aliases'>>) {
 		try {
 			event = await updateEvent(event.id, patch);
 			return true;
@@ -62,11 +60,11 @@
 		}
 	}
 
-	async function rotate() {
+	async function freshAddress() {
 		confirmRotate = false;
 		try {
-			event = await rotateLink(event.id);
-			notify('success', 'New share link made. The old one no longer works.');
+			event = await newAddress(event.id);
+			notify('success', 'New random link. The old one still works, as an alias you can remove.');
 		} catch (e) {
 			notify('error', errorMessage(e));
 		}
@@ -115,26 +113,27 @@
 					<div class="flex items-center gap-1.5">
 						<span class="font-mono text-xs text-muted-foreground">/e/</span>
 						<Input
-							bind:value={editSlug}
+							bind:value={editAddress}
 							placeholder="championship-2026"
-							aria-label="Event link name"
+							aria-label="Event link"
 							class="font-mono text-xs"
-							title="A name you choose for the link: /e/<name>. It's guessable, unlike the random link — leave it empty to hand out the random link only."
-							onchange={() => save({ slug: editSlug })}
+							title="The event's one link: /e/<this>. Type a name, or press the button for a random one."
+							onchange={() => save({ address: editAddress })}
 						/>
 						<Button
 							variant="outline"
 							size="sm"
-							title="A random, unguessable name, like the share link itself"
-							onclick={() => (editSlug = randomName(), save({ slug: editSlug }))}
+							title="Replace it with a fresh random link; the old one keeps working as an alias"
+							onclick={() => (confirmRotate = true)}
 						><Dices />Random</Button>
 					</div>
 					<p class="text-xs text-muted-foreground">
-						{#if event.slug}
-							Guests reach it at the name above; the random link below keeps working too.
+						{#if named}
+							The <em>only</em> address guests use, and what the home page links to. Type a name to
+							change it — an address you already handed out keeps working below.
 						{:else}
-							No name yet: guests get the random link below. A name gives them something they can
-							say out loud — but it can be guessed, unlike the random link.
+							A random address: unguessable, and nobody can type it. Give it a name if you want one
+							they can say out loud — the random one keeps working as an alias.
 						{/if}
 					</p>
 					<div class="flex flex-wrap items-center gap-1.5">
@@ -142,18 +141,23 @@
 							<button
 								type="button"
 								class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:border-destructive/50 hover:text-foreground"
-								title="Remove {a}"
-								onclick={() => save({ slug_aliases: aliasList.filter((x) => x !== a).join(',') })}
+								title="Stop {a} working, for good"
+								onclick={() => save({ aliases: aliasList.filter((x) => x !== a).join(',') })}
 							>{a}<X class="size-3" /></button>
 						{/each}
 						<Input
 							bind:value={newAlias}
-							placeholder="old link that keeps working…"
-							aria-label="Add an old link that keeps working"
+							placeholder="an older link of this event…"
+							aria-label="Add an older link that keeps working"
 							class="h-7 w-40 font-mono text-xs"
-							onchange={() => (newAlias = newAlias.trim().toLowerCase()) || save({ slug_aliases: [...aliasList, newAlias].join(',') })}
+							onchange={() => (newAlias = newAlias.trim().toLowerCase()) || save({ aliases: [...aliasList, newAlias].join(',') })}
 						/>
 					</div>
+					{#if aliasList.length}
+						<p class="text-xs text-muted-foreground">
+							These keep working too. Remove one to revoke that link.
+						</p>
+					{/if}
 				</div>
 			{/if}
 			<SettingSwitch
@@ -200,22 +204,13 @@
 				Guest downloads carry no camera metadata; the Artist name in settings becomes their EXIF © tag.
 			</Callout>
 			<Separator />
-			{#if event.visibility === 'private'}<Callout tone="info">Private: links and slugs show nothing.</Callout>{/if}
-			{#each [{ label: 'Link', url: event.share_url, note: 'guessable' }, { label: 'Random link', url: event.token_url, note: 'safe to post' }] as addr (addr.label)}
-				<div class="flex gap-2">
-					<Input
-						readonly
-						value={addr.url}
-						aria-label={addr.label}
-						title="{addr.label} ({addr.note})"
-						class="font-mono text-xs"
-						onfocus={(e) => e.currentTarget.select()}
-					/>
-					<Button variant="outline" onclick={() => copy(addr.url)}>
-						{#if copied === addr.url}<Check />Copied{:else}<Copy />Copy{/if}
-					</Button>
-				</div>
-			{/each}
+			{#if event.visibility === 'private'}<Callout tone="info">Private: the link shows nothing.</Callout>{/if}
+			<div class="flex gap-2">
+				<Input readonly value={event.share_url} aria-label="Share link" class="font-mono text-xs" onfocus={(e) => e.currentTarget.select()} />
+				<Button variant="outline" onclick={() => copy(event.share_url)}>
+					{#if copied === event.share_url}<Check />Copied{:else}<Copy />Copy{/if}
+				</Button>
+			</div>
 			{#if qr}
 				<button
 					class="w-36 cursor-zoom-in rounded-lg bg-white p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -225,15 +220,16 @@
 					<img src={qr} alt="QR code for the share link" class="block w-full [image-rendering:pixelated]" />
 				</button>
 			{/if}
-			{#if event.visibility !== 'discoverable'}
-				<div><Button variant="ghost" size="sm" onclick={() => (confirmRotate = true)}><RefreshCw />New link…</Button></div>
-			{/if}
+			<div><Button variant="ghost" size="sm" onclick={() => (confirmRotate = true)}><RefreshCw />New random link…</Button></div>
 		</div>
 	</Sheet.Content>
 </Sheet.Root>
 
-<ConfirmDialog bind:open={confirmRotate} title="Make a new share link?" confirmLabel="Make new link" destructive onconfirm={rotate}>
-	<p>The current link and QR code stop working immediately. Anyone you gave them to will need the new one.</p>
+<ConfirmDialog bind:open={confirmRotate} title="Replace the link with a random one?" confirmLabel="New random link" onconfirm={freshAddress}>
+	<p>
+		The event gets a fresh, unguessable address. Your current one keeps working as an alias below — remove it
+		there when you want the old link to stop working.
+	</p>
 </ConfirmDialog>
 
 <Dialog.Root bind:open={showQr}>

@@ -35,7 +35,7 @@ from pics.hub.share.hidden import hidden_payload_for
 from pics.hub.share.render import REDUCED_EDGE, render
 from pics.hub.share.watermark import watermark
 
-router = APIRouter(prefix="/share/{share_token}", tags=["share"])
+router = APIRouter(prefix="/share/{address}", tags=["share"])
 
 MAX_SELFIE_BYTES = 15 * 1024 * 1024
 MAX_SELFIE_PIXELS = 50_000_000  # anything bigger is a decompression bomb, not a phone photo
@@ -62,9 +62,9 @@ class SearchResult(BaseModel):
 
 
 def shared_event(
-    share_token: str, request: Request, db: Session = Depends(get_db), security: SecurityLog = Depends(get_security_log)
+    address: str, request: Request, db: Session = Depends(get_db), security: SecurityLog = Depends(get_security_log)
 ) -> Event:
-    return public_event(db, security, client_ip(request), share_token)
+    return public_event(db, security, client_ip(request), address)
 
 
 def _result(photos: list[Photo], secret: str, scores: dict[int, float] | None = None) -> SearchResult:
@@ -210,7 +210,7 @@ def photo_image(
 class DiscoverableEvent(BaseModel):
     """One row of the public portfolio at /: the guest pages load it without a token."""
 
-    slug: str
+    address: str
     name: str
     date: date
     photos: int
@@ -253,7 +253,7 @@ def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = D
         )
         out.append(
             DiscoverableEvent(
-                slug=event.slug, name=event.name, date=event.date, photos=count,
+                address=event.address, name=event.name, date=event.date, photos=count,
                 cover=photo_token(secret, cover) if cover else None,
             )
         )

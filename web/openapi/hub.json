@@ -52,7 +52,7 @@
         "title": "Body_register_photo_api_ingest_photos_post",
         "type": "object"
       },
-      "Body_search_selfie_api_share__share_token__search_selfie_post": {
+      "Body_search_selfie_api_share__address__search_selfie_post": {
         "properties": {
           "selfie": {
             "contentMediaType": "application/octet-stream",
@@ -63,7 +63,7 @@
         "required": [
           "selfie"
         ],
-        "title": "Body_search_selfie_api_share__share_token__search_selfie_post",
+        "title": "Body_search_selfie_api_share__address__search_selfie_post",
         "type": "object"
       },
       "BulkPatch": {
@@ -180,6 +180,10 @@
       "DiscoverableEvent": {
         "description": "One row of the public portfolio at /: the guest pages load it without a token.",
         "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
           "cover": {
             "anyOf": [
               {
@@ -203,14 +207,10 @@
           "photos": {
             "title": "Photos",
             "type": "integer"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
           }
         },
         "required": [
-          "slug",
+          "address",
           "name",
           "date",
           "photos",
@@ -348,6 +348,14 @@
       },
       "EventOut": {
         "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "aliases": {
+            "title": "Aliases",
+            "type": "string"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -393,25 +401,6 @@
             "title": "Shared Count",
             "type": "integer"
           },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug"
-          },
-          "slug_aliases": {
-            "title": "Slug Aliases",
-            "type": "string"
-          },
-          "token_url": {
-            "title": "Token Url",
-            "type": "string"
-          },
           "undecided_count": {
             "title": "Undecided Count",
             "type": "integer"
@@ -439,8 +428,8 @@
           "date",
           "folder",
           "visibility",
-          "slug",
-          "slug_aliases",
+          "address",
+          "aliases",
           "gallery",
           "watermark",
           "watermark_website",
@@ -448,7 +437,6 @@
           "hidden_mark",
           "reduce_downloads",
           "share_url",
-          "token_url",
           "photo_count",
           "undecided_count",
           "shared_count",
@@ -459,6 +447,28 @@
       },
       "EventPatch": {
         "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliases"
+          },
           "gallery": {
             "anyOf": [
               {
@@ -502,28 +512,6 @@
               }
             ],
             "title": "Reduce Downloads"
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug"
-          },
-          "slug_aliases": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug Aliases"
           },
           "visibility": {
             "anyOf": [
@@ -1712,6 +1700,49 @@
         ]
       }
     },
+    "/api/events/{event_id}/new-address": {
+      "post": {
+        "description": "Hand the event a fresh random address. The old one keeps working as an alias: delete that alias\n(a PATCH) to lock it out. Nothing is lost by pressing this, which is the point.",
+        "operationId": "new_random_address_api_events__event_id__new_address_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "New Random Address",
+        "tags": [
+          "events"
+        ]
+      }
+    },
     "/api/events/{event_id}/pending": {
       "delete": {
         "description": "Forget an import that was stopped or crashed and won't be resumed. First, pending files whose\nbytes DID reach the NAS are adopted as present (a crash can land between an upload and its\nmark); then the genuinely-never-arrived rows are forgotten; a photo left with no files goes,\nwith its previews, along with an event left empty. Safe to run while an import is still\nuploading: in-flight files are either already on the NAS (adopted) or genuinely absent (and if\none lands later, the importer reports its mark landing in a gone row).",
@@ -1922,49 +1953,6 @@
           }
         },
         "summary": "Restore Event",
-        "tags": [
-          "events"
-        ]
-      }
-    },
-    "/api/events/{event_id}/rotate-link": {
-      "post": {
-        "description": "New share URL; the old one stops working.",
-        "operationId": "rotate_share_link_api_events__event_id__rotate_link_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "event_id",
-            "required": true,
-            "schema": {
-              "title": "Event Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EventOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Rotate Share Link",
         "tags": [
           "events"
         ]
@@ -2522,16 +2510,16 @@
         ]
       }
     },
-    "/api/share/{share_token}": {
+    "/api/share/{address}": {
       "get": {
-        "operationId": "event_info_api_share__share_token__get",
+        "operationId": "event_info_api_share__address__get",
         "parameters": [
           {
             "in": "path",
-            "name": "share_token",
+            "name": "address",
             "required": true,
             "schema": {
-              "title": "Share Token",
+              "title": "Address",
               "type": "string"
             }
           }
@@ -2564,17 +2552,17 @@
         ]
       }
     },
-    "/api/share/{share_token}/gallery": {
+    "/api/share/{address}/gallery": {
       "get": {
         "description": "Every shared photo, for events the owner opened up; for people whose face isn't in their photos.",
-        "operationId": "gallery_api_share__share_token__gallery_get",
+        "operationId": "gallery_api_share__address__gallery_get",
         "parameters": [
           {
             "in": "path",
-            "name": "share_token",
+            "name": "address",
             "required": true,
             "schema": {
-              "title": "Share Token",
+              "title": "Address",
               "type": "string"
             }
           }
@@ -2607,9 +2595,9 @@
         ]
       }
     },
-    "/api/share/{share_token}/photos/{photo_token}/{variant}": {
+    "/api/share/{address}/photos/{photo_token}/{variant}": {
       "get": {
-        "operationId": "photo_image_api_share__share_token__photos__photo_token___variant__get",
+        "operationId": "photo_image_api_share__address__photos__photo_token___variant__get",
         "parameters": [
           {
             "in": "path",
@@ -2636,10 +2624,10 @@
           },
           {
             "in": "path",
-            "name": "share_token",
+            "name": "address",
             "required": true,
             "schema": {
-              "title": "Share Token",
+              "title": "Address",
               "type": "string"
             }
           }
@@ -2665,9 +2653,9 @@
         ]
       }
     },
-    "/api/share/{share_token}/search/number/{number}": {
+    "/api/share/{address}/search/number/{number}": {
       "get": {
-        "operationId": "search_number_api_share__share_token__search_number__number__get",
+        "operationId": "search_number_api_share__address__search_number__number__get",
         "parameters": [
           {
             "in": "path",
@@ -2680,10 +2668,10 @@
           },
           {
             "in": "path",
-            "name": "share_token",
+            "name": "address",
             "required": true,
             "schema": {
-              "title": "Share Token",
+              "title": "Address",
               "type": "string"
             }
           }
@@ -2716,16 +2704,16 @@
         ]
       }
     },
-    "/api/share/{share_token}/search/selfie": {
+    "/api/share/{address}/search/selfie": {
       "post": {
-        "operationId": "search_selfie_api_share__share_token__search_selfie_post",
+        "operationId": "search_selfie_api_share__address__search_selfie_post",
         "parameters": [
           {
             "in": "path",
-            "name": "share_token",
+            "name": "address",
             "required": true,
             "schema": {
-              "title": "Share Token",
+              "title": "Address",
               "type": "string"
             }
           }
@@ -2734,7 +2722,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_search_selfie_api_share__share_token__search_selfie_post"
+                "$ref": "#/components/schemas/Body_search_selfie_api_share__address__search_selfie_post"
               }
             }
           },

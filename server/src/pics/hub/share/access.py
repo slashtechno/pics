@@ -3,9 +3,11 @@
 An event's `visibility` is one of:
 
 - `private`: nothing is visible to anyone, in any way — even a valid link, even shared photos.
-- `link`: only people holding the address see the shared photos. Either address works: the random
-  share token, or the event's slug / any alias (Event.slug, Event.slug_aliases) if it has one. A slug
-  is guessable, so setting one trades unguessability for a pretty, renameable link — the owner's call.
+- `link`: only people holding the address see the shared photos. An event has exactly one address
+  (Event.address): random when it was created, renameable to a name the owner picks, and anyone
+  holding it gets in. It is guessable the moment it stops being the generated random string, which is
+  the owner's trade to make. Addresses it used to have stay in Event.aliases and keep working, so a
+  link already handed out doesn't die by accident; deleting an alias is how it is revoked.
 - `discoverable`: exactly `link`, plus the event is listed on the home page (`/api/discoverable`).
 
 Within a visible event, a stranger sees a photo only if the owner shared it and it isn't rejected.
@@ -14,7 +16,7 @@ Photo ids are sequential, so a photo is addressed only by a signed token from a 
 
 from fastapi import HTTPException
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from sqlalchemy import ColumnElement, and_, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.orm import Session
 
 from pics.hub.events.models import Event
@@ -31,11 +33,11 @@ def visible() -> ColumnElement[bool]:
 
 
 def public_event(db: Session, security: SecurityLog, ip: str, name: str) -> Event:
-    """Resolve the URL's name to an event: its share token, or its slug / any alias. Both are
-    addresses for anything not private; only the home page listing cares about `discoverable`."""
-    event = db.scalar(select(Event).where(Event.share_token == name)) or db.scalar(_event_by_name(name))
+    """Resolve the URL's name to an event: its address, or any of its aliases. Both work for anything
+    not private; only the home page listing cares about `discoverable`."""
+    event = db.scalar(select(Event).where(Event.address == name)) or db.scalar(_event_by_alias(name))
     if event and event.is_canary:
-        security.record("canary_link", ip, f"token {name[:6]}...")
+        security.record("canary_link", ip, f"address {name[:6]}...")
         raise HTTPException(404, NOT_FOUND)
     if not event or event.deleted or event.visibility == "private":
         security.record("bad_token", ip, "share link" if not event else "deleted or private event")
@@ -43,10 +45,10 @@ def public_event(db: Session, security: SecurityLog, ip: str, name: str) -> Even
     return event
 
 
-def _event_by_name(name: str):
-    """Slug-or-alias lookup. Aliases are stored comma-wrapped (`",a,b,"`), so `contains` matches whole
-    names only and can't collide with substrings; uniqueness is enforced on write."""
-    return select(Event).where((Event.slug == name) | (Event.slug_aliases.contains(f",{name},")))
+def _event_by_alias(name: str):
+    """Alias lookup. The column is CSV, so it is wrapped in commas on both sides before matching:
+    whole names only, never substrings. Uniqueness is enforced on write (hub/events/routes.py)."""
+    return select(Event).where(func.instr("," + Event.aliases + ",", f",{name},") > 0)
 
 
 def _signer(secret: str) -> URLSafeTimedSerializer:

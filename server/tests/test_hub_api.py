@@ -46,20 +46,22 @@ def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg",
     return pid
 
 
-def test_both_addresses_are_offered_and_each_resolves(hub, anon, event):
-    """An event has two addresses: the link name (pretty, guessable) and the random token. `share_url`
-    is the one to hand out — the name once there is one — and `token_url` is always the unguessable
-    one, so a poster can carry an address nobody can guess."""
-    token = event["share_url"].rsplit("/", 1)[1]
-    assert event["token_url"].endswith(f"/e/{token}") and event["share_url"] == event["token_url"]
+def test_one_address_that_a_name_can_take_over(hub, anon, event):
+    """One address per event: random when created, replaced by a name the owner picks — and the value
+    it used to be stays reachable as an alias, so a link already handed out doesn't die by accident."""
+    original = event["address"]
+    assert event["share_url"].endswith(f"/e/{original}")
 
-    edited = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "slug": "finals"}).json()
-    assert edited["share_url"].endswith("/e/finals")  # the name becomes the address to hand out
-    assert edited["token_url"].endswith(f"/e/{token}")  # ...and the random one still exists
-
-    # Both resolve to the same event, one by name and one by token (the visibility law in access.py)
-    for address in ("finals", token):
+    edited = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "address": "finals"}).json()
+    assert edited["address"] == "finals" and edited["share_url"].endswith("/e/finals")
+    assert edited["aliases"] == original  # the old address is still an address
+    for address in ("finals", original):  # both resolve to the same event
         assert anon.get(f"/api/share/{address}").json()["name"] == event["name"]
+
+    # Removing the alias is how a link is revoked
+    gone = hub.patch(f"/api/events/{event['id']}", json={"aliases": ""}).json()
+    assert gone["aliases"] == "" and anon.get(f"/api/share/{original}").status_code == 404
+    assert anon.get("/api/share/finals").status_code == 200
 
 
 def test_every_non_public_route_requires_login(anon):
@@ -173,12 +175,21 @@ def test_downloads_are_reduced_unless_turned_off(hub, anon, event):
     assert anon.get(f"/api/share/{token}/photos/{photo}/view").status_code == 200
 
 
-def test_rotating_the_link_kills_the_old_one(hub, anon, event):
+def test_a_new_random_address_keeps_the_old_one_as_an_alias(hub, anon, event):
+    """Nothing already handed out dies by pressing the button: the previous address becomes an alias,
+    and deleting that alias is what revokes it."""
+    first = event["address"]
+    second = hub.post(f"/api/events/{event['id']}/new-address").json()
+    assert second["address"] != first and second["aliases"] == first
+    assert anon.get(f"/api/share/{first}").status_code == 404  # still private, so nothing resolves yet
+
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
-    old = event["share_url"].rsplit("/", 1)[1]
-    new = hub.post(f"/api/events/{event['id']}/rotate-link").json()["share_url"].rsplit("/", 1)[1]
-    assert anon.get(f"/api/share/{old}").status_code == 404
-    assert anon.get(f"/api/share/{new}").status_code == 200
+    assert anon.get(f"/api/share/{first}").status_code == 200
+    assert anon.get(f"/api/share/{second['address']}").status_code == 200
+
+    hub.patch(f"/api/events/{event['id']}", json={"aliases": ""})
+    assert anon.get(f"/api/share/{first}").status_code == 404  # revoked, on purpose
+    assert anon.get(f"/api/share/{second['address']}").status_code == 200
 
 
 def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, copyparty, tmp_path, hub_settings):
@@ -379,47 +390,50 @@ def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, copyparty, tmp_
 
 
 def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, tmp_path):
-    """The whole access model, state by state: slug and token are both addresses; only the home page
-    listing cares about `discoverable`."""
-    token = event["share_url"].rsplit("/", 1)[1]
+    """The whole access model, state by state: one address, plus every address it used to have; only
+    the home page listing cares about `discoverable`."""
+    token = event["address"]
     pid = register(hub, event["id"], stem="ST", sha="st", shared=True)
     store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
 
-    # private: even a valid token and a shared photo show nothing
+    # private: even a valid address and a shared photo show nothing
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "private"})
     assert anon.get(f"/api/share/{token}/gallery").status_code == 404
 
-    # link: the token works again, and so does a slug — it's just another address
+    # link: the address works, whatever it is now
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True})
     assert len(anon.get(f"/api/share/{token}/gallery").json()["photos"]) == 1
-    hub.patch(f"/api/events/{event['id']}", json={"slug": "championship-2026"})
+    hub.patch(f"/api/events/{event['id']}", json={"address": "championship-2026"})
     assert len(anon.get("/api/share/championship-2026/gallery").json()["photos"]) == 1
+    assert anon.get(f"/api/share/{token}/gallery").status_code == 200  # renamed: the old one is an alias
     assert anon.get("/api/discoverable").json() == []  # link-only is not listed
 
-    # discoverable: same addresses, plus the home page listing
+    # discoverable: the same address, plus the home page listing
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"})
     listed = anon.get("/api/discoverable").json()
-    assert [d["slug"] for d in listed] == ["championship-2026"] and listed[0]["photos"] == 1
+    assert [d["address"] for d in listed] == ["championship-2026"] and listed[0]["photos"] == 1
     assert listed[0]["cover"]
 
-    # renaming: the old slug becomes an alias that still works
-    hub.patch(f"/api/events/{event['id']}", json={"slug": "state-finals", "slug_aliases": "championship-2026"})
-    assert anon.get("/api/share/state-finals/gallery").status_code == 200
-    assert anon.get("/api/share/championship-2026/gallery").status_code == 200
+    # renaming again keeps both earlier addresses reachable, and an alias can be dropped
+    hub.patch(f"/api/events/{event['id']}", json={"address": "state-finals"})
+    for address in ("state-finals", "championship-2026", token):
+        assert anon.get(f"/api/share/{address}/gallery").status_code == 200
+    hub.patch(f"/api/events/{event['id']}", json={"aliases": "championship-2026"})  # drop the random one
+    assert anon.get(f"/api/share/{token}/gallery").status_code == 404
 
-    # switching an event with no slug to discoverable derives one from its name — no deadlock
+    # an event with no name of its own is still listed: the address is whatever it has
     other = hub.post("/api/events", json={"name": "Championship / game 2", "date": "2026-10-03"}).json()
-    assert other["slug"] is None
+    assert other["address"] and other["aliases"] == ""
     other = hub.patch(
         f"/api/events/{other['id']}", json={"visibility": "discoverable", "gallery": True}
     ).json()
-    assert other["slug"] == "championship-game-2", other
+    assert other["share_url"].endswith(f"/e/{other['address']}")  # the listed link is the address
     hub.patch(f"/api/events/{other['id']}", json={"visibility": "link"})  # unlisting keeps the address
 
-    # uniqueness and characters
-    clash = hub.patch(f"/api/events/{other['id']}", json={"slug": "state-finals"})
-    assert clash.status_code == 409
-    assert hub.patch(f"/api/events/{other['id']}", json={"slug": "bad slug!"}).status_code == 422
+    # uniqueness and characters: one namespace for addresses and aliases of every event
+    assert hub.patch(f"/api/events/{other['id']}", json={"address": "state-finals"}).status_code == 409
+    assert hub.patch(f"/api/events/{other['id']}", json={"address": "bad name!"}).status_code == 422
+    assert hub.patch(f"/api/events/{other['id']}", json={"aliases": "state-finals"}).status_code == 409
 
     # private again: every address dies
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "private"})

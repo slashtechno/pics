@@ -12,7 +12,7 @@ from pics.config import HubSettings
 from pics.copyparty import Copyparty, join
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
-from pics.hub.events.models import Event, new_share_token
+from pics.hub.events.models import Event, new_address
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
 from pics.hub.share.access import visible
 from pics.hub.trash.moves import execute_moves
@@ -33,8 +33,8 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 class EventPatch(BaseModel):
     name: str | None = None
     visibility: Literal["private", "link", "discoverable"] | None = None
-    slug: str | None = None  # "" clears the address
-    slug_aliases: str | None = None  # csv; "" clears
+    address: str | None = None  # the one link; "" asks for a fresh random one
+    aliases: str | None = None  # csv of addresses that still work; "" clears them all
     gallery: bool | None = None
     watermark: bool | None = None
     watermark_website: bool | None = None
@@ -43,25 +43,21 @@ class EventPatch(BaseModel):
     reduce_downloads: bool | None = None
 
 
-def _slugs_of(db: Session) -> set[str]:
-    """Every public name any event claims: slugs and aliases together, so nothing collides.
-    Aliases are stored comma-wrapped (`",a,b,"`), so splitting is exact, never substrings."""
+def _names_taken(db: Session, exclude: Event | None = None) -> set[str]:
+    """Every address and alias every *other* event claims. One namespace, so a name can only belong to
+    one event: a rename can't quietly steal another event's link, and an alias can't shadow one."""
     names = set()
-    for slug, aliases in db.execute(select(Event.slug, Event.slug_aliases)):
-        if slug:
-            names.add(slug)
-        names.update(a for a in aliases.split(",") if a)
-    return names
+    for address, aliases in db.execute(select(Event.address, Event.aliases)):
+        names |= {address} | {a for a in aliases.split(",") if a}
+    return names - ({exclude.address} | _aliases(exclude) if exclude else set())
 
 
-def _slugify(name: str) -> str:
-    """A starting address from the event's name: "Championship / game" -> "championship-game"."""
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:48].strip("-") or "event"
+def _aliases(event: Event) -> set[str]:
+    """The event's aliases as a set, from the plain CSV the column holds."""
+    return {a for a in event.aliases.split(",") if a}
 
 
-def _slugs(event: Event) -> set[str]:
-    """Every name this event claims: its slug plus all aliases."""
-    return ({event.slug} if event.slug else set()) | {a for a in event.slug_aliases.split(",") if a}
+
 
 
 class EventOut(BaseModel):
@@ -70,16 +66,15 @@ class EventOut(BaseModel):
     date: date
     folder: str
     visibility: str
-    slug: str | None
-    slug_aliases: str
+    address: str
+    aliases: str
     gallery: bool
     watermark: bool
     watermark_website: bool
     watermark_instagram: bool
     hidden_mark: bool
     reduce_downloads: bool
-    share_url: str  # the address to hand out: the link name once there is one, else the random token
-    token_url: str  # always the random, unguessable link, with or without a link name
+    share_url: str  # {public_url}/e/{address}: the one link to hand out, name or random string
     photo_count: int
     undecided_count: int
     shared_count: int
@@ -100,24 +95,21 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         ).all()
     )
     shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
-    token_url = f"{settings.public_url.rstrip('/')}/e/{event.share_token}"
-    address = event.slug if event.slug and event.visibility != "private" else event.share_token
     return EventOut(
         id=event.id,
         name=event.name,
         date=event.date,
         folder=event.folder,
         visibility=event.visibility,
-        slug=event.slug,
-        slug_aliases=event.slug_aliases.strip(","),
+        address=event.address,
+        aliases=event.aliases,
         gallery=event.gallery,
         watermark=event.watermark,
         watermark_website=event.watermark_website,
         watermark_instagram=event.watermark_instagram,
         hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,
-        share_url=f"{settings.public_url.rstrip('/')}/e/{address}",
-        token_url=token_url,
+        share_url=f"{settings.public_url.rstrip('/')}/e/{event.address}",
         photo_count=sum(counts.values()),
         undecided_count=counts.get(Decision.undecided, 0),
         shared_count=shared,
@@ -176,39 +168,43 @@ def update_event(
     settings: HubSettings = Depends(get_settings),
 ) -> EventOut:
     patch = body.model_dump(exclude_none=True)
-    if "slug" in patch or "slug_aliases" in patch:  # '' clears; public names, so validate before writing
-        slug = (patch.get("slug") or "").strip().lower()
-        aliases = {a.strip().lower() for a in (patch.get("slug_aliases") or "").split(",") if a.strip()}
-        new_names = ({slug} if slug else set()) | aliases
-        for name in new_names:
+    if "address" in patch or "aliases" in patch:
+        # One namespace: names the owner types must be link-shaped and free; every value the event
+        # answered to before keeps working, as an alias the owner can delete to revoke a link.
+        typed = {}
+        if "address" in patch:
+            typed["address"] = (patch.get("address") or "").strip().lower()
+        if "aliases" in patch:
+            typed["aliases"] = {a.strip().lower() for a in (patch.get("aliases") or "").split(",") if a.strip()}
+        for name in ({typed["address"]} if typed.get("address") else set()) | typed.get("aliases", set()):
             if not SLUG.fullmatch(name):
-                raise HTTPException(422, f"'{name}' isn't a valid slug: lowercase letters, digits, dashes")
-        clash = new_names & (_slugs_of(db) - _slugs(event))
+                raise HTTPException(422, f"'{name}' isn't a valid link: lowercase letters, digits, dashes")
+
+        address = typed.get("address") or (new_address() if "address" in patch else event.address)
+        aliases = typed["aliases"] if "aliases" in patch else _aliases(event)
+        clash = ({address} | aliases) & _names_taken(db, exclude=event)
         if clash:
             raise HTTPException(409, f"'{clash.pop()}' is already in use by another event")
-        event.slug = slug or None
-        event.slug_aliases = f",{','.join(sorted(aliases))}," if aliases else ""
+        aliases -= {address}  # an alias promoted back to being the address is no longer an alias
+        if event.address and address != event.address:
+            # Not validated: this is whatever the address already was, generated random string included
+            aliases.add(event.address)
+        event.address, event.aliases = address, ",".join(sorted(aliases))
     for field, value in patch.items():
-        if field not in ("slug", "slug_aliases"):
+        if field not in ("address", "aliases"):
             setattr(event, field, value)
-    if event.visibility == "discoverable" and not event.slug:
-        # The home page links to the slug, so a listed event needs one: derive it, and let the owner
-        # rename it (the old one goes to aliases) from the Share panel.
-        taken = _slugs_of(db) - _slugs(event)
-        base, slug, n = _slugify(event.name), _slugify(event.name), 2
-        while slug in taken:
-            slug, n = f"{base}-{n}", n + 1
-        event.slug = slug
     db.commit()
     return _out(event, db, settings)
 
 
-@router.post("/{event_id}/rotate-link")
-def rotate_share_link(
+@router.post("/{event_id}/new-address")
+def new_random_address(
     event: Event = Depends(get_event), db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)
 ) -> EventOut:
-    """New share URL; the old one stops working."""
-    event.share_token = new_share_token()
+    """Hand the event a fresh random address. The old one keeps working as an alias: delete that alias
+    (a PATCH) to lock it out. Nothing is lost by pressing this, which is the point."""
+    event.aliases = ",".join(sorted(_aliases(event) | {event.address}))
+    event.address = new_address()
     db.commit()
     return _out(event, db, settings)
 

@@ -16,14 +16,14 @@
 <div class="mx-auto max-w-5xl px-4 py-12">
 	{#if events?.length}
 		<div class="columns-1 gap-4 sm:columns-2 lg:columns-3">
-			{#each events as e (e.slug)}
+			{#each events as e (e.address)}
 				<a
-					href="/e/{e.slug}"
+					href="/e/{e.address}"
 					class="group mb-4 block break-inside-avoid overflow-hidden rounded-xl bg-stage ring-1 ring-transparent transition hover:opacity-95"
 				>
 					{#if e.cover}
 						<img
-							src="/api/share/{e.slug}/photos/{e.cover}/thumb"
+							src="/api/share/{e.address}/photos/{e.cover}/thumb"
 							alt={e.name}
 							class="block w-full transition group-hover:scale-101"
 						/>

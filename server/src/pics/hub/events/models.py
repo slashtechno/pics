@@ -11,7 +11,8 @@ if TYPE_CHECKING:
     from pics.hub.photos.models import Photo
 
 
-def new_share_token() -> str:
+def new_address() -> str:
+    """A fresh random address: 128 bits, the default value of an event's one address."""
     return secrets.token_urlsafe(16)
 
 
@@ -22,11 +23,12 @@ class Event(Base):
     name: Mapped[str]
     date: Mapped[date]
     folder: Mapped[str] = mapped_column(unique=True)  # copyparty path new uploads go to
-    share_token: Mapped[str] = mapped_column(unique=True, default=new_share_token)
+    # One link per event. The column keeps its pre-merge name: SQLite can't drop a UNIQUE column in
+    # place, and rebuilding `events` means dropping a table `photos` cascades from. See the migration.
+    address: Mapped[str] = mapped_column("share_token", unique=True, default=new_address)
     visibility: Mapped[str] = mapped_column(default="private")  # private | link | discoverable; the access law is share/access.py
     gallery: Mapped[bool] = mapped_column(default=False)  # strangers can browse every shared photo, not just matches
-    slug: Mapped[str | None] = mapped_column(unique=True)  # address for discoverable events; None: no public address
-    slug_aliases: Mapped[str] = mapped_column(default="")  # comma-separated old slugs that must keep working
+    aliases: Mapped[str] = mapped_column(default="")  # csv of addresses this event used to answer to; remove one to revoke it
     is_canary: Mapped[bool] = mapped_column(default=False)  # decoy; see hub/security/canary.py
     deleted: Mapped[bool] = mapped_column(default=False)  # deleted gallery: hidden, files in trash; the purge finishes it
     watermark: Mapped[bool] = mapped_column(default=True)

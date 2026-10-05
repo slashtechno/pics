@@ -1,25 +1,25 @@
 import '$lib/api/client';
 import {
 	discoverableEventsApiDiscoverableGet,
-	eventInfoApiShareShareTokenGet,
-	galleryApiShareShareTokenGalleryGet,
+	eventInfoApiShareAddressGet,
+	galleryApiShareAddressGalleryGet,
 	publicProfileApiProfileGet,
-	searchNumberApiShareShareTokenSearchNumberNumberGet,
-	searchSelfieApiShareShareTokenSearchSelfiePost
+	searchNumberApiShareAddressSearchNumberNumberGet,
+	searchSelfieApiShareAddressSearchSelfiePost
 } from '$lib/api/hub/sdk.gen';
 import type { DiscoverableEvent, EventInfo, ProfileOut, SharePhoto } from '$lib/api/hub/types.gen';
 
 export type { DiscoverableEvent, EventInfo, ProfileOut, SharePhoto };
 
 export const eventInfo = (token: string) =>
-	eventInfoApiShareShareTokenGet({ path: { share_token: token }, throwOnError: true });
+	eventInfoApiShareAddressGet({ path: { address: token }, throwOnError: true });
 export const searchSelfie = (token: string, selfie: File) =>
-	searchSelfieApiShareShareTokenSearchSelfiePost({ path: { share_token: token }, body: { selfie }, throwOnError: true });
+	searchSelfieApiShareAddressSearchSelfiePost({ path: { address: token }, body: { selfie }, throwOnError: true });
 export const searchNumber = (token: string, number: string) =>
-	searchNumberApiShareShareTokenSearchNumberNumberGet({ path: { share_token: token, number }, throwOnError: true });
+	searchNumberApiShareAddressSearchNumberNumberGet({ path: { address: token, number }, throwOnError: true });
 
 export const gallery = (token: string) =>
-	galleryApiShareShareTokenGalleryGet({ path: { share_token: token }, throwOnError: true });
+	galleryApiShareAddressGalleryGet({ path: { address: token }, throwOnError: true });
 
 export const photoUrl = (token: string, photo: string, variant: 'thumb' | 'view' | 'download') =>
 	`/api/share/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/${variant}`;
