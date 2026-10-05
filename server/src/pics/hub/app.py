@@ -31,6 +31,7 @@ from pics.hub.security.routes import router as security_router
 from pics.hub.settings_runtime import router as settings_router
 from pics.hub.share.routes import discoverable_router, profile_router
 from pics.hub.share.routes import router as share_router
+from pics.hub.trash.galleries import router as galleries_router
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
 from pics.storage import open_storage
@@ -79,6 +80,7 @@ def create_app(
     owner = APIRouter(prefix="/api", dependencies=[Depends(auth.require_owner)])
     for router in (
         events_router,
+        galleries_router,
         photos_router,
         export_router,
         ingest_router,
