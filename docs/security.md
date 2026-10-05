@@ -8,7 +8,7 @@ Each event has a visibility. The one place these rules live is `hub/share/access
 |---|---|
 | **Private** | Nothing, in any way — the link, the address and the shared flags all mean nothing. |
 | **Link only** | People holding the event's address see the photos you marked **Shared**. Not listed anywhere. |
-| **Discoverable** | Exactly *link only*, and additionally listed on the public home page. The only difference. |
+| **Discoverable** | Exactly *link only*, and additionally listed on the public home page — once something is shared. The only difference. |
 
 An event has **one address** (`/e/…`), and everything that used to be that address keeps working as an
 *alias* — so renaming an event, or replacing its address with a fresh random one, never breaks a link
@@ -19,8 +19,9 @@ is the trade you make for something you can say out loud. Removing an alias is h
 An event listed on the home page shows one picture there — the same one its card shows you: the cover
 you picked, or the event's newest photo guests may see if you picked none. **A cover is always a photo
 guests may see**: the cull screen refuses an unshared one, and unsharing or rejecting the cover hands
-the choice back to the event. An event with nothing shared has no cover at all
-(`hub/photos/covers.py`, enforced in `events/routes.py` and `photos/routes.py`).
+the choice back to the event. An event with nothing shared has no cover at all, and isn't listed on
+the home page either — there would be nothing to see on the other end of the click
+(`hub/photos/covers.py`, `share/routes.py`; enforced in `events/routes.py` and `photos/routes.py`).
 
 Within a visible event, a guest sees a photo only if you marked it **Shared** (rejecting unshares it). Photos are addressed only by signed links (valid 7 days); photo ids never appear in public URLs, so nobody can page through an event.
 

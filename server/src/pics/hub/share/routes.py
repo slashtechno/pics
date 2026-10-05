@@ -238,7 +238,9 @@ def public_profile(db: Session = Depends(get_db), settings: HubSettings = Depend
 
 @discoverable_router.get("")
 def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)) -> list[DiscoverableEvent]:
-    """Events the owner set to discoverable, newest first. Only shared photos count."""
+    """Events the owner set to discoverable, newest first. Only shared photos count — so an event with
+    nothing shared is not listed at all: a stranger would land on an empty event. It appears as soon as
+    one photo is shared."""
     rows = db.execute(
         select(Event, func.count(Photo.id))
         .outerjoin(Photo, and_(Photo.event_id == Event.id, visible()))
@@ -249,6 +251,8 @@ def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = D
     secret = settings.secret_key
     out = []
     for event, count in rows:
+        if not count:
+            continue  # discoverable with nothing shared yet: nothing to show, so nothing to offer
         cover = cover_photo(db, event)
         out.append(
             DiscoverableEvent(

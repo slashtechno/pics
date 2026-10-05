@@ -1361,7 +1361,7 @@
     },
     "/api/discoverable": {
       "get": {
-        "description": "Events the owner set to discoverable, newest first. Only shared photos count.",
+        "description": "Events the owner set to discoverable, newest first. Only shared photos count \u2014 so an event with\nnothing shared is not listed at all: a stranger would land on an empty event. It appears as soon as\none photo is shared.",
         "operationId": "discoverable_events_api_discoverable_get",
         "responses": {
           "200": {

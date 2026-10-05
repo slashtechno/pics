@@ -499,16 +499,23 @@ def test_the_cover_is_a_photo_guests_may_see(hub, anon, event, copyparty, tmp_pa
     assert out["cover_photo_id"] is None and out["cover"] == second
 
 
-def test_an_event_with_nothing_shared_has_no_cover(hub, anon, event, copyparty, tmp_path):
-    """Nothing shared is nothing to show: no cover on either surface, so the card is a placeholder and
-    the listing carries no picture."""
+def test_an_event_with_nothing_to_show_is_not_listed(hub, anon, event, copyparty, tmp_path):
+    """Nothing shared is nothing to show: no cover, and no entry on the home page — a stranger would
+    land on an empty event. It appears the moment a photo is shared, and goes again if that photo is
+    rejected."""
     pid = register(hub, event["id"], stem="ALONE", sha="alone", shared=False)
     store(hub, copyparty, tmp_path, event, pid)
     out = hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"}).json()
     assert out["cover"] is None and out["cover_photo_id"] is None
+    assert anon.get("/api/discoverable").json() == []
 
-    row = next(d for d in anon.get("/api/discoverable").json() if d["address"] == out["address"])
-    assert row == {"address": out["address"], "name": event["name"], "date": event["date"], "photos": 0, "cover": None}
+    hub.patch(f"/api/photos/{pid}", json={"shared": True, "decision": "keep_both"})
+    listed = anon.get("/api/discoverable").json()
+    assert [d["address"] for d in listed] == [out["address"]] and listed[0]["photos"] == 1
+    assert listed[0]["cover"] and hub.get(f"/api/events/{event['id']}").json()["cover"] == pid
+
+    hub.patch(f"/api/photos/{pid}", json={"decision": "reject"})
+    assert anon.get("/api/discoverable").json() == []
 
 
 def test_a_cover_has_to_be_a_photo_of_its_own_event(hub, anon, event):
