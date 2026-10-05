@@ -2,10 +2,8 @@
 then cull, apply, restore, and a stranger's selfie search and download."""
 
 import io
-from datetime import datetime, timedelta
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -13,49 +11,11 @@ from pics.analysis import faces
 from pics.importer import pipeline
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
+from tests.conftest import CARD_START, OWNER_PW, make_photo, needs_exiftool, needs_face_models
 from tests.conftest import FACE_MODELS as MODELS
-from tests.conftest import OWNER_PW, make_photo, make_raw_for, needs_exiftool, needs_face_models
+from tests.helpers import do_import
 
 pytestmark = [needs_exiftool, needs_face_models]
-
-T0 = datetime(2026, 10, 3, 18, 0, 0)
-
-
-# insightface's own sample: a group photo, so no real photos ship with the tests
-@pytest.fixture
-def group_photo() -> Image.Image:
-    from insightface.data import get_image
-
-    return Image.fromarray(get_image("t1")[:, :, ::-1])
-
-
-@pytest.fixture
-def card(tmp_path, group_photo) -> Path:
-    dcim = tmp_path / "card" / "DCIM"
-    a, b = dcim / "100NIKON", dcim / "101NIKON"
-    make_raw_for(make_photo(a / "DSC_0001.JPG", base=group_photo, when=T0, rating=3))
-    make_photo(a / "DSC_0002.JPG", when=T0 + timedelta(seconds=10), text="23", color=(150, 40, 40))
-    make_photo(a / "DSC_0003.JPG", when=T0 + timedelta(seconds=10), subsec="20", text="23", color=(150, 40, 40))
-    make_photo(a / "DSC_0004.JPG", when=T0 + timedelta(seconds=30), color=(4, 4, 4))
-    make_photo(a / "DSC_0005.JPG", when=T0 + timedelta(seconds=60), color=(90, 140, 90))
-    # The counter wrapped onto a new folder: same name, different photo
-    make_photo(b / "DSC_0005.JPG", when=T0 + timedelta(seconds=90), color=(90, 90, 160))
-    return dcim
-
-
-@pytest.fixture
-def owner(live_hub) -> TestClient:
-    from httpx import Client
-
-    return Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
-
-
-def do_import(card, event_id, live_hub, storage) -> Status:
-    status = Status()
-    run_import(card, event_id, HubClient(live_hub, OWNER_PW), storage, MODELS, status)
-    assert status.errors == [] and status.phase == "done", status
-    return status
-
 
 def by_stem(owner, event_id) -> dict:
     return {
@@ -160,7 +120,7 @@ def test_a_jpeg_added_later_joins_the_photo_its_raw_registered(card, live_hub, o
     assert [f["kind"] for f in raw_only["files"]] == ["raw"]
 
     # The JPEG is on the card now. The re-import must not skip it as "known": it joins that photo.
-    make_photo(card / "100NIKON/DSC_0001.JPG", when=T0, rating=3)
+    make_photo(card / "100NIKON/DSC_0001.JPG", when=CARD_START, rating=3)
     late = do_import(card, event["id"], live_hub, storage)
     assert (late.skipped, late.uploaded) == (6, 1)
     [pair] = [p for p in owner.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "DSC_0001"]

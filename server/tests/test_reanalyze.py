@@ -1,0 +1,155 @@
+"""`pics reanalyze`: measure stored photos again without losing the owner's decisions, ratings or sharing."""
+
+import io
+import json
+from datetime import timedelta
+
+import numpy as np
+import pytest
+from httpx import Client
+from PIL import Image
+
+from pics.analysis import photo as analysis_photo
+from pics.hub.ingest.schemas import Analysis, FaceIn
+from pics.importer.hub_client import HubClient
+from pics.importer.reanalyze import reanalyze
+from tests.conftest import CARD_START, OWNER_PW, make_photo, make_raw_for, needs_exiftool, needs_face_models
+from tests.conftest import FACE_MODELS as MODELS
+from tests.helpers import do_import, files_of, jpeg_bytes, register, store
+
+NEW = (200, 30, 30)
+
+
+def analysis(**changes) -> dict:
+    face = FaceIn.encode((0.1, 0.1, 0.2, 0.2), 0.9, np.zeros(512, dtype=np.float32))
+    base = Analysis(exposure="over", mean_luma=240, sharpness=7.5, dhash=5, faces=[face], numbers=["99"])
+    return {**base.model_dump(mode="json"), **changes}
+
+
+def put(hub, pid, meta: dict, color=NEW):
+    return hub.put(
+        f"/api/ingest/photos/{pid}/analysis",
+        data={"meta": json.dumps(meta)},
+        files={"thumb": ("t.jpg", jpeg_bytes(color)), "large": ("l.jpg", jpeg_bytes(color))},
+    )
+
+
+def photo_of(hub, event_id, pid) -> dict:
+    return next(p for p in hub.get(f"/api/events/{event_id}/photos").json() if p["id"] == pid)
+
+
+# --- the hub's side: what is replaced and what is kept ---------------------------------------------
+
+
+def test_the_measurements_are_replaced_and_the_owners_choices_are_kept(hub, event, hub_settings):
+    pid = register(hub, event["id"], decision="keep_both", shared=True, numbers=["7"])
+    hub.patch(f"/api/photos/{pid}", json={"rating": 5})
+
+    assert put(hub, pid, analysis()).status_code == 204
+
+    p = photo_of(hub, event["id"], pid)
+    assert (p["exposure"], p["sharpness"], p["face_count"], p["numbers"]) == ("over", 7.5, 1, ["99"])
+    assert (p["decision"], p["shared"], p["rating"], p["camera_rating"]) == ("keep_both", True, 5, 2)
+    assert len(p["files"]) == 2
+    thumb = hub_settings.data_dir / "previews" / str(pid) / "thumb.jpg"
+    assert Image.open(io.BytesIO(thumb.read_bytes())).convert("RGB").getpixel((0, 0)) == pytest.approx(NEW, abs=6)
+
+
+def test_an_empty_result_clears_faces_and_numbers(hub, event):
+    pid = register(hub, event["id"], numbers=["7"])
+    put(hub, pid, analysis())
+    assert put(hub, pid, analysis(faces=[], numbers=[])).status_code == 204
+    p = photo_of(hub, event["id"], pid)
+    assert (p["face_count"], p["numbers"]) == (0, [])
+
+
+def test_a_bad_embedding_or_a_missing_or_deleted_photo_is_refused(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"])
+    store(hub, storage, tmp_path, event, pid)  # a gallery with unfinished uploads can't be deleted
+    bad = analysis(faces=[{"box": [0, 0, 1, 1], "score": 1, "embedding_b64": "AAAA"}])
+    assert put(hub, pid, bad).status_code == 422
+    assert photo_of(hub, event["id"], pid)["face_count"] == 0  # nothing was half-applied
+
+    assert put(hub, 99999, analysis()).status_code == 404
+    assert hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]}).status_code == 200
+    assert put(hub, pid, analysis()).status_code == 404
+
+
+def test_only_files_on_the_nas_are_offered_for_reanalysis(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg", "raw"))
+    present = f"/api/ingest/events/{event['id']}/present"
+    assert hub.get(present).json() == []  # registered, not uploaded yet
+
+    paths = store(hub, storage, tmp_path, event, pid)
+    assert hub.get(present).json() == [
+        {"photo_id": pid, "stem": "DSC_1", "files": [{"kind": "jpeg", "path": paths["jpeg"]}, {"kind": "raw", "path": paths["raw"]}]}
+    ]
+
+    hub.patch(f"/api/photos/{pid}", json={"decision": "reject"})
+    assert hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2}).json()["trashed"] == 2
+    assert hub.get(present).json() == []  # trashed files are not reanalysed
+    assert files_of(hub, event["id"], pid)  # the rows are still there
+
+
+# --- the whole path: a real import, then measuring again -------------------------------------------
+
+
+@needs_exiftool
+@needs_face_models
+def test_reanalyze_measures_again_and_keeps_every_choice_the_owner_made(
+    card, live_hub, storage, monkeypatch
+):
+    owner = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+    do_import(card, event["id"], live_hub, storage)
+    before = {p["stem"] + str(i): p for i, p in enumerate(owner.get(f"/api/events/{event['id']}/photos").json())}
+    group = next(p for p in before.values() if p["stem"] == "DSC_0001")
+    owner.patch(f"/api/photos/{group['id']}", json={"decision": "keep_both", "shared": True, "rating": 5})
+
+    monkeypatch.setattr(analysis_photo.numbers, "read_numbers", lambda *a, **k: ["99"])
+    result = reanalyze(event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, say=lambda line: None)
+
+    assert (result.done, result.errors) == (6, [])
+    after = {p["id"]: p for p in owner.get(f"/api/events/{event['id']}/photos").json()}
+    assert set(after) == {p["id"] for p in before.values()}  # same photos, same ids
+    for old in before.values():
+        new = after[old["id"]]
+        assert new["numbers"] == ["99"]  # replaced
+        assert new["face_count"] == old["face_count"]  # same model, same faces
+        assert (new["captured_at"], new["camera_rating"]) == (old["captured_at"], old["camera_rating"])
+    kept = after[group["id"]]
+    assert (kept["decision"], kept["shared"], kept["rating"]) == ("keep_both", True, 5)
+    assert owner.get(f"/api/photos/{group['id']}/preview/thumb").status_code == 200
+
+
+@needs_exiftool
+@needs_face_models
+def test_reanalyze_can_be_limited_to_named_photos(card, live_hub, storage, monkeypatch):
+    owner = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+    do_import(card, event["id"], live_hub, storage)
+    numbers_before = {p["stem"]: p["numbers"] for p in owner.get(f"/api/events/{event['id']}/photos").json()}
+
+    monkeypatch.setattr(analysis_photo.numbers, "read_numbers", lambda *a, **k: ["99"])
+    result = reanalyze(event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, {"DSC_0004"}, say=lambda line: None)
+
+    assert result.done == 1
+    now = {p["stem"]: p["numbers"] for p in owner.get(f"/api/events/{event['id']}/photos").json()}
+    assert now["DSC_0004"] == ["99"]
+    assert {k: v for k, v in now.items() if k != "DSC_0004"} == {k: v for k, v in numbers_before.items() if k != "DSC_0004"}
+
+
+@needs_exiftool
+@needs_face_models
+def test_a_raw_only_photo_is_measured_from_its_embedded_jpeg(live_hub, storage, tmp_path):
+    owner = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+    jpeg = make_photo(tmp_path / "card" / "DSC_0001.JPG", when=CARD_START + timedelta(seconds=1), color=(20, 120, 60))
+    raw = make_raw_for(jpeg)
+    jpeg.unlink(missing_ok=True)
+    assert raw.exists()
+    do_import(tmp_path / "card", event["id"], live_hub, storage)
+
+    result = reanalyze(event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, say=lambda line: None)
+
+    assert (result.done, result.errors) == (1, [])

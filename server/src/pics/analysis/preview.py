@@ -96,7 +96,7 @@ _ORIENTATION = {
 }
 
 
-DEFAULT_QUALITY = 82  # the large preview; the importer's thumbnail uses a lower one (pipeline.THUMB_QUALITY)
+DEFAULT_QUALITY = 82  # the large preview; the importer's thumbnail uses a lower one (photo.THUMB_QUALITY)
 
 
 def encode_jpeg(img: Image.Image, edge: int | None = None, quality: int = DEFAULT_QUALITY) -> bytes:

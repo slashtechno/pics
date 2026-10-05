@@ -1,6 +1,7 @@
 """Importer behaviours that the end-to-end import test doesn't reach: starting twice, scanning a card, reindex."""
 
 import threading
+from datetime import timedelta
 
 import httpx
 from fastapi.testclient import TestClient
@@ -8,9 +9,12 @@ from fastapi.testclient import TestClient
 from pics.config import ImporterSettings
 from pics.importer import app as importer_app
 from pics.importer.hub_client import HubClient
+from pics.importer.pipeline import Status, run_import
 from pics.importer.reindex import reindex
+from pics.storage import join, open_storage
+from tests.conftest import CARD_START, OWNER_PW, make_photo, needs_exiftool, needs_face_models
 from tests.conftest import FACE_MODELS as MODELS
-from tests.conftest import OWNER_PW, make_photo, needs_exiftool, needs_face_models
+from tests.helpers import do_import, files_of
 
 
 def importer_client(live_hub, cp_settings, tmp_path) -> TestClient:
@@ -64,3 +68,29 @@ def test_reindex_rebuilds_events_from_folders_and_leaves_photos_private(live_hub
         photos = owner.get(f"/api/events/{event['id']}/photos").json()
         assert len(photos) == 1
         assert photos[0]["decision"] == "undecided" and not photos[0]["shared"]
+
+
+@needs_exiftool
+@needs_face_models
+def test_a_file_added_by_hand_to_an_events_folder_is_picked_up_in_place(
+    card, live_hub, cp_settings, copyparty_server, tmp_path
+):
+    """Dropping a photo into copyparty doesn't tell the hub. Importing that event's folder from where the volume
+    is mounted registers just the new file, where it already is, and leaves every known file alone."""
+    owner = httpx.Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+    mount = copyparty_server["disk"] / cp_settings.root.rsplit("/", 1)[1]  # where this test's /photos/<x> is on disk
+    storage = open_storage(cp_settings, mount)
+    do_import(card, event["id"], live_hub, storage)
+
+    late = make_photo(tmp_path / "late" / "DSC_0099.JPG", color=(10, 200, 10), when=CARD_START + timedelta(minutes=5))
+    by_hand = storage.upload(late, join(event["folder"], "DSC_0099.JPG")).path
+
+    status = Status()
+    run_import(mount / event["folder"].removeprefix(cp_settings.root + "/"), event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, status)
+
+    assert (status.errors, status.analyzed, status.skipped, status.uploaded) == ([], 1, 6, 0)
+    new = next(f for f in files_of(owner, event["id"]) if f["name"] == "DSC_0099.JPG")
+    assert new["state"] == "present"
+    assert sorted(f.name for f in storage.list_files(event["folder"])).count("DSC_0099.JPG") == 1  # not uploaded twice
+    assert by_hand == join(event["folder"], "DSC_0099.JPG")

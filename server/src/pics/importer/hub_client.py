@@ -3,10 +3,12 @@
 import httpx
 
 from pics.hub.ingest.schemas import (
+    Analysis,
     FileIn,
     KnownFile,
     KnownIn,
     PhotoIn,
+    PresentPhoto,
     Registered,
     RegisteredFile,
     UploadedIn,
@@ -69,6 +71,18 @@ class HubClient:
         if r.status_code == 409:
             raise AlreadyImported
         return Registered.model_validate(self._ok(r).json())
+
+    def present_files(self, event_id: int) -> list[PresentPhoto]:
+        return [PresentPhoto.model_validate(x) for x in self._ok(self._http.get(f"/ingest/events/{event_id}/present")).json()]
+
+    def replace_analysis(self, photo_id: int, analysis: Analysis, thumb: bytes, large: bytes) -> None:
+        self._ok(
+            self._http.put(
+                f"/ingest/photos/{photo_id}/analysis",
+                data={"meta": analysis.model_dump_json()},
+                files={"thumb": ("thumb.jpg", thumb, "image/jpeg"), "large": ("large.jpg", large, "image/jpeg")},
+            )
+        )
 
     def mark_uploaded(self, file_id: int, path: str) -> None:
         r = self._http.post(f"/ingest/files/{file_id}/uploaded", json=UploadedIn(path=path).model_dump())

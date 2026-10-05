@@ -14,8 +14,7 @@ from pathlib import Path
 
 from pics.analysis.files import PhotoPair, find_pairs
 from pics.analysis.metadata import Metadata, read_metadata
-from pics.analysis.photo import analyze_photo
-from pics.analysis.preview import THUMB_EDGE, encode_jpeg
+from pics.analysis.photo import analyze_photo, encode_previews
 from pics.hub.ingest.schemas import FaceIn, FileIn, KnownFile, PhotoIn
 from pics.importer.hub_client import AlreadyImported, HubClient, HubError
 from pics.storage import Storage, StorageError, join
@@ -24,7 +23,6 @@ INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
 log = logging.getLogger("pics.importer")  # the terminal shows the whole traceback, the page the one-line reason
 _status_lock = threading.Lock()
 UPLOAD_WORKERS = 3  # parallel uploads; one stream rarely fills a fast link like the direct cable
-THUMB_QUALITY = 78  # grid thumbnails are small and numerous; the large preview uses preview.DEFAULT_QUALITY
 UPLOAD_ATTEMPTS = 3  # a flaky wifi or NAS hiccup usually clears within a few seconds
 RETRY_PAUSE_SECONDS = 5  # multiplied by the attempt number: 5 s, then 10 s
 
@@ -217,8 +215,7 @@ def _analyze_one(
             faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in a.faces],
             numbers=a.numbers,
         ),
-        thumb=encode_jpeg(a.image, THUMB_EDGE, quality=THUMB_QUALITY),
-        large=encode_jpeg(a.image),
+        *encode_previews(a.image),
     )
     file_ids = {reg.sha256: reg.id for reg in registered.files}
     for f, (_, local) in zip(files, pair.files, strict=True):

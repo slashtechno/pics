@@ -1,22 +1,28 @@
 """Endpoints the importer calls. Owner auth (bearer token), like every non-public route."""
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from pics.hub.deps import get_db, get_previews
+from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event
 from pics.hub.ingest.schemas import (
+    Analysis,
+    FaceIn,
     FileIn,
     KnownFile,
     KnownIn,
     PhotoIn,
+    PresentFile,
+    PresentPhoto,
     Registered,
     RegisteredFile,
     UploadedIn,
 )
+from pics.hub.photos.deps import get_live_photo
 from pics.hub.photos.models import Face, FileState, Photo, PhotoFile, PhotoNumber
 from pics.hub.previews import Previews
 
@@ -28,6 +34,17 @@ def _file_row(f: FileIn) -> PhotoFile:
         kind=f.kind, name=f.name, size=f.size, sha256=f.sha256, path=f.path,
         state=FileState.present if f.path else FileState.pending,
     )
+
+
+def _face_row(f: FaceIn) -> Face:
+    return Face(x=f.box[0], y=f.box[1], w=f.box[2], h=f.box[3], score=f.score, embedding=f.embedding())
+
+
+def _parse_meta[T: BaseModel](model: type[T], meta: str) -> T:
+    try:
+        return model.model_validate_json(meta)
+    except ValidationError as e:  # `meta` is a form field, so FastAPI can't validate it for us
+        raise HTTPException(422, e.errors(include_url=False, include_context=False, include_input=False)) from None
 
 
 @router.post("/known")
@@ -48,10 +65,7 @@ def register_photo(
     db: Session = Depends(get_db),
     previews: Previews = Depends(get_previews),
 ) -> Registered:
-    try:
-        data = PhotoIn.model_validate_json(meta)
-    except ValidationError as e:  # `meta` is a form field, so FastAPI can't validate it for us
-        raise HTTPException(422, e.errors(include_url=False, include_context=False, include_input=False)) from None
+    data = _parse_meta(PhotoIn, meta)
     event = db.get(Event, data.event_id)
     if not event or event.deleted or event.is_canary:
         raise HTTPException(404, "No such event")
@@ -70,10 +84,7 @@ def register_photo(
         sharpness=data.sharpness,
         dhash=data.dhash,
         files=[_file_row(f) for f in data.files],
-        faces=[
-            Face(x=f.box[0], y=f.box[1], w=f.box[2], h=f.box[3], score=f.score, embedding=f.embedding())
-            for f in data.faces
-        ],
+        faces=[_face_row(f) for f in data.faces],
         numbers=[PhotoNumber(number=n) for n in data.numbers],
     )
     db.add(photo)
@@ -85,6 +96,36 @@ def register_photo(
     previews.save(photo.id, thumb.file.read(), large.file.read())
     db.commit()
     return Registered(photo_id=photo.id, files=[RegisteredFile(id=f.id, sha256=f.sha256) for f in photo.files])
+
+
+@router.get("/events/{event_id}/present")
+def present_files(event: Event = Depends(get_event), db: Session = Depends(get_db)) -> list[PresentPhoto]:
+    """Every photo of the event that has a file on the NAS (not pending, trashed or purged), with its paths."""
+    out = []
+    for photo in event_photos(db, event):
+        files = [PresentFile(kind=f.kind, path=f.path) for f in photo.files if f.state == FileState.present and f.path]
+        if files:
+            out.append(PresentPhoto(photo_id=photo.id, stem=photo.stem, files=files))
+    return out
+
+
+@router.put("/photos/{photo_id}/analysis", status_code=204)
+def replace_analysis(
+    meta: str = Form(),
+    thumb: UploadFile = File(),
+    large: UploadFile = File(),
+    photo: Photo = Depends(get_live_photo),
+    db: Session = Depends(get_db),
+    previews: Previews = Depends(get_previews),
+) -> None:
+    """Replace what was measured from the picture (faces, numbers, exposure, sharpness, previews). The owner's
+    own state (decision, rating, shared, cover) and the photo's files stay as they are."""
+    data = _parse_meta(Analysis, meta)
+    photo.exposure, photo.mean_luma, photo.sharpness, photo.dhash = data.exposure, data.mean_luma, data.sharpness, data.dhash
+    photo.faces = [_face_row(f) for f in data.faces]
+    photo.numbers = [PhotoNumber(number=n) for n in data.numbers]
+    previews.save(photo.id, thumb.file.read(), large.file.read())
+    db.commit()
 
 
 @router.post("/photos/{photo_id}/files")

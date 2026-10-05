@@ -52,6 +52,31 @@
         "title": "Body_register_photo_api_ingest_photos_post",
         "type": "object"
       },
+      "Body_replace_analysis_api_ingest_photos__photo_id__analysis_put": {
+        "properties": {
+          "large": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Large",
+            "type": "string"
+          },
+          "meta": {
+            "title": "Meta",
+            "type": "string"
+          },
+          "thumb": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Thumb",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meta",
+          "thumb",
+          "large"
+        ],
+        "title": "Body_replace_analysis_api_ingest_photos__photo_id__analysis_put",
+        "type": "object"
+      },
       "Body_search_selfie_api_share__address__search_selfie_post": {
         "properties": {
           "selfie": {
@@ -1024,6 +1049,55 @@
           "waiting"
         ],
         "title": "PlanOut",
+        "type": "object"
+      },
+      "PresentFile": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "jpeg",
+              "raw"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "path"
+        ],
+        "title": "PresentFile",
+        "type": "object"
+      },
+      "PresentPhoto": {
+        "description": "A photo with the files that are on the NAS now, for `pics reanalyze` to fetch.",
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PresentFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "integer"
+          },
+          "stem": {
+            "title": "Stem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo_id",
+          "stem",
+          "files"
+        ],
+        "title": "PresentPhoto",
         "type": "object"
       },
       "ProfileOut": {
@@ -2197,6 +2271,53 @@
         ]
       }
     },
+    "/api/ingest/events/{event_id}/present": {
+      "get": {
+        "description": "Every photo of the event that has a file on the NAS (not pending, trashed or purged), with its paths.",
+        "operationId": "present_files_api_ingest_events__event_id__present_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresentPhoto"
+                  },
+                  "title": "Response Present Files Api Ingest Events  Event Id  Present Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Present Files",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
     "/api/ingest/files/{file_id}/uploaded": {
       "post": {
         "operationId": "mark_uploaded_api_ingest_files__file_id__uploaded_post",
@@ -2324,6 +2445,52 @@
           }
         },
         "summary": "Register Photo",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/ingest/photos/{photo_id}/analysis": {
+      "put": {
+        "description": "Replace what was measured from the picture (faces, numbers, exposure, sharpness, previews). The owner's\nown state (decision, rating, shared, cover) and the photo's files stay as they are.",
+        "operationId": "replace_analysis_api_ingest_photos__photo_id__analysis_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_replace_analysis_api_ingest_photos__photo_id__analysis_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Analysis",
         "tags": [
           "ingest"
         ]

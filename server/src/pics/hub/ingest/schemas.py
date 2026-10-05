@@ -44,20 +44,25 @@ class FaceIn(BaseModel):
         return base64.b64decode(self.embedding_b64)
 
 
-class PhotoIn(BaseModel):
+class Analysis(BaseModel):
+    """What the importer measures from a photo's picture. `pics reanalyze` replaces exactly this."""
+
+    exposure: str
+    mean_luma: float
+    sharpness: float
+    dhash: int
+    faces: list[FaceIn]
+    numbers: list[str]
+
+
+class PhotoIn(Analysis):
     event_id: int
     stem: str
     captured_at: datetime | None
     camera: str
     serial: str
     camera_rating: int
-    exposure: str
-    mean_luma: float
-    sharpness: float
-    dhash: int
     files: list[FileIn]
-    faces: list[FaceIn]
-    numbers: list[str]
 
 
 class RegisteredFile(BaseModel):
@@ -68,6 +73,19 @@ class RegisteredFile(BaseModel):
 class Registered(BaseModel):
     photo_id: int
     files: list[RegisteredFile]
+
+
+class PresentFile(BaseModel):
+    kind: Literal["jpeg", "raw"]
+    path: str
+
+
+class PresentPhoto(BaseModel):
+    """A photo with the files that are on the NAS now, for `pics reanalyze` to fetch."""
+
+    photo_id: int
+    stem: str
+    files: list[PresentFile]
 
 
 class KnownIn(BaseModel):

@@ -102,3 +102,15 @@ def file_state(hub_settings, file_id: int) -> FileState:
 
 def first_file(hub, event, kind="jpeg") -> dict:
     return next(f for f in files_of(hub, event["id"]) if f["kind"] == kind)
+
+
+def do_import(card, event_id, live_hub, storage):
+    """Import a card through the real importer and hub; fail unless it finished cleanly."""
+    from pics.importer.hub_client import HubClient
+    from pics.importer.pipeline import Status, run_import
+    from tests.conftest import FACE_MODELS, OWNER_PW
+
+    status = Status()
+    run_import(card, event_id, HubClient(live_hub, OWNER_PW), storage, FACE_MODELS, status)
+    assert status.errors == [] and status.phase == "done", status
+    return status

@@ -32,6 +32,13 @@ def main(argv: list[str] | None = None) -> None:
     command(
         "reindex", _reindex, "rebuild events from the folders in IMPORTER_NAS_MOUNT, e.g. after losing the database"
     )
+    reanalyze = command(
+        "reanalyze",
+        _reanalyze,
+        "measure an event's stored photos again (faces, numbers, exposure, previews), keeping decisions and sharing",
+    )
+    reanalyze.add_argument("event", help="the event's id or its exact name")
+    reanalyze.add_argument("--stem", action="append", help="only this photo, e.g. DSC_0001 (repeatable)")
     snap = command("snapshot-db", _snapshot_db, "write a consistent copy of the hub database, for backups")
     snap.add_argument("dest", type=Path)
     verify = command(
@@ -122,6 +129,28 @@ def _reindex(args: argparse.Namespace) -> None:
         raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
     hub = HubClient(settings.hub_url, settings.hub_password)
     reindex(settings.nas_mount, hub, open_storage(copyparty_settings(), settings.nas_mount), models_dir())
+
+
+def _reanalyze(args: argparse.Namespace) -> None:
+    from pics.config import copyparty_settings, importer_settings
+    from pics.importer.hub_client import HubClient
+    from pics.importer.reanalyze import reanalyze
+    from pics.storage import open_storage
+
+    settings = importer_settings()
+    hub = HubClient(settings.hub_url, settings.hub_password)
+    events = hub.events()
+    matches = [e for e in events if str(e["id"]) == args.event or e["name"] == args.event]
+    if len(matches) != 1:
+        known = ", ".join(f"{e['id']}: {e['name']}" for e in events) or "none yet"
+        raise SystemExit(f"{'No' if not matches else 'More than one'} event matches '{args.event}'. Events: {known}")
+    storage = open_storage(copyparty_settings(), settings.nas_mount)
+    result = reanalyze(matches[0]["id"], hub, storage, models_dir(), set(args.stem) if args.stem else None)
+    print(f"{result.done} photos measured again, {len(result.errors)} errors")
+    for error in result.errors:
+        print(f"  {error}")
+    if result.errors:
+        raise SystemExit(1)
 
 
 def _existing_hub_data_dir() -> Path:

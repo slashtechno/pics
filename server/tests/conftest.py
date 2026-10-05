@@ -10,7 +10,7 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 # Before pics is imported: never let a developer's real settings file leak into a test
@@ -248,3 +248,35 @@ def textured_jpeg(width=2048, height=1365, quality=90) -> bytes:
     buf = io.BytesIO()
     Image.fromarray(rgb).save(buf, "JPEG", quality=quality)
     return buf.getvalue()
+
+
+CARD_START = datetime(2026, 10, 3, 18, 0, 0)
+
+
+# insightface's own sample: a group photo, so no real photos ship with the tests
+@pytest.fixture
+def group_photo() -> Image.Image:
+    from insightface.data import get_image
+
+    return Image.fromarray(get_image("t1")[:, :, ::-1])
+
+
+@pytest.fixture
+def card(tmp_path, group_photo) -> Path:
+    dcim = tmp_path / "card" / "DCIM"
+    a, b = dcim / "100NIKON", dcim / "101NIKON"
+    make_raw_for(make_photo(a / "DSC_0001.JPG", base=group_photo, when=CARD_START, rating=3))
+    make_photo(a / "DSC_0002.JPG", when=CARD_START + timedelta(seconds=10), text="23", color=(150, 40, 40))
+    make_photo(a / "DSC_0003.JPG", when=CARD_START + timedelta(seconds=10), subsec="20", text="23", color=(150, 40, 40))
+    make_photo(a / "DSC_0004.JPG", when=CARD_START + timedelta(seconds=30), color=(4, 4, 4))
+    make_photo(a / "DSC_0005.JPG", when=CARD_START + timedelta(seconds=60), color=(90, 140, 90))
+    # The counter wrapped onto a new folder: same name, different photo
+    make_photo(b / "DSC_0005.JPG", when=CARD_START + timedelta(seconds=90), color=(90, 90, 160))
+    return dcim
+
+
+@pytest.fixture
+def owner(live_hub) -> TestClient:
+    from httpx import Client
+
+    return Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
