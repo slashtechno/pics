@@ -166,8 +166,8 @@
 	{#if forecast}
 		{#if forecast.arrived}
 			<p>
-				{forecast.arrived} upload{forecast.arrived === 1 ? " is" : "s are"} actually already on the NAS — kept, and marked
-				uploaded.
+				{forecast.arrived} upload{forecast.arrived === 1 ? " is" : "s are"} already in the event's folder — kept, and
+				marked uploaded.
 			</p>
 		{/if}
 		{#if forecast.doomed.length}

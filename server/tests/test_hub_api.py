@@ -3,15 +3,13 @@ import re
 import zipfile
 from types import SimpleNamespace
 
-import pytest
 from PIL import Image
 
 from pics.copyparty import join
+from pics.hub.app import PUBLIC_API_PREFIXES as PUBLIC_PREFIXES
 from pics.hub.ingest.schemas import FileIn, PhotoIn
 from pics.hub.trash.plan import trash_path
 from tests.conftest import OWNER_PW, textured_jpeg
-
-PUBLIC_PREFIXES = ("/api/auth/", "/api/share/")
 
 
 def jpeg_bytes(color=(90, 90, 90)) -> bytes:
@@ -47,8 +45,6 @@ def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg",
         assert hub.patch(f"/api/photos/{pid}", json={"decision": decision, "shared": shared}).status_code == 204
     return pid
 
-
-@pytest.fixture
 
 def test_every_non_public_route_requires_login(anon):
     checked = 0

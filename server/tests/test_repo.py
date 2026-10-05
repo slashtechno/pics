@@ -1,8 +1,10 @@
 """Checks on the repo itself: migrations run both ways and match the models, generated files are current."""
 
+import ast
 import stat
 import sys
 from datetime import date
+from pathlib import Path
 
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import create_engine, inspect
@@ -85,3 +87,18 @@ def test_config_command_creates_a_private_starter_file_once(tmp_path, monkeypatc
         assert stat.S_IMODE(file.stat().st_mode) == 0o600
     file.write_text("mine")
     assert config.create_config_file() is False and file.read_text() == "mine"
+
+
+def test_no_test_is_accidentally_a_fixture():
+    """A `def test_*` carrying @pytest.fixture is collected as a fixture, so it never runs — pytest
+    reports no error, and a whole guard can go missing (this happened to the route-auth guard)."""
+    offenders = []
+    for path in sorted(Path("tests").glob("test_*.py")):
+        tree = ast.parse(path.read_text())
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
+                for dec in node.decorator_list:
+                    name = ast.unparse(dec)
+                    if "fixture" in name:
+                        offenders.append(f"{path}:{node.lineno} {node.name} ({name})")
+    assert offenders == []

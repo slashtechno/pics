@@ -748,7 +748,7 @@
         "type": "object"
       },
       "PendingForecast": {
-        "description": "What Forget the unfinished uploads will do, asked before doing it. NAS lookup first: a\n\"pending\" file whose bytes did arrive is adopted as present, never forgotten.",
+        "description": "What Forget the unfinished uploads will do, asked before doing it. Lookup in the event's own\nfolders first: a \"pending\" file whose bytes did arrive there is adopted as present, never\nforgotten. (A copy still sitting in `_incoming` is the importer's: mid-flight, or swept.)",
         "properties": {
           "arrived": {
             "title": "Arrived",

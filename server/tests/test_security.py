@@ -3,6 +3,7 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -154,3 +155,31 @@ def test_the_guest_surface_has_no_owner_routes(hub, anon, event, copyparty, tmp_
     assert guest.post("/api/auth/login", json={"password": OWNER_PW}).status_code in (404, 405)  # no login here
     assert guest.get("/api/auth/me").json() == {"owner": False, "public_surface": True}
     assert guest.get("/login", follow_redirects=False).status_code in (302, 307)  # no login form here
+
+
+def test_robots_txt_lists_exactly_the_crawlers_the_hub_refuses():
+    """The politeness file and the enforcement list are two copies of one list: a crawler added to
+    one but not the other is a silent hole, so this pins them together."""
+    from pics.hub.security.guards import _AI_PATTERN
+
+    robots = (Path(__file__).resolve().parents[2] / "web" / "static" / "robots.txt").read_text()
+    listed = {line.split(":", 1)[1].strip() for line in robots.splitlines() if line.lower().startswith("user-agent:")}
+    assert listed, "robots.txt lists no crawlers at all"
+    # One-way, because the refusal is a substring match: it may refuse more than robots.txt names
+    # (Applebot-Extended is refused by "Applebot"), never less.
+    unrefused = sorted(ua for ua in listed if not _AI_PATTERN.search(ua))
+    assert unrefused == []
+
+
+def test_every_route_on_the_guest_surface_is_a_public_one(hub):
+    """The structural half of the exposure model: the guest app's whole route table must be public
+    routes. A future owner route added to it fails here, without anyone updating a list."""
+    from pics.hub.app import create_guest_app
+    from tests.test_hub_api import PUBLIC_PREFIXES
+
+    guest = create_guest_app(hub.app)
+    paths = list(guest.openapi()["paths"])
+    # Only meaningful while the sweep can actually see the routes (openapi_url is off for guests)
+    assert "/api/share/{share_token}/gallery" in paths and "/api/discoverable" in paths
+    leaked = [route for route in paths if not route.startswith(PUBLIC_PREFIXES)]
+    assert leaked == []

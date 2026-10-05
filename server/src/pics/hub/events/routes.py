@@ -259,8 +259,9 @@ def delete_event(
 
 
 class PendingForecast(BaseModel):
-    """What Forget the unfinished uploads will do, asked before doing it. NAS lookup first: a
-    "pending" file whose bytes did arrive is adopted as present, never forgotten."""
+    """What Forget the unfinished uploads will do, asked before doing it. Lookup in the event's own
+    folders first: a "pending" file whose bytes did arrive there is adopted as present, never
+    forgotten. (A copy still sitting in `_incoming` is the importer's: mid-flight, or swept.)"""
 
     arrived: int  # uploads on the NAS (marked uploaded now, not forgotten)
     forgotten: int  # uploads not on the NAS: forgotten, and their pending rows dropped
@@ -275,10 +276,11 @@ class DroppedPending(BaseModel):
 
 
 def _pending_by_arrival(event: Event, db: Session, copyparty: Copyparty) -> tuple[list[PhotoFile], dict[str, str]]:
-    """The event's pending files, split by whether their bytes are on the NAS. "Pending" means only
-    "not yet marked": a crash between an upload and its mark leaves a file both present and pending.
-    Lookup by (name, size) anywhere in the event's folders — the importer's clash renames and
-    sub-folders both make exact paths unreliable."""
+    """The event's pending files, split by whether their bytes are in the event's folders. "Pending"
+    means only "not yet marked": a crash between an upload and its mark leaves a file both present
+    and pending. Lookup by (name, size) anywhere in those folders — the importer's clash renames and
+    sub-folders both make exact paths unreliable. A file still in `_incoming` is not counted: either
+    the importer owns it (it will finish the move and the mark) or the sweep takes it as junk."""
     photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
     pending = [f for p in photos for f in p.files if f.state == FileState.pending]
     on_nas = {}

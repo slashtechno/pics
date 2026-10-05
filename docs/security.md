@@ -36,7 +36,7 @@ The hub has **no LAN logic, no proxy detection, no hostname or path rules**. It 
 | Port | Surface |
 |---|---|
 | `HUB_PORT` (8000) | Everything: cull UI, settings, apply, and `/api/auth/*`. Password-gated, rate-limited. |
-| `HUB_PUBLIC_PORT` (8001) | The guest surface only: `/e/…`, `/api/share/…`, `/api/discoverable`, static files. No owner or login route is even compiled in. |
+| `HUB_PUBLIC_PORT` (8001) | The guest surface only: `/e/…`, `/api/share/…`, `/api/discoverable`, `/api/profile`, `/api/auth/me`, static files. No owner or login route is even compiled in. |
 
 So "owner pages stay off the internet" is structural, not a config detail: give your tunnel
 `http://pics:8001` and it can only ever serve guest pages, whatever it forwards — one hostname and

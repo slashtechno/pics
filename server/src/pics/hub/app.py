@@ -35,6 +35,11 @@ from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
 from pics.web import mount_spa
 
+# Every API path a stranger may reach, on either surface. Declared once, here, next to the split it
+# describes: `test_every_non_public_route_requires_login` fails on any owner route outside this list,
+# and `test_every_route_on_the_guest_surface_is_a_public_one` fails if the guest app grows one.
+PUBLIC_API_PREFIXES = ("/api/auth/", "/api/share/", "/api/discoverable", "/api/profile")
+
 
 def create_app(
     settings: HubSettings, copyparty_settings: CopypartySettings, *, start_background: bool = True

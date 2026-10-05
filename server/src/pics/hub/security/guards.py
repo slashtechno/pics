@@ -12,7 +12,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-# Same list as web/static/robots.txt (kept in one place — this file). Matched on the raw user-agent.
+# The same list as web/static/robots.txt (a politeness file people expect to edit);
+# test_security keeps the two in step. Matched on the raw user-agent.
 AI_CRAWLERS = (
     "GPTBot",
     "ChatGPT-User",

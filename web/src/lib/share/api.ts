@@ -1,13 +1,15 @@
 import '$lib/api/client';
 import {
+	discoverableEventsApiDiscoverableGet,
 	eventInfoApiShareShareTokenGet,
 	galleryApiShareShareTokenGalleryGet,
+	publicProfileApiProfileGet,
 	searchNumberApiShareShareTokenSearchNumberNumberGet,
 	searchSelfieApiShareShareTokenSearchSelfiePost
 } from '$lib/api/hub/sdk.gen';
-import type { EventInfo, SharePhoto } from '$lib/api/hub/types.gen';
+import type { DiscoverableEvent, EventInfo, ProfileOut, SharePhoto } from '$lib/api/hub/types.gen';
 
-export type { EventInfo, SharePhoto };
+export type { DiscoverableEvent, EventInfo, ProfileOut, SharePhoto };
 
 export const eventInfo = (token: string) =>
 	eventInfoApiShareShareTokenGet({ path: { share_token: token }, throwOnError: true });
@@ -22,19 +24,9 @@ export const gallery = (token: string) =>
 export const photoUrl = (token: string, photo: string, variant: 'thumb' | 'view' | 'download') =>
 	`/api/share/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/${variant}`;
 
-import { discoverableEventsApiDiscoverableGet } from '$lib/api/hub/sdk.gen';
-import type { DiscoverableEvent } from '$lib/api/hub/types.gen';
-
-export type { DiscoverableEvent };
-
 /** The portfolio: events the owner made discoverable, no token needed. */
 export const discoverable = () =>
 	discoverableEventsApiDiscoverableGet({ throwOnError: true }) as unknown as Promise<DiscoverableEvent[]>;
-
-import { publicProfileApiProfileGet } from '$lib/api/hub/sdk.gen';
-import type { ProfileOut } from '$lib/api/hub/types.gen';
-
-export type { ProfileOut };
 
 /** The owner's website + Instagram, for the home page links. Either may be unset. */
 export const profile = () =>
