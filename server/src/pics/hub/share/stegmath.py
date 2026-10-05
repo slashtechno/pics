@@ -1,6 +1,9 @@
 """The steganographic engine: each 4x4 tile of the Haar-transformed luminance carries one payload bit in
 its largest singular value (every tile repeats the payload; a majority vote reads it back). Luminance
 because JPEG halves chroma resolution. Behavior edits never go in this file; they go in `hub/share/hidden.py`.
+
+The tile technique (dwtDctSvd) is derived from invisible-watermark, MIT License, Copyright (c) 2021 ShieldMnt;
+the license text is in stegmath.LICENSE next to this file.
 """
 
 import cv2
