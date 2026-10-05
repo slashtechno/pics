@@ -13,13 +13,15 @@ from pics.analysis import faces
 from pics.importer import pipeline
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
-from tests.conftest import OWNER_PW, make_photo, make_raw_for
+from tests.conftest import FACE_MODELS as MODELS
+from tests.conftest import OWNER_PW, make_photo, make_raw_for, needs_exiftool, needs_face_models
 
-# insightface's own sample: a group photo, so no real photos ship with the tests
-MODELS = Path.home() / ".insightface"
+pytestmark = [needs_exiftool, needs_face_models]
+
 T0 = datetime(2026, 10, 3, 18, 0, 0)
 
 
+# insightface's own sample: a group photo, so no real photos ship with the tests
 @pytest.fixture
 def group_photo() -> Image.Image:
     from insightface.data import get_image

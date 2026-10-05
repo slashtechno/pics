@@ -10,7 +10,7 @@ from pics.analysis.metadata import read_metadata
 from pics.analysis.numbers import read_numbers
 from pics.analysis.preview import _owner_file, load_working_image
 from pics.analysis.quality import measure
-from tests.conftest import make_photo, textured_jpeg
+from tests.conftest import make_photo, needs_exiftool, textured_jpeg
 
 T0 = datetime(2026, 10, 3, 12, 0, 0)
 
@@ -66,6 +66,7 @@ def test_pairs_raw_with_jpeg_case_insensitively(tmp_path):
     assert pairs == {"DSC_1": ("DSC_1.JPG", "DSC_1.NEF"), "DSC_2": (None, "DSC_2.nef"), "IMG_3": ("IMG_3.jpeg", None)}
 
 
+@needs_exiftool
 def test_metadata_reads_rating_and_subsecond_time(tmp_path):
     p = make_photo(tmp_path / "a.jpg", when=T0, subsec="038", rating=4, serial="77")
     m = read_metadata([p])[p]

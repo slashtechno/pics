@@ -1,7 +1,6 @@
 """Importer behaviours that the end-to-end import test doesn't reach: starting twice, scanning a card, reindex."""
 
 import threading
-from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
@@ -10,9 +9,8 @@ from pics.config import ImporterSettings
 from pics.importer import app as importer_app
 from pics.importer.hub_client import HubClient
 from pics.importer.reindex import reindex
-from tests.conftest import OWNER_PW, make_photo
-
-MODELS = Path.home() / ".insightface"
+from tests.conftest import FACE_MODELS as MODELS
+from tests.conftest import OWNER_PW, make_photo, needs_exiftool, needs_face_models
 
 
 def importer_client(live_hub, cp_settings, tmp_path) -> TestClient:
@@ -32,6 +30,7 @@ def test_a_second_start_while_one_is_running_is_refused(live_hub, cp_settings, t
         release.set()
 
 
+@needs_exiftool
 def test_scan_counts_what_the_import_would_take(live_hub, cp_settings, tmp_path):
     card = tmp_path / "DCIM"
     make_photo(card / "100NIKON" / "DSC_0001.JPG")
@@ -43,6 +42,8 @@ def test_scan_counts_what_the_import_would_take(live_hub, cp_settings, tmp_path)
     assert r["bytes"] == (card / "100NIKON" / "DSC_0001.JPG").stat().st_size
 
 
+@needs_exiftool
+@needs_face_models
 def test_reindex_rebuilds_events_from_folders_and_leaves_photos_private(live_hub, cp_settings, storage, tmp_path):
     mount = tmp_path / "mount"
     make_photo(mount / "2026-10-03 Championship game" / "DSC_0001.JPG")

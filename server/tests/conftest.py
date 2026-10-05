@@ -3,6 +3,7 @@ delete or overwrite is the safety property the whole app relies on."""
 
 import io
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -26,6 +27,15 @@ from pics.hub.app import create_app, create_guest_app
 from pics.storage import Storage, open_storage
 
 ADMIN_PW, APP_PW, OWNER_PW = "admin-pw", "app-pw", "owner-password-for-tests"
+
+# Tests that read EXIF or recognise faces need these on the machine; without them they skip, not fail.
+# insightface looks for its model at <root>/models/buffalo_l, and downloads it only when asked to run.
+FACE_MODELS = Path.home() / ".insightface"
+needs_exiftool = pytest.mark.skipif(shutil.which("exiftool") is None, reason="exiftool is not installed")
+needs_face_models = pytest.mark.skipif(
+    not (FACE_MODELS / "models" / "buffalo_l").is_dir(),
+    reason=f"face models missing: {FACE_MODELS}/models/buffalo_l (insightface downloads it on first use)",
+)
 
 
 def free_port() -> int:
