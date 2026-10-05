@@ -13,7 +13,7 @@ export const SHORTCUTS: [string, string][] = [
 	['X', 'Reject (both go to trash on apply)'],
 	['U', 'Undecided'],
 	['K', 'Keep this frame (both files), reject the rest of its burst'],
-	['0–5', 'Star rating'],
+	['0–5', 'Star rating (0 clears)'],
 	['S', 'Stage a share change (nothing happens until you apply)'],
 	['A', 'Apply the staged share changes'],
 	['E', 'Download this photo full-res (Google-Photos target)'],

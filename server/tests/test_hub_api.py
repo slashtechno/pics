@@ -46,6 +46,22 @@ def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg",
     return pid
 
 
+def test_both_addresses_are_offered_and_each_resolves(hub, anon, event):
+    """An event has two addresses: the link name (pretty, guessable) and the random token. `share_url`
+    is the one to hand out — the name once there is one — and `token_url` is always the unguessable
+    one, so a poster can carry an address nobody can guess."""
+    token = event["share_url"].rsplit("/", 1)[1]
+    assert event["token_url"].endswith(f"/e/{token}") and event["share_url"] == event["token_url"]
+
+    edited = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "slug": "finals"}).json()
+    assert edited["share_url"].endswith("/e/finals")  # the name becomes the address to hand out
+    assert edited["token_url"].endswith(f"/e/{token}")  # ...and the random one still exists
+
+    # Both resolve to the same event, one by name and one by token (the visibility law in access.py)
+    for address in ("finals", token):
+        assert anon.get(f"/api/share/{address}").json()["name"] == event["name"]
+
+
 def test_every_non_public_route_requires_login(anon):
     checked = 0
     for route, methods in anon.app.openapi()["paths"].items():

@@ -23,7 +23,7 @@
 	let { event = $bindable(), sharedCount, total }: { event: EventOut; sharedCount: number; total: number } = $props();
 
 	let qr = $state('');
-	let copied = $state(false);
+	let copied = $state(''); // the url just copied, so only its own button says so
 	let confirmRotate = $state(false);
 	let showQr = $state(false);
 	let editSlug = $state('');
@@ -72,10 +72,10 @@
 		}
 	}
 
-	async function copy() {
-		await navigator.clipboard.writeText(event.share_url);
-		copied = true;
-		setTimeout(() => (copied = false), 1500);
+	async function copy(url: string) {
+		await navigator.clipboard.writeText(url);
+		copied = url;
+		setTimeout(() => (copied = ''), 1500);
 	}
 </script>
 
@@ -129,6 +129,14 @@
 							onclick={() => (editSlug = randomName(), save({ slug: editSlug }))}
 						><Dices />Random</Button>
 					</div>
+					<p class="text-xs text-muted-foreground">
+						{#if event.slug}
+							Guests reach it at the name above; the random link below keeps working too.
+						{:else}
+							No name yet: guests get the random link below. A name gives them something they can
+							say out loud — but it can be guessed, unlike the random link.
+						{/if}
+					</p>
 					<div class="flex flex-wrap items-center gap-1.5">
 						{#each aliasList as a (a)}
 							<button
@@ -193,10 +201,21 @@
 			</Callout>
 			<Separator />
 			{#if event.visibility === 'private'}<Callout tone="info">Private: links and slugs show nothing.</Callout>{/if}
-			<div class="flex gap-2">
-				<Input readonly value={event.share_url} aria-label="Share link" class="font-mono text-xs" onfocus={(e) => e.currentTarget.select()} />
-				<Button variant="outline" onclick={copy}>{#if copied}<Check />Copied{:else}<Copy />Copy{/if}</Button>
-			</div>
+			{#each [{ label: 'Link', url: event.share_url, note: 'guessable' }, { label: 'Random link', url: event.token_url, note: 'safe to post' }] as addr (addr.label)}
+				<div class="flex gap-2">
+					<Input
+						readonly
+						value={addr.url}
+						aria-label={addr.label}
+						title="{addr.label} ({addr.note})"
+						class="font-mono text-xs"
+						onfocus={(e) => e.currentTarget.select()}
+					/>
+					<Button variant="outline" onclick={() => copy(addr.url)}>
+						{#if copied === addr.url}<Check />Copied{:else}<Copy />Copy{/if}
+					</Button>
+				</div>
+			{/each}
 			{#if qr}
 				<button
 					class="w-36 cursor-zoom-in rounded-lg bg-white p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"

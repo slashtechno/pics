@@ -408,6 +408,10 @@
             "title": "Slug Aliases",
             "type": "string"
           },
+          "token_url": {
+            "title": "Token Url",
+            "type": "string"
+          },
           "undecided_count": {
             "title": "Undecided Count",
             "type": "integer"
@@ -444,6 +448,7 @@
           "hidden_mark",
           "reduce_downloads",
           "share_url",
+          "token_url",
           "photo_count",
           "undecided_count",
           "shared_count",

@@ -78,7 +78,8 @@ class EventOut(BaseModel):
     watermark_instagram: bool
     hidden_mark: bool
     reduce_downloads: bool
-    share_url: str
+    share_url: str  # the address to hand out: the link name once there is one, else the random token
+    token_url: str  # always the random, unguessable link, with or without a link name
     photo_count: int
     undecided_count: int
     shared_count: int
@@ -99,6 +100,7 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         ).all()
     )
     shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
+    token_url = f"{settings.public_url.rstrip('/')}/e/{event.share_token}"
     address = event.slug if event.slug and event.visibility != "private" else event.share_token
     return EventOut(
         id=event.id,
@@ -115,6 +117,7 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,
         share_url=f"{settings.public_url.rstrip('/')}/e/{address}",
+        token_url=token_url,
         photo_count=sum(counts.values()),
         undecided_count=counts.get(Decision.undecided, 0),
         shared_count=shared,
