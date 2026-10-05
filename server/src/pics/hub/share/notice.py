@@ -1,14 +1,7 @@
 """The event notice: the short markdown line under a gallery's title.
 
-One function, and two libraries doing the parts you shouldn't hand-roll — markdown-it parses, nh3
-sanitizes. Two rules hold it together:
-
-- **Raw HTML stays off.** `html=False` makes markdown-it escape anything tag-shaped in the source, so
-  the only tags in the output are ones markdown-it emitted itself. nh3 then keeps just the subset we
-  draw (`p`, `br`, `strong`, `em`, `a`) and http/https/mailto links. `<script>`, `onerror=`,
-  `javascript:` — none of it survives, whatever the notice says.
-- **Nothing is drawn that wasn't whitelisted.** A notice is the owner's text shown to strangers, so
-  the failure mode we accept is "an unsupported tag shows as its text", never "a tag reaches a guest".
+The only owner text a guest page draws as markup: markdown-it with raw HTML off, then an nh3 whitelist
+(`TAGS`, http/https/mailto links). Anything else shows as text. Never render owner text another way.
 """
 
 import nh3

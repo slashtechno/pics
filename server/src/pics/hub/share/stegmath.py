@@ -1,17 +1,6 @@
-"""The steganographic engine: how a payload lives invisibly inside an image's pixels.
-
-Pure math over numpy/OpenCV arrays — no files, no payloads, no JPEG. The behavior around it (which
-photos get marked, what the payload says, how a file is verified) is in `hub/share/hidden.py`; you
-should never need to edit this file to change behavior.
-
-Technique: the image's luminance (Y) channel goes through one Haar wavelet level; every 4x4 tile of
-the result is DCT'd, and its largest singular value is quantized — nudged into bin 0.25 or 0.75 of
-quantization step SCALE — to carry one bit of the payload. Every tile repeats the whole payload, so
-a reader only needs a majority of tiles to agree. Luminance because every JPEG encoder subsamples
-chroma at half resolution, which erases per-tile structure; brightness is always kept whole.
-
-Robust to: JPEG recompression (any quality), chroma subsampling, resizing when read back at the
-marked pixel grid. Defeated by: cropping, screenshots, prints (which also defeat everything).
+"""The steganographic engine: each 4x4 tile of the Haar-transformed luminance carries one payload bit in
+its largest singular value (every tile repeats the payload; a majority vote reads it back). Luminance
+because JPEG halves chroma resolution. Behavior edits never go in this file; they go in `hub/share/hidden.py`.
 """
 
 import cv2
@@ -43,16 +32,16 @@ def stamp(bgr_u8: np.ndarray, bits: list[int]) -> np.ndarray:
     for num, b in _tiles(ca):
         # cv2.dct misreads non-contiguous slices' strides; copy the 4x4 tile
         fb = np.ascontiguousarray(b, dtype=np.float32)
-        u, s, _ = np.linalg.svd(cv2.dct(fb))
+        u, s, vt = np.linalg.svd(cv2.dct(fb))
         s[0] = (s[0] // SCALE + 0.25 + 0.5 * bits[num % len(bits)]) * SCALE
-        b[:, :] = cv2.idct(u @ np.diag(s) @ _)
+        b[:, :] = cv2.idct(u @ np.diag(s) @ vt)
     yuv[:fr, :fc, 0] = np.clip(idwt2((ca, (h_det, v_det, d_det)), "haar"), 0, 255)
     return cv2.cvtColor(yuv, cv2.COLOR_YUV2BGR)
 
 
-def read(bgr_u8: np.ndarray, bit_count: int) -> np.ndarray:
-    """The mark's bits as a majority vote, one vote per tile (tiles repeat the whole payload, so
-    every bit gets ~tiles/bit_count votes). `bgr_u8` must be the shape the mark was stamped at."""
+def read(bgr_u8: np.ndarray, bit_count: int) -> np.ndarray | None:
+    """The mark's bits by majority vote over tiles, or None if the image is too small. `bgr_u8` must be
+    the shape the mark was stamped at."""
     row, col, _ = bgr_u8.shape
     if row * col < MIN_PIXELS:
         return None

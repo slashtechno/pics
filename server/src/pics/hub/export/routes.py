@@ -1,10 +1,9 @@
 """Take photos out of pics: one JPEG, or a zip of many.
 
 `full` is the camera JPEG untouched (the JPEG embedded in the RAW if that's all that was kept):
-full quality, camera tags and capture date intact, never touched by watermarks. `small` is
-REDUCED_EDGE px (docs one number for every reduced copy), camera metadata stripped, the © tag
-added when Artist is set, the event's watermark if it's on, and the event's hidden mark if it's
-on. Rejected photos are never exported.
+full quality, camera tags and capture date intact, never watermarked. `small` is REDUCED_EDGE px
+with camera metadata stripped, the © tag when Artist is set, and the event's watermark and hidden
+mark when they're on. Rejected photos are never exported.
 """
 
 import io
@@ -27,16 +26,14 @@ from pics.hub.deps import get_copyparty, get_settings
 from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
-from pics.hub.photos.routes import get_photo
+from pics.hub.photos.routes import get_live_photo
 from pics.hub.settings_runtime import Runtime, effective
-from pics.hub.share import hidden, identity
-from pics.hub.share.hidden import hidden_payload_for
-from pics.hub.share.render import REDUCED_EDGE, render
-from pics.hub.share.watermark import watermark
+from pics.hub.share.render import REDUCED_EDGE, render_for_event
 
 router = APIRouter(tags=["export"])
 
 Target = Literal["full", "small"]
+MAX_EXPORT_IDS = 5000
 
 
 def _jpeg_bytes(photo: Photo, copyparty: Copyparty) -> bytes:
@@ -56,38 +53,24 @@ def has_exportable_file(photo: Photo) -> bool:
     return bool((jpeg and jpeg.state == FileState.present) or (raw and raw.state == FileState.present))
 
 
-def export_jpeg(
-    photo: Photo,
-    target: Target,
-    copyparty: Copyparty,
-    settings: HubSettings,
-    watermarked: bool,  # named so it can't shadow the watermark() renderer
-    runtime: Runtime,
-    event: Event | None = None,
-) -> bytes:
+def export_jpeg(photo: Photo, target: Target, copyparty: Copyparty, runtime: Runtime, event: Event) -> bytes:
     data = _jpeg_bytes(photo, copyparty)
     if target == "full":
         return data  # untouched: the one copy that keeps the camera's own metadata
-    lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram) if event else []
-    mark = watermark(tuple(lines)) if watermarked else None
-    body = render(open_jpeg(data, REDUCED_EDGE), mark, runtime.artist, reduced=True)
-    if event and event.hidden_mark:
-        body = hidden.embed(body, hidden_payload_for(event))
-    return body
+    return render_for_event(open_jpeg(data, REDUCED_EDGE), event, runtime, reduced=True, hidden_mark=event.hidden_mark)
 
 
 @router.get("/photos/{photo_id}/export/{target}", response_class=Response)
 def export_one(
     target: Target,
-    photo: Photo = Depends(get_photo),
+    photo: Photo = Depends(get_live_photo),
     db: Session = Depends(get_db),
     copyparty: Copyparty = Depends(get_copyparty),
     settings: HubSettings = Depends(get_settings),
 ):
-    event = db.get(Event, photo.event_id)
-    if event.is_canary or photo.decision == Decision.reject:
+    if photo.decision == Decision.reject:
         raise HTTPException(404, "No such photo")
-    body = export_jpeg(photo, target, copyparty, settings, event.watermark, effective(db, settings), event)
+    body = export_jpeg(photo, target, copyparty, effective(db, settings), photo.event)
     return Response(
         body, media_type="image/jpeg", headers={"Content-Disposition": f'attachment; filename="{photo.stem}.jpg"'}
     )
@@ -121,7 +104,6 @@ def _zip(
     photos: list[Photo],
     target: Target,
     copyparty: Copyparty,
-    settings: HubSettings,
     event: Event,
     runtime: Runtime,
 ) -> Iterator[bytes]:
@@ -132,7 +114,7 @@ def _zip(
                 continue  # still uploading (rare: the route pre-filtered); a dead photo must not kill the zip
             name = f"{photo.stem}.jpg" if f"{photo.stem}.jpg" not in used else f"{photo.stem}-{photo.id}.jpg"
             used.add(name)
-            zf.writestr(name, export_jpeg(photo, target, copyparty, settings, event.watermark, runtime, event))
+            zf.writestr(name, export_jpeg(photo, target, copyparty, runtime, event))
             raw = photo.file("raw")
             if target == "full" and raw and raw.state == FileState.present:
                 zf.writestr(f"raw/{raw.name}", copyparty.read(raw.path))  # full-quality zips archive the RAWs
@@ -153,7 +135,10 @@ def export_many(
     """A zip of the event's photos rated at least `min_rating`, or of the comma-separated `ids`."""
     query = select(Photo).where(Photo.event_id == event.id, Photo.decision != Decision.reject)
     if ids:
-        query = query.where(Photo.id.in_([int(i) for i in ids.split(",") if i.isdigit()]))
+        parts = ids.split(",")
+        if len(parts) > MAX_EXPORT_IDS:
+            raise HTTPException(422, f"At most {MAX_EXPORT_IDS} ids per export")
+        query = query.where(Photo.id.in_([int(i) for i in parts if re.fullmatch(r"[0-9]{1,18}", i)]))
     photos = list(
         db.scalars(
             query.where(Photo.rating >= min_rating).options(selectinload(Photo.files)).order_by(Photo.captured_at)
@@ -166,7 +151,7 @@ def export_many(
         raise HTTPException(404, "None of those photos are on the NAS yet — wait for the upload")
     filename = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{event.name}-{target}").strip("-") + ".zip"
     return StreamingResponse(
-        _zip(photos, target, copyparty, settings, event, effective(db, settings)),
+        _zip(photos, target, copyparty, event, effective(db, settings)),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

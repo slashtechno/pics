@@ -8,9 +8,12 @@ import io
 
 from PIL import Image
 
-REDUCED_EDGE = 2400  # the long edge of every reduced copy pics makes: guest downloads AND small exports.
-# One source of truth for the whole app: at this size the compression and the embedded-JPEG fallback
-# are indistinguishable from the original at a glance (docs/storage.md).
+from pics.hub.events.models import Event
+from pics.hub.settings_runtime import Runtime
+from pics.hub.share import hidden, identity
+from pics.hub.share.watermark import watermark
+
+REDUCED_EDGE = 2400  # long edge of every reduced copy: guest downloads and small exports (docs/storage.md)
 REDUCED_QUALITY, FULL_QUALITY = 85, 95
 MARK_WIDTH = 0.18  # watermark width as a share of the photo's width
 MARK_MARGIN = 0.02  # gap to the bottom-right corner, as a share of the photo's width
@@ -28,6 +31,14 @@ def render(img: Image.Image, mark: Image.Image | None, artist: str, reduced: boo
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=REDUCED_QUALITY if reduced else FULL_QUALITY, optimize=True, exif=exif.tobytes())
     return buf.getvalue()
+
+
+def render_for_event(img: Image.Image, event: Event, runtime: Runtime, reduced: bool, hidden_mark: bool) -> bytes:
+    """`render` with the event's watermark and identity lines, plus its hidden mark when `hidden_mark`."""
+    lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram)
+    mark = watermark(tuple(lines)) if event.watermark else None
+    body = render(img, mark, runtime.artist, reduced)
+    return hidden.embed(body, hidden.payload_for(event.id, event.folder)) if hidden_mark else body
 
 
 def _stamp(img: Image.Image, mark: Image.Image) -> Image.Image:

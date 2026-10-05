@@ -1,18 +1,8 @@
-"""Photo order — one place, because "best first" has to mean the same thing to the owner's grid, a
-guest's gallery, and anything added later.
+"""The one definition of photo order, for the owner's grid and a guest's gallery.
 
-Two orders, named once:
-
-- `time` — capture order. Also the order everything is *fetched* in, because bursts are found by
-  adjacency (analysis/bursts.py) and frames have to be handed over in the order they were shot.
-- `best` — stars high to low, photos with no stars last, ties in capture order: the picks lead the
-  gallery and the undecided tail reads as a sequence.
-
-`best` is applied in Python rather than as `ORDER BY rating` for one reason: **a burst is one tile**.
-Sorting rows by rating would scatter a burst's frames through the list, and the grid — which collapses
-consecutive frames of a burst into a single tile — would quietly show them as separate tiles. So a
-burst sorts as one unit, by its best frame: the frame whose stars the tile displays. Where bursts are
-not tiles (a guest's gallery is flat) each photo sorts on its own.
+`time` is capture order (also the fetch order: bursts are found by adjacency). `best` is stars high to
+low, unrated last, ties in capture order; a burst sorts as one unit by its best frame so the grid's burst
+tile stays whole.
 """
 
 from typing import Literal

@@ -1,10 +1,5 @@
-"""The visible watermark: the owner's identity lines (hub/share/identity.py), stamped on copies.
-
-One transparent PNG, so it scales onto a photo as a single unit. Typography: Pillow's bundled
-Aileron (a Helvetica-like grotesque that needs no font file and no system fonts), letter-spaced,
-with a hairline dark outline so it stays readable on a bright sky and a softly blurred shadow so it
-sits on the photo rather than on top of it. Lines are centred on each other, in display form —
-`example.com`, `@you` — never a scheme or a domain prefix.
+"""The visible watermark: the owner's identity lines (hub/share/identity.py) as one transparent PNG that
+scales onto a photo, drawn in Pillow's bundled font so it needs no font files.
 """
 
 from functools import lru_cache

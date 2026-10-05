@@ -23,8 +23,7 @@ class Event(Base):
     name: Mapped[str]
     date: Mapped[date]
     folder: Mapped[str] = mapped_column(unique=True)  # copyparty path new uploads go to
-    # One link per event. The column keeps its pre-merge name: SQLite can't drop a UNIQUE column in
-    # place, and rebuilding `events` means dropping a table `photos` cascades from. See the migration.
+    # The column is still named share_token: SQLite can't rename a UNIQUE column without rebuilding `events`.
     address: Mapped[str] = mapped_column("share_token", unique=True, default=new_address)
     visibility: Mapped[str] = mapped_column(default="private")  # private | link | discoverable; the access law is share/access.py
     gallery: Mapped[bool] = mapped_column(default=False)  # strangers can browse every shared photo, not just matches
@@ -44,3 +43,7 @@ class Event(Base):
     photos: Mapped[list["Photo"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    def alias_set(self) -> set[str]:
+        """The `aliases` CSV as a set."""
+        return {a for a in self.aliases.split(",") if a}

@@ -1,10 +1,10 @@
 import re
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -24,8 +24,11 @@ from pics.hub.trash.plan import Move, make_plan, trash_path
 router = APIRouter(prefix="/events", tags=["events"])
 
 
+EventName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]  # delete asks you to retype it
+
+
 class EventIn(BaseModel):
-    name: str
+    name: EventName
     date: date
     folder: str | None = Field(None, pattern=r"^[^/\\]+$")  # existing folder name in the photos volume (reindex)
 
@@ -34,7 +37,7 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 
 class EventPatch(BaseModel):
-    name: str | None = None
+    name: EventName | None = None
     visibility: Literal["private", "link", "discoverable"] | None = None
     address: str | None = None  # the one link; "" asks for a fresh random one
     aliases: str | None = None  # csv of addresses that still work; "" clears them all
@@ -53,17 +56,9 @@ def _names_taken(db: Session, exclude: Event | None = None) -> set[str]:
     """Every address and alias every *other* event claims. One namespace, so a name can only belong to
     one event: a rename can't quietly steal another event's link, and an alias can't shadow one."""
     names = set()
-    for address, aliases in db.execute(select(Event.address, Event.aliases)):
-        names |= {address} | {a for a in aliases.split(",") if a}
-    return names - ({exclude.address} | _aliases(exclude) if exclude else set())
-
-
-def _aliases(event: Event) -> set[str]:
-    """The event's aliases as a set, from the plain CSV the column holds."""
-    return {a for a in event.aliases.split(",") if a}
-
-
-
+    for other in db.scalars(select(Event)):
+        names |= {other.address} | other.alias_set()
+    return names - ({exclude.address} | exclude.alias_set() if exclude else set())
 
 
 class EventOut(BaseModel):
@@ -96,6 +91,10 @@ def get_event(event_id: int, db: Session = Depends(get_db)) -> Event:
     if not event or event.is_canary or event.deleted:
         raise HTTPException(404, "No such event")
     return event
+
+
+def event_photos(db: Session, event: Event) -> list[Photo]:
+    return list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
 
 
 def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
@@ -175,6 +174,37 @@ def read_event(
     return _out(event, db, settings)
 
 
+def _set_links(event: Event, db: Session, links: dict[str, str]) -> None:
+    """Apply a typed `address` and/or `aliases`. One namespace: names the owner types must be
+    link-shaped and free; every value the event answered to before keeps working, as an alias the owner
+    can delete to revoke a link."""
+    typed_address = (links.get("address") or "").strip().lower()
+    typed_aliases = {a.strip().lower() for a in (links.get("aliases") or "").split(",") if a.strip()}
+    for name in ({typed_address} if typed_address else set()) | typed_aliases:
+        if not SLUG.fullmatch(name):
+            raise HTTPException(422, f"'{name}' isn't a valid link: lowercase letters, digits, dashes")
+    address = typed_address or (new_address() if "address" in links else event.address)
+    aliases = typed_aliases if "aliases" in links else event.alias_set()
+    clash = ({address} | aliases) & _names_taken(db, exclude=event)
+    if clash:
+        raise HTTPException(409, f"'{clash.pop()}' is already in use by another event")
+    aliases -= {address}  # an alias promoted back to being the address is no longer an alias
+    if event.address and address != event.address:
+        aliases.add(event.address)  # not validated: whatever the address already was, random string included
+    event.address, event.aliases = address, ",".join(sorted(aliases))
+
+
+def _set_cover(event: Event, db: Session, photo_id: int) -> None:
+    """0 is the sentinel for automatic: exclude_none means a PATCH body can never carry a null."""
+    picked = photo_id or None
+    mine = select(Photo.id).where(Photo.id == picked, Photo.event_id == event.id)
+    if picked and not db.scalar(mine):
+        raise HTTPException(422, "That photo isn't in this event")
+    if picked and not db.scalar(mine.where(visible())):
+        raise HTTPException(422, "A cover has to be a photo guests can see — share it first")
+    event.cover_photo_id = picked
+
+
 @router.patch("/{event_id}")
 def update_event(
     body: EventPatch,
@@ -183,40 +213,13 @@ def update_event(
     settings: HubSettings = Depends(get_settings),
 ) -> EventOut:
     patch = body.model_dump(exclude_none=True)
-    if "address" in patch or "aliases" in patch:
-        # One namespace: names the owner types must be link-shaped and free; every value the event
-        # answered to before keeps working, as an alias the owner can delete to revoke a link.
-        typed = {}
-        if "address" in patch:
-            typed["address"] = (patch.get("address") or "").strip().lower()
-        if "aliases" in patch:
-            typed["aliases"] = {a.strip().lower() for a in (patch.get("aliases") or "").split(",") if a.strip()}
-        for name in ({typed["address"]} if typed.get("address") else set()) | typed.get("aliases", set()):
-            if not SLUG.fullmatch(name):
-                raise HTTPException(422, f"'{name}' isn't a valid link: lowercase letters, digits, dashes")
-
-        address = typed.get("address") or (new_address() if "address" in patch else event.address)
-        aliases = typed["aliases"] if "aliases" in patch else _aliases(event)
-        clash = ({address} | aliases) & _names_taken(db, exclude=event)
-        if clash:
-            raise HTTPException(409, f"'{clash.pop()}' is already in use by another event")
-        aliases -= {address}  # an alias promoted back to being the address is no longer an alias
-        if event.address and address != event.address:
-            # Not validated: this is whatever the address already was, generated random string included
-            aliases.add(event.address)
-        event.address, event.aliases = address, ",".join(sorted(aliases))
+    links = {k: patch.pop(k) for k in ("address", "aliases") if k in patch}
+    if links:
+        _set_links(event, db, links)
     if "cover_photo_id" in patch:
-        # 0 is the sentinel for automatic: exclude_none means a PATCH body can never carry a null.
-        picked = patch.pop("cover_photo_id") or None
-        mine = select(Photo.id).where(Photo.id == picked, Photo.event_id == event.id)
-        if picked and not db.scalar(mine):
-            raise HTTPException(422, "That photo isn't in this event")
-        if picked and not db.scalar(mine.where(visible())):
-            raise HTTPException(422, "A cover has to be a photo guests can see — share it first")
-        event.cover_photo_id = picked
-    for field, value in patch.items():
-        if field not in ("address", "aliases"):
-            setattr(event, field, value)
+        _set_cover(event, db, patch.pop("cover_photo_id"))
+    for field, value in patch.items():  # what is left is plain columns
+        setattr(event, field, value)
     db.commit()
     return _out(event, db, settings)
 
@@ -227,7 +230,7 @@ def new_random_address(
 ) -> EventOut:
     """Hand the event a fresh random address. The old one keeps working as an alias: delete that alias
     (a PATCH) to lock it out. Nothing is lost by pressing this, which is the point."""
-    event.aliases = ",".join(sorted(_aliases(event) | {event.address}))
+    event.aliases = ",".join(sorted(event.alias_set() | {event.address}))
     event.address = new_address()
     db.commit()
     return _out(event, db, settings)
@@ -250,9 +253,9 @@ def delete_event(
     hourly purge deletes them for good when their grace ends -- that purge also finishes the event
     (rows, previews, share link). The gallery is hidden from everyone starting at the delete.
     `confirmed` must spell the event's name. Safe to re-run after a crash at any step."""
-    if confirmed != event.name:
+    if not confirmed or confirmed != event.name:
         raise HTTPException(400, f'Type the event name (“{event.name}”) to confirm deleting it')
-    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
+    photos = event_photos(db, event)
     pending = sum(1 for p in photos for f in p.files if f.state == FileState.pending)
     if pending:
         raise HTTPException(409, f"{pending} files are still uploading; let the import finish, then try again")
@@ -298,13 +301,14 @@ class DroppedPending(BaseModel):
     event_gone: bool  # nothing was left, so the event's row went too
 
 
-def _pending_by_arrival(event: Event, db: Session, copyparty: Copyparty) -> tuple[list[PhotoFile], dict[str, str]]:
+def _pending_by_arrival(
+    event: Event, photos: list[Photo], copyparty: Copyparty
+) -> tuple[list[PhotoFile], dict[int, str]]:
     """The event's pending files, split by whether their bytes are in the event's folders. "Pending"
     means only "not yet marked": a crash between an upload and its mark leaves a file both present
     and pending. Lookup by (name, size) anywhere in those folders — the importer's clash renames and
     sub-folders both make exact paths unreliable. A file still in `_incoming` is not counted: either
     the importer owns it (it will finish the move and the mark) or the sweep takes it as junk."""
-    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
     pending = [f for p in photos for f in p.files if f.state == FileState.pending]
     on_nas = {}
     for path, size in copyparty.walk(event.folder):
@@ -317,6 +321,14 @@ def _pending_by_arrival(event: Event, db: Session, copyparty: Copyparty) -> tupl
     return pending, arrived
 
 
+def _left_with_files(p: Photo, arrived: dict[int, str]) -> bool:
+    """Whether the forget leaves this photo with any file row at all: arrived pending files become
+    present, everything present/trashed just stays, so only a photo whose every row is a forgotten
+    pending file goes away."""
+    rows = [f for f in p.files if f.state != FileState.deleted]
+    return any(f.id in arrived or f.state in (FileState.present, FileState.trashed) for f in rows)
+
+
 @router.get("/{event_id}/pending")
 def forecast_pending(
     event: Event = Depends(get_event),
@@ -326,21 +338,12 @@ def forecast_pending(
     """What Forget the unfinished uploads will do: `arrived` files are adopted, `forgotten` are
     dropped, and `doomed` lists the photos that would be left with no files at all (names, so the
     owner consents knowingly)."""
-    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
-    pending, arrived = _pending_by_arrival(event, db, copyparty)
+    photos = event_photos(db, event)
+    pending, arrived = _pending_by_arrival(event, photos, copyparty)
     if not pending:
         raise HTTPException(404, "No unfinished uploads in this event")
-    pending_ids = {f.id for f in pending}
-    doomed = [p.stem for p in photos if not _left_with_files(p, pending_ids, arrived)]
-    return PendingForecast(arrived=len(arrived), forgotten=len(pending_ids) - len(arrived), doomed=doomed)
-
-
-def _left_with_files(p: Photo, pending_ids: set[int], arrived: dict[int, str]) -> bool:
-    """Whether the forget leaves this photo with any file row at all: arrived pending files become
-    present, everything present/trashed just stays, so only a photo whose every row is a forgotten
-    pending file goes away."""
-    rows = [f for f in p.files if f.state != FileState.deleted]
-    return any(f.id in arrived or f.state in (FileState.present, FileState.trashed) for f in rows)
+    doomed = [p.stem for p in photos if not _left_with_files(p, arrived)]
+    return PendingForecast(arrived=len(arrived), forgotten=len(pending) - len(arrived), doomed=doomed)
 
 
 @router.delete("/{event_id}/pending")
@@ -356,8 +359,8 @@ def drop_pending_uploads(
     with its previews, along with an event left empty. Safe to run while an import is still
     uploading: in-flight files are either already on the NAS (adopted) or genuinely absent (and if
     one lands later, the importer reports its mark landing in a gone row)."""
-    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
-    pending, arrived = _pending_by_arrival(event, db, copyparty)
+    photos = event_photos(db, event)
+    pending, arrived = _pending_by_arrival(event, photos, copyparty)
     if not pending:
         raise HTTPException(404, "No unfinished uploads in this event")
     out = DroppedPending(adopted=len(arrived), dropped_files=0, dropped_photos=0, event_gone=False)
@@ -384,21 +387,30 @@ def drop_pending_uploads(
     return out
 
 
+class RestoredEventOut(EventOut):
+    errors: list[str]  # files that couldn't come back; if any, the gallery stays deleted so you can retry
+
+
 @router.post("/{event_id}/restore")
 def restore_event(
     event_id: int,
     db: Session = Depends(get_db),
     copyparty: Copyparty = Depends(get_copyparty),
     settings: HubSettings = Depends(get_settings),
-) -> EventOut:
+) -> RestoredEventOut:
     """Undelete a gallery while its files still wait in the trash: the files its decisions say to
-    keep come back out; rejected photos stay trashed on their own schedule."""
+    keep come back out; rejected photos stay trashed on their own schedule. The gallery stays deleted
+    until every kept file is back."""
     event = db.get(Event, event_id)
     if not event or event.is_canary or not event.deleted:
         raise HTTPException(404, "No such deleted event")
-    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
-    plan = make_plan(photos, copyparty.root, copyparty.trash_root)
-    _, restored, _ = execute_moves([m for m in plan.moves if not m.to_trash], db, copyparty)
-    event.deleted = False
-    db.commit()
-    return _out(event, db, settings)
+    photos = event_photos(db, event)
+
+    def to_restore():
+        return [m for m in make_plan(photos, copyparty.root, copyparty.trash_root).moves if not m.to_trash]
+
+    _, _, errors = execute_moves(to_restore(), db, copyparty)
+    if not to_restore():
+        event.deleted = False
+        db.commit()
+    return RestoredEventOut(**_out(event, db, settings).model_dump(), errors=errors)

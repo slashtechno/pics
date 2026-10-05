@@ -8,13 +8,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from pics.analysis.bursts import Frame, group
-from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews
 from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
+from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.share.access import may_a_guest_see
 
 router = APIRouter(tags=["photos"])
@@ -64,6 +64,17 @@ def get_photo(photo_id: int, db: Session = Depends(get_db)) -> Photo:
     if not photo:
         raise HTTPException(404, "No such photo")
     return photo
+
+
+def require_live(photo: Photo) -> Photo:
+    """Photos of a deleted or canary event are read-only; every write and export goes through here."""
+    if photo.event.deleted or photo.event.is_canary:
+        raise HTTPException(404, "No such photo")
+    return photo
+
+
+def get_live_photo(photo: Photo = Depends(get_photo)) -> Photo:
+    return require_live(photo)
 
 
 @router.get("/events/{event_id}/photos")
@@ -132,7 +143,7 @@ def _change(photo: Photo, patch: PhotoPatch) -> str | None:
 
 
 @router.patch("/photos/{photo_id}", status_code=204)
-def update_photo(body: PhotoPatch, photo: Photo = Depends(get_photo), db: Session = Depends(get_db)) -> None:
+def update_photo(body: PhotoPatch, photo: Photo = Depends(get_live_photo), db: Session = Depends(get_db)) -> None:
     if error := _change(photo, body):
         raise HTTPException(400, error)
     db.commit()
@@ -147,6 +158,8 @@ class BulkResult(BaseModel):
 def bulk_update(body: BulkPatch, db: Session = Depends(get_db)) -> BulkResult:
     patch = PhotoPatch(decision=body.decision, shared=body.shared)
     photos = db.scalars(select(Photo).where(Photo.id.in_(body.photo_ids)).options(selectinload(Photo.files))).all()
+    for p in photos:
+        require_live(p)
     skipped = sum(_change(p, patch) is not None for p in photos)
     db.commit()
     return BulkResult(changed=len(photos) - skipped, skipped=skipped)

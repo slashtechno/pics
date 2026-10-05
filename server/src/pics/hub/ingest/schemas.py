@@ -5,7 +5,9 @@ from datetime import datetime
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+EMBEDDING_BYTES = 512 * 4  # float32[512]
 
 
 class FileIn(BaseModel):
@@ -20,6 +22,17 @@ class FaceIn(BaseModel):
     box: tuple[float, float, float, float]
     score: float
     embedding_b64: str  # float32[512], base64: exact and a third the size of a JSON float list
+
+    @field_validator("embedding_b64")
+    @classmethod
+    def _is_512_float32s(cls, value: str) -> str:
+        try:
+            raw = base64.b64decode(value, validate=True)
+        except ValueError:
+            raise ValueError("embedding_b64 is not base64") from None
+        if len(raw) != EMBEDDING_BYTES:
+            raise ValueError(f"embedding_b64 must decode to {EMBEDDING_BYTES} bytes (float32[512]), got {len(raw)}")
+        return value
 
     @classmethod
     def encode(cls, box, score: float, embedding: np.ndarray) -> "FaceIn":

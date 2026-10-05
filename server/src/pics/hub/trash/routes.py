@@ -9,15 +9,15 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
 from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event
-from pics.hub.events.routes import get_event
-from pics.hub.photos.models import FileState, Photo, PhotoFile
+from pics.hub.events.routes import event_photos, get_event
+from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.settings_runtime import effective
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Plan, make_plan
@@ -63,8 +63,7 @@ class EmptyOut(BaseModel):
 
 
 def _plan(event: Event, db: Session, copyparty: Copyparty) -> Plan:
-    photos = db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))).all()
-    return make_plan(list(photos), copyparty.root, copyparty.trash_root)
+    return make_plan(event_photos(db, event), copyparty.root, copyparty.trash_root)
 
 
 @router.get("/events/{event_id}/plan")
@@ -90,8 +89,8 @@ def apply_plan(
     plan = _plan(event, db, copyparty)
     if (plan.trash_count, plan.restore_count) != (body.trash_count, body.restore_count):
         raise HTTPException(409, "The plan changed since you reviewed it. Review it again.")
-    trashed, restored, errors = execute_moves(plan.moves, db, copyparty)
-    return ApplyOut(trashed=trashed, restored=restored, errors=errors)
+    trashed_n, restored, errors = execute_moves(plan.moves, db, copyparty)
+    return ApplyOut(trashed=trashed_n, restored=restored, errors=errors)
 
 
 @router.get("/trash")

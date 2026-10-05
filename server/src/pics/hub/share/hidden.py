@@ -1,18 +1,7 @@
 """The hidden ownership mark: which photos get marked, what the fingerprint says, how to verify it.
 
-The pixel math is `stegmath.py` — behavior edits never go there. What you can change here:
-
-- who gets marked: the share route marks *guest downloads* when that event has `hidden_mark` on
-- what it says: `payload_for` — always re-derivable (`pics reindex` rebuilds folders → hashes)
-- where it lives in a JPEG: `embed` (render quality, subsampling) and `extract`
-- how a file is matched to an event: `match` (size search + Hamming tolerance)
-
-Survives social re-uploads of marked downloads (recompression, their resize, 4:2:0 — measured on
-real photos: 0 flipped bits). Dies to screenshots, crops, rotations, and even small
-contrast/saturation edits — the grid or its quantization shifts. Determined editing defeats it;
-research-grade neural watermarks (ROBIN, InvisMark) survive that but are ML models — out of scope.
-The visible watermark stays the deterrent; this is the evidence for a takedown.
-Tests: tests/test_hidden_mark.py.
+Pixel math is `stegmath.py`; behavior edits go here. The mark survives recompression and resizing,
+not screenshots or crops (docs/security.md). Tests: tests/test_hidden_mark.py.
 """
 
 import hashlib
@@ -33,11 +22,6 @@ SEARCH_LONG_EDGES = (2048, 2400, 1920, 1620, 1440, 1350, 1280, 1080, 1024)
 
 def payload_for(event_id: int, folder: str) -> str:
     return f"pw1-{event_id:04x}-{hashlib.sha256(folder.encode()).hexdigest()[:8]}"
-
-
-def hidden_payload_for(event) -> str:
-    """The payload for an Event row; events pass themselves in."""
-    return payload_for(event.id, event.folder)
 
 
 def embed(jpeg: bytes, payload: str) -> bytes:
@@ -75,7 +59,7 @@ def match(jpeg: bytes, expected: list[tuple[str, str]]) -> tuple[str, str, int] 
     return None
 
 
-def _bits_at(pil_img: Image, width: int, height: int) -> np.ndarray | None:
+def _bits_at(pil_img: Image.Image, width: int, height: int) -> np.ndarray | None:
     """Read the mark's bits at one exact pixel size — the tile grid only aligns at the size the
     image was marked at."""
     scaled = pil_img.resize((width, height)) if pil_img.size != (width, height) else pil_img  # bicubic: gentler on the bins

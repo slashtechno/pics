@@ -17,6 +17,7 @@ from pics.config import HubSettings
 from pics.copyparty import Copyparty, CopypartyError, join
 from pics.hub.deps import Previews
 from pics.hub.events.models import Event
+from pics.hub.events.routes import event_photos
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.settings_runtime import effective
 
@@ -67,13 +68,17 @@ def sweep_incoming(copyparty: Copyparty, now: datetime | None = None, older_than
         src = join(folder, f["name"])
         original = Path(f["name"])
         for attempt in range(20):
-            dest = join(copyparty.trash_root, INCOMING, original.name if not attempt else f"{original.stem}-{attempt}{original.suffix}")
+            name = original.name if not attempt else f"{original.stem}-{attempt}{original.suffix}"
+            dest = join(copyparty.trash_root, INCOMING, name)
             try:
                 copyparty.move(src, dest)
                 moved += 1
                 break
-            except CopypartyError:
-                continue  # that destination name is taken; next suffix
+            except CopypartyError as e:
+                if copyparty.exists(dest):
+                    continue  # that destination name is taken; next suffix
+                log.warning("sweep: could not move %s: %s; leaving it for the next sweep", src, e)
+                break
         else:
             log.error("sweep: no free name for %s in the trash; leaving it for the next sweep", src)
     return moved
@@ -100,12 +105,26 @@ def forget_finished_galleries(db: Session, previews: Previews) -> None:
     it's never seen here."""
     events = db.scalars(select(Event).where(Event.deleted.is_(True)))
     for event in events:
-        photos = db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))).all()
+        photos = event_photos(db, event)
         if any(f.state != FileState.deleted for p in photos for f in p.files):
             continue  # present or trashed files are still restorable / still waiting (pending)
         previews.delete([p.id for p in photos])
         db.delete(event)  # photos, files, faces, numbers cascade
         db.commit()
+
+
+def purge_cycle(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, settings: HubSettings) -> None:
+    """One hourly pass; files that couldn't be deleted are logged and retried on the next pass."""
+    with sessions() as db:
+        days = effective(db, settings).trash_days
+        if days > 0:
+            _, errors = purge(db, copyparty, previews, trashed(db, datetime.now() - timedelta(days=days)))
+            _, junk_errors = purge_incoming_junk(copyparty, days=days)
+            for error in errors + junk_errors:
+                log.warning("purge: %s", error)
+        # Runs even with the purge off: a hand-emptied trash still needs its deleted galleries finished.
+        forget_finished_galleries(db, previews)
+    sweep_incoming(copyparty)
 
 
 def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, settings: HubSettings) -> None:
@@ -116,14 +135,7 @@ def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Preview
     def loop():
         while True:
             try:
-                with sessions() as db:
-                    days = effective(db, settings).trash_days
-                    if days > 0:
-                        purge(db, copyparty, previews, trashed(db, datetime.now() - timedelta(days=days)))
-                        purge_incoming_junk(copyparty, days=days)
-                    forget_finished_galleries(db, previews)  # runs even with the purge off: a hand-
-                    # emptied trash still needs to finish its deleted galleries (rows die after files)
-                sweep_incoming(copyparty)
+                purge_cycle(sessions, copyparty, previews, settings)
             except Exception:  # the NAS being briefly down must not kill the purger for good
                 log.exception("trash purge failed; retrying in an hour")
             time.sleep(CHECK_EVERY_S)

@@ -1,17 +1,7 @@
-"""The one place that decides what a stranger may see.
-
-An event's `visibility` is one of:
-
-- `private`: nothing is visible to anyone, in any way — even a valid link, even shared photos.
-- `link`: only people holding the address see the shared photos. An event has exactly one address
-  (Event.address): random when it was created, renameable to a name the owner picks, and anyone
-  holding it gets in. It is guessable the moment it stops being the generated random string, which is
-  the owner's trade to make. Addresses it used to have stay in Event.aliases and keep working, so a
-  link already handed out doesn't die by accident; deleting an alias is how it is revoked.
-- `discoverable`: exactly `link`, plus the event is listed on the home page (`/api/discoverable`).
-
-Within a visible event, a stranger sees a photo only if the owner shared it and it isn't rejected.
-Photo ids are sequential, so a photo is addressed only by a signed token from a search result.
+"""The one place that decides what a stranger may see: `private` shows nothing to anyone (even with a
+valid link); `link` shows the shared photos to whoever holds the address or an alias; `discoverable` is
+`link` plus a listing on the home page. A guest sees a photo only if it is shared and not rejected.
+Photos are addressed by signed token, never by their sequential id. Rationale: docs/security.md.
 """
 
 from fastapi import HTTPException
@@ -72,11 +62,6 @@ def public_photo(db: Session, security: SecurityLog, ip: str, secret: str, event
         security.record("bad_token", ip, "photo link")
         raise HTTPException(404, "This photo link expired. Search again.") from None
     photo = db.get(Photo, photo_id)
-    if (
-        event_id != event.id
-        or not photo
-        or photo.event_id != event.id
-        or not (photo.shared and photo.decision != Decision.reject)
-    ):
+    if event_id != event.id or not photo or photo.event_id != event.id or not may_a_guest_see(photo):
         raise HTTPException(404, "Photo not found")
     return photo

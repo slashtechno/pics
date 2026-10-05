@@ -31,12 +31,10 @@ from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.ratelimit import client_ip
 from pics.hub.security.log import SecurityLog
 from pics.hub.settings_runtime import effective
-from pics.hub.share import hidden, identity
-from pics.hub.share.access import photo_token, public_event, public_photo, visible
-from pics.hub.share.hidden import hidden_payload_for
+from pics.hub.share import access, identity
+from pics.hub.share.access import public_event, public_photo, visible
 from pics.hub.share.notice import notice_html
-from pics.hub.share.render import REDUCED_EDGE, render
-from pics.hub.share.watermark import watermark
+from pics.hub.share.render import REDUCED_EDGE, render_for_event
 
 router = APIRouter(prefix="/share/{address}", tags=["share"])
 
@@ -72,7 +70,7 @@ def shared_event(
 def _result(photos: list[Photo], secret: str, scores: dict[int, float] | None = None) -> SearchResult:
     return SearchResult(
         photos=[
-            SharePhoto(token=photo_token(secret, p), score=round(scores[p.id], 3) if scores else None) for p in photos
+            SharePhoto(token=access.photo_token(secret, p), score=round(scores[p.id], 3) if scores else None) for p in photos
         ]
     )
 
@@ -211,12 +209,14 @@ def photo_image(
         return Response(previews.path(photo.id, "thumb").read_bytes(), media_type="image/jpeg", headers=headers)
     reduced = variant != "download" or event.reduce_downloads
     runtime = effective(db, settings)
-    lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram)
-    mark = watermark(tuple(lines)) if event.watermark else None
-    body = render(_share_source(photo, variant, copyparty, previews, reduced), mark, runtime.artist, reduced)
+    body = render_for_event(
+        _share_source(photo, variant, copyparty, previews, reduced),
+        event,
+        runtime,
+        reduced,
+        hidden_mark=variant == "download" and event.hidden_mark,
+    )
     if variant == "download":
-        if event.hidden_mark:
-            body = hidden.embed(body, hidden_payload_for(event))
         security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'
     return Response(body, media_type="image/jpeg", headers=headers)
@@ -271,7 +271,7 @@ def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = D
         out.append(
             DiscoverableEvent(
                 address=event.address, name=event.name, date=event.date, photos=count,
-                cover=photo_token(secret, cover) if cover else None,
+                cover=access.photo_token(secret, cover) if cover else None,
             )
         )
     return out
