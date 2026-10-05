@@ -60,7 +60,7 @@ Other defences: strict security headers and a hash-based CSP (from the SvelteKit
 
 Reading is deliberately not limited. A thumbnail is a file off disk and everyone on one wifi shares a public IP, so a limit there protects nothing and refuses a whole room. The guest page sends one press per download, and an image that fails retries twice before giving up.
 
-Limits count per client IP. Behind the Cloudflare tunnel the real address is in `cf-connecting-ip`. The hub trusts that header only when the connection comes from loopback or a private address (the tunnel); from any other peer it is ignored, so someone who can reach the owner port can't forge it to dodge the login limit.
+Limits count per client IP. Behind the Cloudflare tunnel the real address is in `cf-connecting-ip`, and only the guest app (the one the tunnel connects to) reads it, and only from a loopback or private peer. The owner app never reads it: anyone on the LAN or tailnet can send that header, so it counts the socket address, and a forged header can't dodge the login limit. The security log records the same address.
 
 ## Alerts
 

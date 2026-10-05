@@ -34,7 +34,7 @@ For frontend work, `bun run dev` in `web/` serves the pages with live reload aga
 
 ## Tests
 
-`uv run --project server pytest` runs the server suite; tests start their own copyparty, and the end-to-end ones also need exiftool and the face model. In `web/`, `bun test` runs the pure-logic tests and `bun run check` type-checks. `uv run --project server pics gen` regenerates docs/config.md and the API schemas after changing settings or routes; a test fails if you forget.
+`uv run --project server pytest` runs the server suite; tests start their own copyparty, and the end-to-end ones also need exiftool and the face model (without them those tests are skipped, with the reason shown by `pytest -rs`). In `web/`, `bun test` runs the pure-logic tests and `bun run check` type-checks. `uv run --project server pics gen` regenerates docs/config.md and the API schemas after changing settings or routes; a test fails if you forget.
 
 ## Docs
 
