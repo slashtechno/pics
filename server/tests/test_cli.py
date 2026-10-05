@@ -5,6 +5,7 @@ import sqlite3
 import pytest
 
 from pics import main
+from pics.hub import backup
 
 
 def test_snapshot_and_verify_refuse_a_missing_database(hub_settings, tmp_path, monkeypatch):
@@ -17,8 +18,6 @@ def test_snapshot_and_verify_refuse_a_missing_database(hub_settings, tmp_path, m
 
 
 def test_snapshot_closes_both_connections_when_the_copy_fails(tmp_path, monkeypatch):
-    from pics.hub import backup
-
     (tmp_path / "pics.db").write_bytes(b"")
     opened = []
     real_connect = sqlite3.connect

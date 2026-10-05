@@ -6,13 +6,13 @@ import sys
 import pytest
 from pydantic_settings import SettingsConfigDict
 
+from pics import config
+from pics.config import CopypartySettings
 from pics.net import first_reachable
 from pics.storage import open_storage
 
 
 def test_settings_come_from_the_toml_file_and_the_environment_wins(tmp_path, monkeypatch):
-    from pics.config import CopypartySettings
-
     file = tmp_path / "config.toml"
     file.write_text(
         '[copyparty]\nurl = "http://from-file:3923"\npassword = "file-pw"\n[hub]\npassword = "ignored here"\n'
@@ -27,8 +27,6 @@ def test_settings_come_from_the_toml_file_and_the_environment_wins(tmp_path, mon
 
 
 def test_warns_when_the_settings_file_is_readable_by_others(tmp_path, monkeypatch, capsys):
-    from pics import config
-
     file = tmp_path / "config.toml"
     file.write_text("")
     monkeypatch.setattr(config, "CONFIG_FILE", file)
@@ -41,8 +39,6 @@ def test_warns_when_the_settings_file_is_readable_by_others(tmp_path, monkeypatc
 
 
 def test_config_command_creates_a_private_starter_file_once(tmp_path, monkeypatch):
-    from pics import config
-
     file = tmp_path / "nested" / "config.toml"
     monkeypatch.setattr(config, "CONFIG_FILE", file)
     assert config.create_config_file() is True

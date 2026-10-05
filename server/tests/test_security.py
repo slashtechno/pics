@@ -14,6 +14,7 @@ from sqlalchemy import select
 from pics.config import HubSettings
 from pics.hub.app import PUBLIC_API_PREFIXES, create_app
 from pics.hub.events.models import Event
+from pics.hub.security.guards import _AI_PATTERN
 from tests.conftest import OWNER_PW, free_port, textured_jpeg
 from tests.helpers import register, store
 
@@ -132,8 +133,7 @@ def test_ai_crawlers_are_refused_and_not_just_robots_txted(hub):
         assert hub.get("/e/whatever", headers={"User-Agent": ua}).status_code == 403
     r = hub.get("/", headers={"User-Agent": "Mozilla/5.0 (Macintosh) Safari"})  # normal browsers pass
     assert r.status_code == 200
-    head = hub.get("/", headers={"User-Agent": "Googlebot/2.1"}).status_code  # search stays allowed
-    assert head == 200
+    assert hub.get("/", headers={"User-Agent": "Googlebot/2.1"}).status_code == 200  # search stays allowed
 
 
 def test_the_guest_surface_has_no_owner_routes(hub, guest, event, storage, tmp_path):
@@ -155,8 +155,6 @@ def test_the_guest_surface_has_no_owner_routes(hub, guest, event, storage, tmp_p
 def test_robots_txt_lists_exactly_the_crawlers_the_hub_refuses():
     """The politeness file and the enforcement list are two copies of one list: a crawler added to
     one but not the other is a silent hole, so this pins them together."""
-    from pics.hub.security.guards import _AI_PATTERN
-
     robots = (Path(__file__).resolve().parents[2] / "web" / "static" / "robots.txt").read_text()
     listed = {line.split(":", 1)[1].strip() for line in robots.splitlines() if line.lower().startswith("user-agent:")}
     assert listed, "robots.txt lists no crawlers at all"

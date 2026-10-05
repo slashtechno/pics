@@ -1,6 +1,8 @@
 """What a guest may see: the visibility law, shared-only search, the gallery, and the order guests get."""
 
+import io
 
+from PIL import Image, ImageChops
 
 from tests.conftest import textured_jpeg
 from tests.helpers import register, store, thumb_color
@@ -45,13 +47,33 @@ def test_gallery_lists_only_shared_photos_and_only_when_on(hub, anon, event):
     assert len(anon.get(f"/api/share/{token}/gallery").json()["photos"]) == 1
 
 
-def test_downloads_are_reduced_unless_turned_off(hub, anon, event):
-    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
+def test_downloads_are_reduced_unless_turned_off(hub, anon, event, storage, tmp_path):
+    original = (3200, 2133)  # past the 2400 px long edge a reduced copy gets
+    pid = register(hub, event["id"], kinds=("jpeg",), shared=True)
+    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg(*original))
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
+    token = anon.get(f"/api/share/{address}/gallery").json()["photos"][0]["token"]
+
+    def download() -> Image.Image:
+        r = anon.get(f"/api/share/{address}/photos/{token}/download")
+        assert r.status_code == 200, r.text
+        return Image.open(io.BytesIO(r.content)).convert("RGB")
+
     assert event["reduce_downloads"] is True  # on by default, so it can't be forgotten
-    register(hub, event["id"], numbers=["7"], shared=True)
-    token = event["address"]
-    photo = anon.get(f"/api/share/{token}/search/number/7").json()["photos"][0]["token"]
-    assert anon.get(f"/api/share/{token}/photos/{photo}/view").status_code == 200
+    marked = download()
+    assert max(marked.size) == 2400
+
+    # The same copy without the watermark differs only where the mark is stamped: the bottom-right corner
+    hub.patch(f"/api/events/{event['id']}", json={"watermark": False})
+    plain = download()
+    assert plain.size == marked.size
+    w, h = marked.size
+    changed = ImageChops.difference(marked, plain)
+    assert changed.crop((0, 0, w // 2, h // 2)).getbbox() is None
+    assert changed.crop((w // 2, h // 2, w, h)).getbbox() is not None
+
+    hub.patch(f"/api/events/{event['id']}", json={"reduce_downloads": False})
+    assert download().size == original
 
 
 def test_visibility_law_private_link_discoverable(hub, anon, event, storage, tmp_path):
@@ -112,7 +134,7 @@ _SEEDED_COLORS = {(220, 30, 30): "red", (30, 220, 30): "green", (30, 30, 220): "
 
 def _color_name(color):
     """Which photo a guest thumbnail shows. JPEG shifts every channel by a point or two, so compare."""
-    return _SEEDED_COLORS[min(_SEEDED_COLORS, key=lambda c: sum((a - b) ** 2 for a, b in zip(c, color)))]
+    return _SEEDED_COLORS[min(_SEEDED_COLORS, key=lambda c: sum((a - b) ** 2 for a, b in zip(c, color, strict=True)))]
 
 
 def test_a_guest_gallery_is_in_the_events_order_whatever_they_ask_for(hub, anon, event, storage, tmp_path):

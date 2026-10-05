@@ -1,7 +1,5 @@
 """Event covers: always a photo guests may see, and nothing shared means no cover and no listing."""
 
-
-
 from tests.helpers import register, store, thumb_color
 
 

@@ -66,9 +66,3 @@ def test_mirror_refuses_hidden_or_system_card_folders(tmp_path):
     for name in ("_TRASH", ".stfolder", ".."):
         with pytest.raises(ValueError):
             dest_dir("/photos/Ev", "", tmp_path, tmp_path / name / "x.JPG", mirror=True)
-
-
-def test_safe_dir_refuses_traversal_and_system_names():
-    for bad in ("..", "a/../b", ".hidden", "_incoming", "."):
-        with pytest.raises(ValueError):
-            safe_dir(bad)

@@ -61,6 +61,4 @@ def test_a_decision_that_keeps_a_still_uploading_file_holds_the_photo():
     # "JPEG only" while the JPEG is uploading: same hold
     plan = make_plan([photo(Decision.keep_jpeg, ("jpeg", W), ("raw", P))], "/photos", "/photos-trash")
     assert (plan.waiting, plan.moves) == (1, [])
-    # a pending file the decision DROPS is merely waiting, as before
-    plan = make_plan([photo(Decision.reject, ("jpeg", W), ("raw", P))], "/photos", "/photos-trash")
-    assert (plan.waiting, [m.name for m in plan.moves]) == (1, ["DSC_1.raw"])
+

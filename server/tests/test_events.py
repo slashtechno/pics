@@ -1,9 +1,14 @@
 """Events: addresses and aliases, the folder, delete and restore, the sort setting, the notice."""
 
-from sqlalchemy import update
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
 
+from pics.hub.db import make_engine
 from pics.hub.events.models import Event
-from tests.helpers import db_of, register, store
+from pics.hub.photos.models import Photo
+from pics.hub.previews import Previews
+from pics.hub.trash.purge import forget_finished_galleries, purge, trashed
+from tests.helpers import db_of, files_of, register, store
 
 
 def test_one_address_that_a_name_can_take_over(hub, anon, event):
@@ -68,33 +73,25 @@ def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, s
 
 
 def test_restoring_a_deleted_gallery_brings_its_kept_files_back(hub, event, storage, tmp_path):
-
     pid = register(hub, event["id"], decision="keep_jpeg")  # the RAW would be trashed by the decision
     store(hub, storage, tmp_path, event, pid)
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
 
     out = hub.post(f"/api/events/{event['id']}/restore").json()
     assert out["id"] == event["id"]
-    states = {f["kind"]: f["state"] for p in hub.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]}
+    states = {f["kind"]: f["state"] for f in files_of(hub, event["id"])}
     assert states == {"jpeg": "present", "raw": "trashed"}  # the decision decides what comes back
     assert [e["id"] for e in hub.get("/api/events").json()] == [event["id"]]  # visible again
 
 
-def test_the_purge_finishes_a_deleted_gallery(hub, event, storage, tmp_path, hub_settings):
-
-    from sqlalchemy import func, select
-    from sqlalchemy.orm import Session
-
-    from pics.hub.db import make_engine
-    from pics.hub.events.models import Event
-    from pics.hub.photos.models import Photo
-    from pics.hub.previews import Previews
-    from pics.hub.trash.purge import forget_finished_galleries, purge, trashed
-
+def test_the_purge_finishes_a_deleted_gallery(hub, anon, event, storage, tmp_path, hub_settings):
     pid = register(hub, event["id"])
     store(hub, storage, tmp_path, event, pid)
+    preview_dir = hub_settings.data_dir / "previews" / str(pid)
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
+    assert anon.get(f"/api/share/{event['address']}").status_code == 200
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
+    assert preview_dir.exists()  # until the purge finishes the gallery off
 
     db = Session(bind=make_engine(hub_settings.data_dir), expire_on_commit=False)
     event_row = db.scalar(select(Event).where(Event.id == event["id"]))
@@ -108,6 +105,8 @@ def test_the_purge_finishes_a_deleted_gallery(hub, event, storage, tmp_path, hub
 
     assert hub.get("/api/trash").json()["file_count"] == 0
     assert hub.get(f"/api/events/{event['id']}/photos").status_code == 404
+    assert not preview_dir.exists()  # the previews went with the rows
+    assert anon.get(f"/api/share/{event['address']}").status_code == 404  # and the link stays dead
 
 
 def test_deleting_while_still_uploading_is_refused(hub, event):

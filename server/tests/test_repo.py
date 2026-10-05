@@ -4,10 +4,13 @@ import ast
 from datetime import date
 from pathlib import Path
 
-from sqlalchemy import create_engine, inspect
+import anyio
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.pool import QueuePool
 
 import pics.hub.models  # noqa: F401  registers every table on Base.metadata
 from pics.gen import generate
+from pics.hub import db as dbmod
 from pics.hub.backup import daily_backup
 from pics.hub.db import Base, dbmate, make_engine, migrate
 
@@ -47,7 +50,9 @@ def test_no_test_is_accidentally_a_fixture():
     """A `def test_*` carrying @pytest.fixture is collected as a fixture, so it never runs — pytest
     reports no error, and a whole guard can go missing (this happened to the route-auth guard)."""
     offenders = []
-    for path in sorted(Path("tests").glob("test_*.py")):
+    test_files = sorted(Path(__file__).parent.glob("test_*.py"))
+    assert test_files, "found no test files to check"
+    for path in test_files:
         tree = ast.parse(path.read_text())
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
@@ -62,11 +67,6 @@ def test_the_db_pool_is_never_the_bottleneck(tmp_path):
     """A pool smaller than the threadpool that runs the endpoints turns every burst of requests into
     30s timeouts (a guest gallery loading its thumbnails exhausted 15 connections and 500ed). The pool
     must be able to serve everything the threadpool can run at once."""
-    import anyio
-    from sqlalchemy.pool import QueuePool
-
-    from pics.hub.db import make_engine
-
     async def anyio_ceiling() -> int:
         return anyio.to_thread.current_default_thread_limiter().total_tokens
 
@@ -79,10 +79,6 @@ def test_the_address_merge_keeps_links_that_were_already_handed_out(tmp_path, mo
     """The data half of the one-address migration, on a database that predates it: an event whose name
     had taken over the link must still answer to the random link that came before it, and aliases must
     survive. Links people already hold are the thing this migration could lose."""
-    from sqlalchemy import text
-
-    from pics.hub import db as dbmod
-
     merge = dbmod.MIGRATIONS_DIR / "20261004200000_one_address.sql"
     earlier = tmp_path / "earlier"
     earlier.mkdir()

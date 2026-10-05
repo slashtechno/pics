@@ -5,6 +5,7 @@ import zipfile
 
 from PIL import Image
 
+from pics.hub.share import hidden
 from tests.conftest import textured_jpeg
 from tests.helpers import jpeg_bytes, register, store
 
@@ -47,9 +48,11 @@ def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, storage, tmp
     assert "WAIT.jpg" not in names
 
 
-def test_small_export_carries_the_hidden_mark(hub, event, storage, tmp_path):
-    from pics.hub.share import hidden
+def export_zip(hub, event, **params) -> zipfile.ZipFile:
+    return zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params=params).content))
 
+
+def test_small_export_carries_the_hidden_mark(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], stem="MARKED", sha="mk", shared=False)
     store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
     hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": True})
@@ -57,24 +60,19 @@ def test_small_export_carries_the_hidden_mark(hub, event, storage, tmp_path):
     expected = [(payload, "event"), (hidden.payload_for(999, "elsewhere"), "other")]
     one = hub.get(f"/api/photos/{pid}/export/small").content
     assert hidden.match(one, expected) is not None  # the owner's small export carries the mark too
-    full_untouched = hub.get(f"/api/photos/{pid}/export/full").content == textured_jpeg()  # full stays untouched
-    assert full_untouched
-    ids = str(pid)
-    z = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "small", "ids": ids}).content))
+    assert hub.get(f"/api/photos/{pid}/export/full").content == textured_jpeg()  # full stays untouched
+    z = export_zip(hub, event, target="small", ids=str(pid))
     assert hidden.match(z.read("MARKED.jpg"), expected) is not None  # zip entries carry it as well
     hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": False})
     assert hidden.match(hub.get(f"/api/photos/{pid}/export/small").content, expected) is None  # off again
 
 
 def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, storage, tmp_path):
-    register(hub, event["id"], stem="PAIR", sha="pf")  # jpeg + raw
-    store(hub, storage, tmp_path, event, pid := next(p["id"] for p in hub.get(
-        f"/api/events/{event['id']}/photos").json()))
-    ids = str(pid)
-    full = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "full", "ids": ids}).content))
+    pid = register(hub, event["id"], stem="PAIR", sha="pf")  # jpeg + raw
+    store(hub, storage, tmp_path, event, pid)
+    full = export_zip(hub, event, target="full", ids=str(pid))
     assert full.namelist() == ["PAIR.jpg", "raw/PAIR.raw"], full.namelist()
-    small = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "small", "ids": ids}).content))
-    assert small.namelist() == ["PAIR.jpg"]
+    assert export_zip(hub, event, target="small", ids=str(pid)).namelist() == ["PAIR.jpg"]
 
 
 def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, storage, tmp_path):

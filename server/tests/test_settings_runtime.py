@@ -38,7 +38,14 @@ def test_the_override_wins_and_config_fills_the_rest(hub):
 
 def test_an_empty_string_is_an_explicit_blank_not_a_reset(hub):
     hub.put("/api/settings", json={"website": "example.com", "instagram": "@new", "artist": "", "trash_days": 14, "backups_keep": 7})
-    assert hub.get("/api/settings").json()["instagram"] == "@new"
+    # the config says artist "Tester": a blank that was a reset would bring it back
+    assert hub.get("/api/settings").json() == {
+        "website": "example.com",
+        "instagram": "@new",
+        "artist": "",
+        "trash_days": 14,
+        "backups_keep": 7,
+    }
 
 
 def test_negative_values_are_refused(hub):

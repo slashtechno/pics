@@ -292,7 +292,9 @@ def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, sto
     monkeypatch.setattr(pipeline, "_analyze_one", analyze_then_abort)
     run_import(card, event["id"], hub, storage, MODELS, status)
     assert status.phase == "stopped" and status.aborted
+    # The stop is seen before the third pair, so exactly the two analysed ones are registered.
     photos = client_owner.get(f"/api/events/{event['id']}/photos").json()
-    assert len(photos) >= 1 and len(photos) <= 6
-    pending = sum(1 for p in photos for f in p["files"] if f["state"] == "pending")
-    assert pending > 0  # the queued rest was skipped, not lost: resumable later
+    assert len(photos) == status.analyzed == 2
+    states = [f["state"] for p in photos for f in p["files"]]
+    assert states.count("present") == status.uploaded  # what was uploaded is what the hub knows is stored
+    assert states.count("pending") == len(states) - status.uploaded > 0  # the queued rest waits, resumable later

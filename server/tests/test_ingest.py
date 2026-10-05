@@ -36,7 +36,7 @@ def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, storag
     assert hub.get("/api/trash").json()["file_count"] == 1
 
 
-def test_dropping_pending_uploads(hub, event, storage, tmp_path):
+def test_dropping_pending_uploads(hub, event):
     register(hub, event["id"])  # registered, never uploaded: the crashed-and-not-resuming case
     r = hub.delete(f"/api/events/{event['id']}/pending")
     assert r.status_code == 200, r.text
@@ -60,18 +60,20 @@ def test_dropping_pending_keeps_photos_that_have_files(hub, event, storage, tmp_
     assert names == {"DSC_1.jpeg"}  # the photo keeps what arrived
 
 
-def test_mark_uploaded_is_idempotent_and_cleans_trash_fields(hub, event, storage, tmp_path):
-    pid = register(hub, event["id"], stem="IDEM", sha="i", decision="keep_both")
-    files = files_of(hub, event["id"], pid)
-    fid = files[0]["id"]
-    assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
-    assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
+def test_reporting_an_upload_twice_changes_nothing(hub, event, hub_settings):
+    """The importer retries a report whose answer it lost."""
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    fid = files_of(hub, event["id"], pid)[0]["id"]
+    for _ in range(2):
+        assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/DSC_1.jpeg"}).status_code == 204
+    with db_of(hub_settings) as db:
+        row = db.get(PhotoFile, fid)
+        assert (row.state, row.path, row.trash_path) == (FileState.present, "/photos/ev/DSC_1.jpeg", None)
 
 
 def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp_path):
     """The owner's report: 'pending' was never proof of absence. A RAW uploaded but never marked —
     because the importer crashed between the upload and the mark — must be adopted, not forgotten."""
-
     pid = register(hub, event["id"], stem="HALF", sha="hx")
     files = files_of(hub, event["id"], pid)
     jpeg = next(f for f in files if f["kind"] == "jpeg")
@@ -94,12 +96,13 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp
     assert rawf["state"] == "present"  # on the NAS, and now the hub knows it
 
 
-def test_the_forget_names_photos_it_would_delete_entirely(hub, event, storage, tmp_path):
-    event2 = hub.post("/api/events", json={"name": "Doomed", "date": "2026-10-03"}).json()
-    register(hub, event2["id"], stem="GONE", sha="gz")  # nothing ever arrived
-    out = hub.delete(f"/api/events/{event2['id']}/pending").json()
+def test_the_forget_names_photos_it_would_delete_entirely(hub, event):
+    register(hub, event["id"], stem="GONE", sha="gz")  # nothing ever arrived
+    forecast = hub.get(f"/api/events/{event['id']}/pending").json()
+    assert forecast == {"arrived": 0, "forgotten": 2, "doomed": ["GONE"]}
+    out = hub.delete(f"/api/events/{event['id']}/pending").json()
     assert out == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "event_gone": True}
-    assert hub.get(f"/api/events/{event2['id']}/pending").status_code == 404  # gone entirely, event with it
+    assert hub.get(f"/api/events/{event['id']}/pending").status_code == 404  # gone entirely, event with it
 
 
 def test_a_stale_mark_uploaded_does_not_revive_a_trashed_or_purged_file(
@@ -120,14 +123,6 @@ def test_a_stale_mark_uploaded_does_not_revive_a_trashed_or_purged_file(
         db.commit()
     assert hub.post(f"/api/ingest/files/{raw['id']}/uploaded", json={"path": paths["raw"]}).status_code == 409
     assert file_state(hub_settings, raw["id"]) == FileState.deleted
-
-
-def test_mark_uploaded_is_idempotent_for_a_present_file(hub, event, storage, tmp_path):
-    pid = register(hub, event["id"], kinds=("jpeg",))
-    paths = store(hub, storage, tmp_path, event, pid)
-    jpeg = first_file(hub, event)
-    assert hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": paths["jpeg"]}).status_code == 204
-    assert first_file(hub, event)["state"] == "present"
 
 
 # --- deleted and canary galleries are read-only ------------------------------------------------------
