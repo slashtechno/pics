@@ -27,8 +27,8 @@
 		dimmed?: boolean;
 		stacked?: boolean;
 		fit?: 'cover' | 'contain';
-		onclick?: () => void;
-		ondblclick?: () => void;
+		onclick?: (event: MouseEvent) => void;
+		ondblclick?: (event: MouseEvent) => void;
 		onopen?: () => void;
 		badges?: Snippet;
 		corner?: Snippet;

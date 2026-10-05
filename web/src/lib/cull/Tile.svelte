@@ -15,6 +15,18 @@
 	let { entry, cull }: { entry: Entry; cull: Cull } = $props();
 	const photo = $derived(entryPhoto(entry));
 	const selected = $derived(cull.picking ? cull.selection.has(photo.id) : cull.cursor === photo.id);
+
+	/** The usual gestures: shift extends a range from the last plain click, cmd/ctrl toggles one photo,
+	 *  a plain click moves the cursor (or, in pick mode, toggles — which is what a touch screen gets). */
+	function onTileClick(e: MouseEvent) {
+		if (e.shiftKey) cull.extendTo(photo.id);
+		else if (e.metaKey || e.ctrlKey) cull.pick(photo.id);
+		else if (cull.picking) cull.pick(photo.id);
+		else {
+			cull.cursor = photo.id;
+			cull.anchor = photo.id;
+		}
+	}
 	const details = $derived(
 		[
 			photo.files.some((f) => f.state === 'pending') && 'Uploading',
@@ -44,7 +56,7 @@
 	{selected}
 	dimmed={photo.decision === 'reject'}
 	stacked={entry.kind === 'burst'}
-	onclick={() => (cull.picking ? cull.pick(photo.id) : (cull.cursor = photo.id))}
+	onclick={(e) => onTileClick(e)}
 	ondblclick={open}
 	onopen={open}
 >

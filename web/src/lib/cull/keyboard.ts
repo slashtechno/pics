@@ -14,6 +14,7 @@ export const SHORTCUTS: [string, string][] = [
 	['U', 'Undecided'],
 	['K', 'Keep this frame (both files), reject the rest of its burst'],
 	['0–5', 'Star rating (0 clears)'],
+	['Click / ⌘-click / Shift-click', 'Pick a photo, add one, or take the range between two'],
 	['S', 'Stage a share change (nothing happens until you apply)'],
 	['A', 'Apply the staged share changes'],
 	['E', 'Download this photo full-res (Google-Photos target)'],
@@ -28,7 +29,26 @@ const isTyping = (t: EventTarget | null) =>
 	t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
 export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
-	if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector(OVERLAY_OPEN)) return;
+	if (isTyping(e.target) || document.querySelector(OVERLAY_OPEN)) return;
+	// The one modified key we take: select everything on screen. Everything else with a modifier is the
+	// browser's (and the tile's own click handling, which is where cmd/ctrl and shift picking live).
+	if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+		e.preventDefault();
+		cull.selectAllVisible();
+		return;
+	}
+	if (e.metaKey || e.ctrlKey || e.altKey) return;
+	// Shift+arrow extends the selection the way shift-click does, from the same anchor
+	if (e.shiftKey && e.key.startsWith('Arrow')) {
+		e.preventDefault();
+		const anchor = cull.anchor ?? cull.cursor;
+		if (e.key === 'ArrowUp' || e.key === 'ArrowDown') cull.moveRow(e.key === 'ArrowUp' ? -1 : 1);
+		else cull.move(e.key === 'ArrowLeft' ? -1 : 1);
+		if (!cull.picking) cull.startPicking();
+		if (anchor !== null) cull.anchor = anchor;
+		if (cull.cursor !== null) cull.extendTo(cull.cursor);
+		return;
+	}
 	const burstEntry = cull.entries.find((en) => en.kind === 'burst' && en.cover.id === cull.cursor);
 	const actions: Record<string, () => void> = {
 		ArrowLeft: () => cull.move(-1),

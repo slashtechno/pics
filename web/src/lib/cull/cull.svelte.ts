@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { errorMessage } from '$lib/api/client';
 import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
-import { buildEntries, entryPhoto } from './entries';
+import { buildEntries, entryPhoto, type Entry } from './entries';
 import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
 import { photoExportUrl } from '$lib/export/api';
 import { plural } from '$lib/format';
@@ -14,6 +14,7 @@ export class Cull {
 	photos = $state<PhotoOut[]>([]);
 	filter = $state<FilterId>('all');
 	cursor = $state<number | null>(null); // photo id
+	anchor = $state<number | null>(null); // last plain click: where a shift-click range grows from
 	picking = $state(false);
 	selection = new SvelteSet<number>(); // photo ids picked by hand, while `picking` is on
 	selectedPhotos = $derived(this.photos.filter((p) => this.selection.has(p.id)));
@@ -55,16 +56,47 @@ export class Cull {
 	startPicking() {
 		this.picking = true;
 		if (this.cursor !== null) this.selection.add(this.cursor);
+		this.anchor = this.cursor;
 	}
 
+	/** One photo in or out of the set, as a plain click in pick mode or cmd/ctrl-click anywhere. */
 	pick(id: number) {
+		this.picking = true;
 		if (this.selection.has(id)) this.selection.delete(id);
 		else this.selection.add(id);
+		this.anchor = id;
+	}
+
+	/** Shift-click: everything between the anchor and `id` in the order on screen, added to the set. */
+	extendTo(id: number) {
+		const a = this.anchor === null ? -1 : this.order.indexOf(this.anchor);
+		const b = this.order.indexOf(id);
+		if (a < 0 || b < 0) return this.pick(id);
+		this.picking = true;
+		this.addRange(Math.min(a, b), Math.max(a, b));
+	}
+
+	selectAllVisible() {
+		this.picking = true;
+		this.addRange(0, this.entries.length - 1);
+	}
+
+	/** Entries and cursor positions are the same list, so photo positions index entries directly. */
+	private addRange(from: number, to: number) {
+		for (const entry of this.entries.slice(from, to + 1))
+			for (const photo of Cull.photosOf(entry)) this.selection.add(photo.id);
+	}
+
+	/** What an entry stands for: a collapsed burst is all its frames, so a decision applies to the burst
+	 *  rather than to one frame of it. */
+	private static photosOf(entry: Entry): PhotoOut[] {
+		return entry.kind === 'burst' ? entry.frames : [entryPhoto(entry)];
 	}
 
 	stopPicking() {
 		this.picking = false;
 		this.selection.clear();
+		this.anchor = null;
 	}
 
 	move(delta: number) {
@@ -72,6 +104,7 @@ export class Cull {
 		const i = this.cursor === null ? -1 : this.order.indexOf(this.cursor);
 		const next = Math.max(0, Math.min(this.order.length - 1, (i < 0 ? 0 : i) + delta));
 		this.cursor = this.order[next];
+		this.anchor = this.cursor; // shift-click ranges from wherever the cursor landed, as in Finder
 		this.zoom = false;
 	}
 
