@@ -16,6 +16,10 @@ you already handed out. An address you type yourself is a readable one, and ther
 is the trade you make for something you can say out loud. Removing an alias is how you revoke that link
 — it stops working immediately, as does turning the event private.
 
+An event listed on the home page shows one picture there: the cover you picked, or the newest photo you
+shared if you picked none — and if your pick isn't one guests may see, the page falls back to a photo
+that is rather than showing it (`hub/photos/covers.py`).
+
 Within a visible event, a guest sees a photo only if you marked it **Shared** (rejecting unshares it). Photos are addressed only by signed links (valid 7 days); photo ids never appear in public URLs, so nobody can page through an event.
 
 "Smaller downloads" changes size and JPEG quality only: 2400 px at quality 85, or the full-size file at quality 95 when it's off. Everything else is identical either way — camera metadata (GPS, serial numbers) always stripped, the © tag always written when Artist is set, the watermark and the hidden mark always applied when the event has them on — and with "smaller downloads" off they are, too, exactly the same; only the pixel size and JPEG quality differ (2400/85 vs full-size/95); which watermark lines appear (your website, your @instagram) is your choice per event (settings page defines them); "full" exports and on-screen views don't carry any of it. If an Artist name is set (settings page), downloads write it into EXIF Artist and © Copyright; "full" exports and on-screen views don't carry it — downloads are new files, so camera tags never survive a guest download. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.

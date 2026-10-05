@@ -28,6 +28,7 @@ class Event(Base):
     address: Mapped[str] = mapped_column("share_token", unique=True, default=new_address)
     visibility: Mapped[str] = mapped_column(default="private")  # private | link | discoverable; the access law is share/access.py
     gallery: Mapped[bool] = mapped_column(default=False)  # strangers can browse every shared photo, not just matches
+    cover_photo_id: Mapped[int | None]  # the photo this event shows off; null: it picks its newest (photos/covers.py)
     aliases: Mapped[str] = mapped_column(default="")  # csv of addresses this event used to answer to; remove one to revoke it
     is_canary: Mapped[bool] = mapped_column(default=False)  # decoy; see hub/security/canary.py
     deleted: Mapped[bool] = mapped_column(default=False)  # deleted gallery: hidden, files in trash; the purge finishes it

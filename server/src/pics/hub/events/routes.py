@@ -13,6 +13,7 @@ from pics.copyparty import Copyparty, join
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event, new_address
+from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
 from pics.hub.share.access import visible
 from pics.hub.trash.moves import execute_moves
@@ -36,6 +37,7 @@ class EventPatch(BaseModel):
     address: str | None = None  # the one link; "" asks for a fresh random one
     aliases: str | None = None  # csv of addresses that still work; "" clears them all
     gallery: bool | None = None
+    cover_photo_id: int | None = None  # a photo of this event; 0 asks for automatic (a PATCH can't carry null)
     watermark: bool | None = None
     watermark_website: bool | None = None
     watermark_instagram: bool | None = None
@@ -69,6 +71,8 @@ class EventOut(BaseModel):
     address: str
     aliases: str
     gallery: bool
+    cover_photo_id: int | None  # the photo the owner picked; null: the event picks its own
+    cover: int | None  # whichever photo that is right now
     watermark: bool
     watermark_website: bool
     watermark_instagram: bool
@@ -95,6 +99,7 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         ).all()
     )
     shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
+    cover = cover_photo(db, event)
     return EventOut(
         id=event.id,
         name=event.name,
@@ -104,6 +109,8 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         address=event.address,
         aliases=event.aliases,
         gallery=event.gallery,
+        cover_photo_id=event.cover_photo_id,
+        cover=cover.id if cover else None,
         watermark=event.watermark,
         watermark_website=event.watermark_website,
         watermark_instagram=event.watermark_instagram,
@@ -190,6 +197,12 @@ def update_event(
             # Not validated: this is whatever the address already was, generated random string included
             aliases.add(event.address)
         event.address, event.aliases = address, ",".join(sorted(aliases))
+    if "cover_photo_id" in patch:
+        # 0 is the sentinel for automatic: exclude_none means a PATCH body can never carry a null.
+        picked = patch.pop("cover_photo_id") or None
+        if picked and not db.scalar(select(Photo.id).where(Photo.id == picked, Photo.event_id == event.id)):
+            raise HTTPException(422, "That photo isn't in this event")
+        event.cover_photo_id = picked
     for field, value in patch.items():
         if field not in ("address", "aliases"):
             setattr(event, field, value)

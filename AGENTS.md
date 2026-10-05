@@ -4,6 +4,7 @@ For AI agents, not humans; humans read README.md. Keep this short: one line per 
 
 - Never weaken the storage safety model: the service account has no delete on `/photos`, `copyparty.py` refuses deletes outside the trash volume, and uploads go through `_incoming/` with a checksum. See docs/storage.md.
 - A guest sees a photo only if the link is on, the owner shared it, and it isn't rejected. All of that lives in `hub/share/access.py`; never infer sharing from folders or anything else. See docs/security.md.
+- The cover a guest sees is never a photo they may not see: `hub/photos/covers.py` runs the owner's pick through that same rule and falls back to a visible photo.
 - Every multi-step operation must be safe to re-run after a crash at any step; add a test when you add one. See docs/storage.md.
 - Owner routes go on the `owner` router in `hub/app.py`; the only public paths are `PUBLIC_API_PREFIXES` in that file (one declaration, not a list to keep in step). Two tests enforce it: `test_every_non_public_route_requires_login` (nothing outside that list is reachable unauthenticated) and `test_every_route_on_the_guest_surface_is_a_public_one` (the tunnel-facing app compiles no other route at all).
 - `create_guest_app` (same file) is the tunnel-facing surface on `HUB_PUBLIC_PORT`: it mounts the share + portfolio routers only, and must never gain an owner or login route — that structural split is the whole exposure model (docs/security.md). `test_the_guest_surface_has_no_owner_routes` enforces it.

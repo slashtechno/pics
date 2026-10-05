@@ -14,7 +14,8 @@
 	import ShortcutsDialog from '$lib/cull/ShortcutsDialog.svelte';
 	import StagedShareBar from '$lib/cull/StagedShareBar.svelte';
 	import Toolbar from '$lib/cull/Toolbar.svelte';
-	import { getEvent, type EventOut } from '$lib/events/api';
+	import { getEvent, updateEvent, type EventOut } from '$lib/events/api';
+	import { notify } from '$lib/toast';
 
 	const id = Number(page.params.id);
 	const cull = new Cull(id);
@@ -22,8 +23,25 @@
 	let error = $state('');
 	let help = $state(false);
 
+	/** The `c` key: pick the cover, or hand the choice back to the event (cover_photo_id 0 = automatic).
+	 *  Failures are a toast, not `error`: a rejected cover must not take the whole cull screen down. */
+	async function setCover(photoId: number | null) {
+		try {
+			const updated = await updateEvent(id, { cover_photo_id: photoId ?? 0 });
+			event = updated;
+			cull.coverFrom(updated.cover, updated.cover_photo_id !== null);
+			notify('success', photoId === null ? 'Cover back to the event’s own choice' : 'Cover set');
+		} catch (e) {
+			notify('error', 'Could not set the cover', errorMessage(e));
+		}
+	}
+	cull.onCover = setCover;
+
 	$effect(() => {
-		getEvent(id).then((e) => (event = e), (e) => (error = errorMessage(e)));
+		getEvent(id).then(
+			(e) => ((event = e), cull.coverFrom(e.cover, e.cover_photo_id !== null)),
+			(e) => (error = errorMessage(e))
+		);
 		cull.load();
 	});
 

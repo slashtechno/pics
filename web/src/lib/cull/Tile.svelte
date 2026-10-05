@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Images from '@lucide/svelte/icons/images';
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -65,6 +66,7 @@
 		{#if cull.stagedShared?.has(photo.id)}
 			<Pill overlay dot="bg-shared" class="opacity-75">staged</Pill>
 		{:else if photo.shared}<Pill overlay dot="bg-shared"><Share2 class="size-3" />Shared</Pill>{/if}
+		{#if cull.coverPhotoId === photo.id}<Pill overlay><Images class="size-3" />Cover</Pill>{/if}
 	{/snippet}
 	{#snippet corner()}
 		{#if photo.rating > 0}<Pill overlay class="px-1.5"><StarRating value={photo.rating} /></Pill>{/if}

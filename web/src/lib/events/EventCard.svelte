@@ -1,11 +1,12 @@
 <script lang="ts">
+	import Images from '@lucide/svelte/icons/images';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import * as Card from '$lib/components/ui/card';
 	import Pill from '$lib/components/Pill.svelte';
 	import StatCard from '$lib/components/StatCard.svelte';
 	import { day } from '$lib/format';
 	import DeleteEventDialog from './DeleteEventDialog.svelte';
-	import type { EventOut } from './api';
+	import { coverUrl, type EventOut } from './api';
 
 	let { event, ondeleted }: { event: EventOut; ondeleted?: () => void } = $props();
 </script>
@@ -25,9 +26,18 @@
 			<DeleteEventDialog {event} ondeleted={() => ondeleted?.()} />
 		</Card.Action>
 	</Card.Header>
-	<Card.Content class="flex gap-6">
-		<StatCard label="photos" value={event.photo_count} />
-		<StatCard label="undecided" value={event.undecided_count} />
-		<StatCard label="shared" value={event.shared_count} />
+	<Card.Content class="flex items-center gap-5">
+		{#if event.cover}
+			<img src={coverUrl(event.cover)} alt="" class="size-16 shrink-0 rounded-lg object-cover ring-1 ring-border" />
+		{:else}
+			<div class="flex size-16 shrink-0 items-center justify-center rounded-lg border border-dashed text-muted-foreground">
+				<Images class="size-5" />
+			</div>
+		{/if}
+		<div class="flex gap-6">
+			<StatCard label="photos" value={event.photo_count} />
+			<StatCard label="undecided" value={event.undecided_count} />
+			<StatCard label="shared" value={event.shared_count} />
+		</div>
 	</Card.Content>
 </Card.Root>

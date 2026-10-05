@@ -17,6 +17,7 @@ export const SHORTCUTS: [string, string][] = [
 	['Click / ⌘-click / Shift-click', 'Pick a photo, add one, or take the range between two'],
 	['S', 'Stage a share change (nothing happens until you apply)'],
 	['A', 'Apply the staged share changes'],
+	['C', 'Make this photo the event’s cover (on the cover already: back to the event’s own choice)'],
 	['E', 'Download this photo full-res (Google-Photos target)'],
 	['Z', 'Zoom to 100% (loads the original JPEG)'],
 	['?', 'This help']
@@ -75,6 +76,7 @@ export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
 		k: () => cull.keepOnlyThis(),
 		s: () => cull.stageShare(),
 		a: () => cull.applySharing(),
+		c: () => cull.toggleCover(),
 		e: () => cull.exportCurrent(),
 		z: () => (cull.loupe ? (cull.zoom = !cull.zoom) : ((cull.loupe = true), (cull.zoom = true))),
 		'?': showHelp

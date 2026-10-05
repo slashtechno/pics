@@ -22,6 +22,10 @@ export class Cull {
 	loupe = $state(false);
 	zoom = $state(false);
 	autoAdvance = $state(true);
+	coverPhotoId = $state<number | null>(null); // the photo standing for this event, for the badge
+	coverIsPicked = $state(false); // whether that is a choice of yours or the event's own newest
+	/** What `c` does. Set by the event page: this screen has no business editing events itself. */
+	onCover: ((photoId: number | null) => void) | null = null;
 	columns = $state(1); // set by the grid, for ↑/↓
 	loaded = $state(false);
 
@@ -51,6 +55,19 @@ export class Cull {
 	setFilter(id: FilterId) {
 		this.filter = id;
 		if (this.cursor === null || !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
+	}
+
+	/** Mirror the event's cover fields, so the grid can mark the one that is showing. */
+	coverFrom(cover: number | null, picked: boolean) {
+		this.coverPhotoId = cover;
+		this.coverIsPicked = picked;
+	}
+
+	/** The `c` key: the photo under the cursor becomes the event's cover, or — pressed on the cover
+	 *  itself — the event goes back to choosing its own newest. */
+	toggleCover() {
+		if (this.cursor === null) return;
+		this.onCover?.(this.coverIsPicked && this.cursor === this.coverPhotoId ? null : this.cursor);
 	}
 
 	startPicking() {

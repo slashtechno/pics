@@ -25,6 +25,7 @@ from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews, get_security_log, get_settings
 from pics.hub.events.models import Event
+from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from pics.hub.ratelimit import RateLimit, client_ip
 from pics.hub.security.log import SecurityLog
@@ -214,7 +215,7 @@ class DiscoverableEvent(BaseModel):
     name: str
     date: date
     photos: int
-    cover: str | None  # signed photo token of the newest shared photo, for the tile image
+    cover: str | None  # signed photo token of the event's cover (see hub/photos/covers.py), or none
 
 
 discoverable_router = APIRouter(prefix="/discoverable", tags=["share"])
@@ -248,9 +249,7 @@ def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = D
     secret = settings.secret_key
     out = []
     for event, count in rows:
-        cover = db.scalar(
-            select(Photo).where(Photo.event_id == event.id, visible()).order_by(Photo.captured_at.desc()).limit(1)
-        )
+        cover = cover_photo(db, event, guests=True)
         out.append(
             DiscoverableEvent(
                 address=event.address, name=event.name, date=event.date, photos=count,

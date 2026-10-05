@@ -26,7 +26,7 @@ import { cn } from '$lib/utils';
 			<strong class="truncate font-mono text-sm">{p.stem}</strong>
 			<span class="truncate text-xs text-muted-foreground">{time(p.captured_at)}<span class="max-sm:hidden">{' · '}{p.camera}</span></span>
 		</div>
-		<div class="max-sm:hidden"><PhotoBadges photo={p} stagedShared={cull.stagedShared} /></div>
+		<div class="max-sm:hidden"><PhotoBadges photo={p} stagedShared={cull.stagedShared} cover={cull.coverPhotoId === p.id} /></div>
 		{#if isInTrash(p)}
 			<span class="text-xs text-muted-foreground max-sm:hidden">In trash: restore by changing its decision and applying</span>
 		{/if}

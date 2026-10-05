@@ -18,7 +18,7 @@ def jpeg_bytes(color=(90, 90, 90)) -> bytes:
     return buf.getvalue()
 
 
-def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg", "raw"), numbers=(), shared=False):
+def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg", "raw"), numbers=(), shared=False, preview=(90, 90, 90)):
     photo = PhotoIn(
         event_id=event_id,
         stem=stem,
@@ -37,7 +37,7 @@ def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg",
     r = hub.post(
         "/api/ingest/photos",
         data={"meta": photo.model_dump_json()},
-        files={"thumb": ("t.jpg", jpeg_bytes()), "large": ("l.jpg", jpeg_bytes())},
+        files={"thumb": ("t.jpg", jpeg_bytes(preview)), "large": ("l.jpg", jpeg_bytes(preview))},
     )
     assert r.status_code == 200, r.text
     pid = r.json()["photo_id"]
@@ -440,6 +440,69 @@ def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, t
     assert anon.get("/api/share/state-finals/gallery").status_code == 404
     assert anon.get(f"/api/share/{token}/gallery").status_code == 404
     assert anon.get("/api/discoverable").json() == []
+
+
+def _thumb_color(anon, address, token):
+    """What the guest's thumbnail shows, so a test can say *which* photo a signed token is."""
+    r = anon.get(f"/api/share/{address}/photos/{token}/thumb")
+    assert r.status_code == 200, r.text
+    return Image.open(io.BytesIO(r.content)).convert("RGB").getpixel((0, 0))
+
+
+def _is_red(color):
+    return color[0] > color[1] + 40
+
+
+def test_the_cover_is_the_picked_photo_or_the_newest_one_a_guest_may_see(hub, anon, event, copyparty, tmp_path):
+    """One picture stands for an event on the home page: the photo the owner picked, else the event's
+    newest. A pick a stranger may not see falls back instead of leaking it — which also fixes the old
+    listing, where a rejected photo could be the cover."""
+    first = register(hub, event["id"], stem="FIRST", sha="cover1", shared=True, preview=(220, 30, 30))
+    second = register(hub, event["id"], stem="SECOND", sha="cover2", shared=True, preview=(30, 220, 30))
+    for pid in (first, second):
+        store(hub, copyparty, tmp_path, event, pid)
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"}).json()["address"]
+
+    def cover_color():
+        token = anon.get("/api/discoverable").json()[0]["cover"]
+        return _thumb_color(anon, address, token)
+
+    # nothing picked: the event's own choice, its newest photo
+    out = hub.get(f"/api/events/{event['id']}").json()
+    assert out["cover_photo_id"] is None and out["cover"] == second
+    assert not _is_red(cover_color())
+
+    # picked: that photo, on the dashboard card and on the home page
+    out = hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": first}).json()
+    assert out["cover_photo_id"] == first and out["cover"] == first
+    assert _is_red(cover_color())
+
+    # unshared, then rejected: guests fall back to one they may see, the owner keeps their pick
+    hub.patch(f"/api/photos/{first}", json={"shared": False})
+    assert hub.get(f"/api/events/{event['id']}").json()["cover"] == first
+    assert not _is_red(cover_color())
+    hub.patch(f"/api/photos/{first}", json={"shared": True, "decision": "reject"})
+    assert not _is_red(cover_color())
+
+    # back to automatic
+    out = hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": 0}).json()
+    assert out["cover_photo_id"] is None and not _is_red(cover_color())
+
+
+def test_a_cover_has_to_be_a_photo_of_its_own_event(hub, anon, event):
+    """The pick is scoped to the event, and an event with nothing to show has no cover."""
+    mine = register(hub, event["id"], stem="MINE", sha="mine-cover")
+    other = hub.post("/api/events", json={"name": "Other", "date": "2026-10-03"}).json()
+    theirs = register(hub, other["id"], stem="THEIRS", sha="theirs-cover")
+
+    assert hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": theirs}).status_code == 422
+    assert hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": 99999}).status_code == 422
+    assert hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": mine}).status_code == 200
+
+    # nothing shared of its own: listed, but with no picture — the pick is no use to a guest
+    hub.patch(f"/api/events/{other['id']}", json={"visibility": "discoverable", "cover_photo_id": theirs})
+    row = next(d for d in anon.get("/api/discoverable").json() if d["address"] == other["address"])
+    assert row == {"address": other["address"], "name": "Other", "date": "2026-10-03", "photos": 0, "cover": None}
 
 
 def test_the_profile_endpoint_tells_guests_who_to_credit(hub):

@@ -356,6 +356,28 @@
             "title": "Aliases",
             "type": "string"
           },
+          "cover": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover"
+          },
+          "cover_photo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Photo Id"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -431,6 +453,8 @@
           "address",
           "aliases",
           "gallery",
+          "cover_photo_id",
+          "cover",
           "watermark",
           "watermark_website",
           "watermark_instagram",
@@ -468,6 +492,17 @@
               }
             ],
             "title": "Aliases"
+          },
+          "cover_photo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Photo Id"
           },
           "gallery": {
             "anyOf": [

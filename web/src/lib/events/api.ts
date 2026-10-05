@@ -14,6 +14,9 @@ import type { EventOut, EventPatch } from '$lib/api/hub/types.gen';
 export type { EventOut };
 
 export const listEvents = () => listEventsApiEventsGet({ throwOnError: true });
+
+/** The event's cover thumbnail: the photo you picked, or whichever it shows right now. */
+export const coverUrl = (id: number) => `/api/photos/${id}/preview/thumb`;
 export const getEvent = (id: number) => readEventApiEventsEventIdGet({ path: { event_id: id }, throwOnError: true });
 export const createEvent = (name: string, date: string) =>
 	createEventApiEventsPost({ body: { name, date }, throwOnError: true });
