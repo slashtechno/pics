@@ -42,23 +42,42 @@ def torso_crops(full: Image.Image, faces: list[Face]) -> list[Image.Image]:
         x, y, w, h = face.box
         cx, cy, fw, fh = (x + w / 2) * W, (y + h / 2) * H, w * W, h * H
         reach = TORSO_BOTTOM * fh + fw  # enough room around the face for the torso at any tilt
-        region = full.crop((int(cx - reach), int(cy - reach), int(cx + reach), int(cy + reach)))
+        # Clipped to the frame: PIL pads an overshooting crop with black, and the bomb guard measures the
+        # BOX — a large face box turned a 20 Mpx photo into "Image size (294191104 pixels) exceeds limit".
+        box = _inside((cx - reach, cy - reach, cx + reach, cy + reach), (W, H))
+        if box is None:
+            continue
+        region = full.crop(box)
         if abs(face.roll) > LEVEL_BELOW_DEGREES:
             region = region.rotate(face.roll, resample=Image.Resampling.BILINEAR)  # face upright, centred
-        c = reach  # face centre within `region`
-        torso = region.crop(
+        left, top = box[0], box[1]
+        cx, cy = cx - left, cy - top  # the face centre within the (clipped) region
+        torso_box = _inside(
             (
-                int(c - TORSO_HALF_WIDTH * fw),
-                int(c + TORSO_TOP * fh),
-                int(c + TORSO_HALF_WIDTH * fw),
-                int(c + TORSO_BOTTOM * fh),
-            )
+                cx - TORSO_HALF_WIDTH * fw,
+                cy + TORSO_TOP * fh,
+                cx + TORSO_HALF_WIDTH * fw,
+                cy + TORSO_BOTTOM * fh,
+            ),
+            region.size,
         )
+        if torso_box is None:
+            continue
+        torso = region.crop(torso_box)
         if torso.getbbox() is None:
             continue  # entirely outside the frame (face at the bottom edge)
         torso.thumbnail((CROP_EDGE, CROP_EDGE))
         crops.append(torso)
     return crops
+
+
+def _inside(box: tuple[float, float, float, float], size: tuple[int, int]) -> tuple[int, int, int, int] | None:
+    """A crop rectangle clipped to the image, or None when nothing of it is inside."""
+    w, h = size
+    left, top, right, bottom = (int(v) for v in box)
+    left, top = max(left, 0), max(top, 0)
+    right, bottom = min(right, w), min(bottom, h)
+    return (left, top, right, bottom) if right > left and bottom > top else None
 
 
 def _ocr(img: Image.Image) -> set[str]:

@@ -56,9 +56,13 @@ def detect(img: Image.Image, models_dir: Path) -> list[Face]:
     faces = []
     for f in found:
         x1, y1, x2, y2 = (float(v) for v in f.bbox)
+        # Clip to the frame. Boxes overshoot at the edges, and on a wide shot the detector invents a
+        # large one covering half the picture; every crop and luma below is computed from this box, so
+        # an unclipped one reaches far past the image.
+        x1, y1, x2, y2 = max(x1, 0.0), max(y1, 0.0), min(x2, float(w)), min(y2, float(h))
         if min(x2 - x1, y2 - y1) < MIN_FACE_PX:
             continue
-        box = (max(x1, 0) / w, max(y1, 0) / h, (x2 - x1) / w, (y2 - y1) / h)
+        box = (x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h)
         (lx, ly), (rx, ry) = f.kps[0], f.kps[1]  # landmarks: left eye, right eye, nose, mouth corners
         roll = math.degrees(math.atan2(ry - ly, rx - lx))
         faces.append(Face(box, float(f.det_score), f.normed_embedding.astype(np.float32), roll))

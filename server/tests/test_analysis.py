@@ -117,3 +117,22 @@ def test_the_analysis_ceiling_covers_the_whole_decode_and_is_restored(tmp_path, 
         Image.open(path)
     assert load_working_image(path, None, None, edge=400).size == (400, 300)
     assert Image.MAX_IMAGE_PIXELS == 10_000
+
+
+def test_a_face_box_that_overshoots_the_frame_is_clipped_not_a_bomb():
+    """The face detector returns boxes past the frame edges, and everything downstream — the torso crop
+    for jersey OCR, the face luma — is computed from them. Unclipped, a big one made torso_crops ask PIL
+    for a crop box larger than its guard allows, so four ordinary 20 Mpx photos were reported as
+    "Image size (294191104 pixels) exceeds limit of 178956970 pixels, could be decompression bomb"."""
+    from pics.analysis.faces import Face
+    from pics.analysis.numbers import torso_crops
+
+    full = Image.new("RGB", (2048, 1365), "white")
+    # 50x the frame with its centre far outside: nothing to OCR, and no bomb (it raised before the clip)
+    absurd = Face((0.0, 0.0, 50.0, 50.0), 0.9, np.zeros(512, dtype=np.float32), 0.0)
+    assert torso_crops(full, [absurd]) == []
+    # The common case: a box reaching past the right edge, its centre inside the frame. The crop is
+    # clipped to the photo rather than padded with black out to the box's own size.
+    over = Face((0.5, 0.2, 1.6, 0.6), 0.9, np.zeros(512, dtype=np.float32), 0.0)
+    crops = torso_crops(full, [over])
+    assert len(crops) == 1 and crops[0].size[0] <= full.size[0] // 2  # thumbnailed to CROP_EDGE at most
