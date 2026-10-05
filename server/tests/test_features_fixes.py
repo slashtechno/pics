@@ -1,6 +1,7 @@
 """Regression tests for the feature-module fixes: restore, stale importer marks, read-only deleted and
 canary galleries, name and id validation, the purge loop's logging, the sweep's retries."""
 
+import base64
 import logging
 from datetime import datetime
 
@@ -13,7 +14,7 @@ from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.trash.purge import sweep_incoming
 from pics.storage import StorageError, StoredFile
-from tests.test_hub_api import jpeg_bytes, register, store
+from tests.helpers import ingest, register, store
 
 
 def db_of(hub_settings) -> Session:
@@ -202,22 +203,10 @@ def test_the_sweep_retries_only_when_the_destination_name_is_taken():
 
 
 def test_a_face_embedding_must_be_512_float32s(hub, event):
-    import base64
-
-    from pics.hub.ingest.schemas import FileIn, PhotoIn
-
-    photo = PhotoIn(
-        event_id=event["id"], stem="F", captured_at=None, camera="", serial="", camera_rating=0, exposure="ok",
-        mean_luma=0, sharpness=0, dhash=0, faces=[], numbers=[],
-        files=[FileIn(kind="jpeg", name="F.jpg", size=1, sha256="f-jpeg")],
-    ).model_dump()
-    files = {"thumb": ("t", jpeg_bytes()), "large": ("l", jpeg_bytes())}
-    import json
+    def face(embedding_b64):
+        return [{"box": [0, 0, 1, 1], "score": 0.9, "embedding_b64": embedding_b64}]
 
     for bad in ("AAAA", "not base64!!", base64.b64encode(bytes(4096)).decode()):
-        photo["faces"] = [{"box": [0, 0, 1, 1], "score": 0.9, "embedding_b64": bad}]
-        r = hub.post("/api/ingest/photos", data={"meta": json.dumps(photo, default=str)}, files=files)
-        assert r.status_code == 422, bad
-    photo["faces"] = [{"box": [0, 0, 1, 1], "score": 0.9, "embedding_b64": base64.b64encode(bytes(2048)).decode()}]
-    r = hub.post("/api/ingest/photos", data={"meta": json.dumps(photo, default=str)}, files=files)
-    assert r.status_code == 200, r.text
+        assert ingest(hub, event["id"], stem="F", sha="f", kinds=("jpeg",), faces=face(bad)).status_code == 422, bad
+    good = ingest(hub, event["id"], stem="F", sha="f", kinds=("jpeg",), faces=face(base64.b64encode(bytes(2048)).decode()))
+    assert good.status_code == 200, good.text

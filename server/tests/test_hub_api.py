@@ -3,49 +3,13 @@ import re
 import zipfile
 from types import SimpleNamespace
 
-from fastapi.testclient import TestClient
 from PIL import Image
 
-from pics.hub.app import PUBLIC_API_PREFIXES as PUBLIC_PREFIXES
-from pics.hub.app import create_guest_app
-from pics.hub.ingest.schemas import FileIn, PhotoIn
+from pics.hub.app import PUBLIC_API_PREFIXES
 from pics.hub.trash.plan import trash_path
 from pics.storage import join
 from tests.conftest import OWNER_PW, textured_jpeg
-
-
-def jpeg_bytes(color=(90, 90, 90)) -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (64, 48), color).save(buf, "JPEG")
-    return buf.getvalue()
-
-
-def register(hub, event_id, stem="DSC_1", sha="a", decision=None, kinds=("jpeg", "raw"), numbers=(), shared=False, preview=(90, 90, 90)):
-    photo = PhotoIn(
-        event_id=event_id,
-        stem=stem,
-        captured_at=None,
-        camera="C",
-        serial="1",
-        camera_rating=2,
-        exposure="ok",
-        mean_luma=100,
-        sharpness=1,
-        dhash=0,
-        faces=[],
-        numbers=list(numbers),
-        files=[FileIn(kind=k, name=f"{stem}.{k}", size=1, sha256=f"{sha}-{k}") for k in kinds],
-    )
-    r = hub.post(
-        "/api/ingest/photos",
-        data={"meta": photo.model_dump_json()},
-        files={"thumb": ("t.jpg", jpeg_bytes(preview)), "large": ("l.jpg", jpeg_bytes(preview))},
-    )
-    assert r.status_code == 200, r.text
-    pid = r.json()["photo_id"]
-    if decision or shared:
-        assert hub.patch(f"/api/photos/{pid}", json={"decision": decision, "shared": shared}).status_code == 204
-    return pid
+from tests.helpers import files_of, ingest, jpeg_bytes, register, store, thumb_color
 
 
 def test_one_address_that_a_name_can_take_over(hub, anon, event):
@@ -69,7 +33,7 @@ def test_one_address_that_a_name_can_take_over(hub, anon, event):
 def test_every_non_public_route_requires_login(anon):
     checked = 0
     for route, methods in anon.app.openapi()["paths"].items():
-        if route.startswith(PUBLIC_PREFIXES):
+        if route.startswith(PUBLIC_API_PREFIXES):
             continue
         path = re.sub(r"\{[^}]+\}", "1", route)
         for method in methods:
@@ -96,26 +60,7 @@ def test_camera_rating_seeds_rating_and_duplicates_are_refused(hub, event):
     assert (photo["id"], photo["rating"], photo["camera_rating"]) == (pid, 2, 2)
     known = hub.post("/api/ingest/known", json={"sha256": ["a-jpeg", "zzz"]}).json()
     assert [k["sha256"] for k in known] == ["a-jpeg"] and known[0]["uploaded"] is False
-    photo = PhotoIn(
-        event_id=event["id"],
-        stem="X",
-        captured_at=None,
-        camera="",
-        serial="",
-        camera_rating=0,
-        exposure="ok",
-        mean_luma=0,
-        sharpness=0,
-        dhash=0,
-        faces=[],
-        numbers=[],
-        files=[FileIn(kind="jpeg", name="X.jpg", size=1, sha256="a-jpeg")],
-    )
-    r = hub.post(
-        "/api/ingest/photos",
-        data={"meta": photo.model_dump_json()},
-        files={"thumb": ("t", jpeg_bytes()), "large": ("l", jpeg_bytes())},
-    )
+    r = ingest(hub, event["id"], stem="X", sha="a", kinds=("jpeg",))
     assert r.status_code == 409
 
 
@@ -130,7 +75,7 @@ def test_a_keep_needs_the_file_it_keeps(hub, event):
 
 
 def test_share_is_private_until_published(hub, anon, event):
-    token = event["share_url"].rsplit("/", 1)[1]
+    token = event["address"]
     assert anon.get(f"/api/share/{token}").status_code == 404
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     assert anon.get(f"/api/share/{token}").json()["photo_count"] == 0
@@ -145,7 +90,7 @@ def test_only_explicitly_shared_photos_are_findable(hub, anon, event):
     rejected = register(hub, event["id"], stem="C", sha="c", numbers=["23"], shared=True)
     hub.patch(f"/api/photos/{rejected}", json={"decision": "reject"})  # rejecting unshares
     assert hub.patch(f"/api/photos/{rejected}", json={"shared": True}).status_code == 400
-    token = event["share_url"].rsplit("/", 1)[1]
+    token = event["address"]
     found = anon.get(f"/api/share/{token}/search/number/23").json()["photos"]
     assert len(found) == 1
     view = anon.get(f"/api/share/{token}/photos/{found[0]['token']}/view")
@@ -153,7 +98,7 @@ def test_only_explicitly_shared_photos_are_findable(hub, anon, event):
 
     other = hub.post("/api/events", json={"name": "Other", "date": "2026-10-04"}).json()
     hub.patch(f"/api/events/{other['id']}", json={"visibility": "link"})
-    other_token = other["share_url"].rsplit("/", 1)[1]
+    other_token = other["address"]
     assert anon.get(f"/api/share/{other_token}/photos/{found[0]['token']}/view").status_code == 404
     assert anon.get(f"/api/share/{token}/photos/1/view").status_code == 404  # raw ids don't work
 
@@ -162,7 +107,7 @@ def test_gallery_lists_only_shared_photos_and_only_when_on(hub, anon, event):
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     register(hub, event["id"], stem="A", sha="a", shared=True)
     register(hub, event["id"], stem="B", sha="b")
-    token = event["share_url"].rsplit("/", 1)[1]
+    token = event["address"]
     assert anon.get(f"/api/share/{token}/gallery").status_code == 404
     hub.patch(f"/api/events/{event['id']}", json={"gallery": True})
     assert len(anon.get(f"/api/share/{token}/gallery").json()["photos"]) == 1
@@ -172,7 +117,7 @@ def test_downloads_are_reduced_unless_turned_off(hub, anon, event):
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     assert event["reduce_downloads"] is True  # on by default, so it can't be forgotten
     register(hub, event["id"], numbers=["7"], shared=True)
-    token = event["share_url"].rsplit("/", 1)[1]
+    token = event["address"]
     photo = anon.get(f"/api/share/{token}/search/number/7").json()["photos"][0]["token"]
     assert anon.get(f"/api/share/{token}/photos/{photo}/view").status_code == 200
 
@@ -263,22 +208,10 @@ def test_deleting_while_still_uploading_is_refused(hub, event):
     assert r.status_code == 409 and "still uploading" in r.json()["detail"]
 
 
-def store(hub, storage, tmp_path, event, pid, color=(90, 90, 90), jpeg=None):
-    """Put each of the photo's files on the NAS and report it uploaded, like the importer does."""
-    photo = next(p for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid)
-    paths = {}
-    for f in photo["files"]:
-        local = tmp_path / f["name"]
-        local.write_bytes(jpeg or (jpeg_bytes(color)))
-        paths[f["kind"]] = storage.upload(local, join(event["folder"], f["name"])).path
-        assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": paths[f["kind"]]}).status_code == 204
-    return paths
-
-
 def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, storage, tmp_path, cp_settings):
     pid = register(hub, event["id"], decision="keep_jpeg")
     paths = store(hub, storage, tmp_path, event, pid)
-    raw = next(f for f in hub.get(f"/api/events/{event['id']}/photos").json()[0]["files"] if f["kind"] == "raw")
+    raw = next(f for f in files_of(hub, event["id"]) if f["kind"] == "raw")
     # The NAS move happened, then the hub died before recording it
     storage.move(
         paths["raw"],
@@ -353,9 +286,8 @@ def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, storage, tmp
 
 
 def test_mark_uploaded_is_idempotent_and_cleans_trash_fields(hub, event, storage, tmp_path):
-    register(hub, event["id"], stem="IDEM", sha="i", decision="keep_both")
-    pid = [p["id"] for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "IDEM"][0]
-    files = [f for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid for f in p["files"]]
+    pid = register(hub, event["id"], stem="IDEM", sha="i", decision="keep_both")
+    files = files_of(hub, event["id"], pid)
     fid = files[0]["id"]
     assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
     assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
@@ -444,13 +376,6 @@ def test_visibility_law_private_link_discoverable(hub, anon, event, storage, tmp
     assert anon.get("/api/discoverable").json() == []
 
 
-def _thumb_color(anon, address, token):
-    """What the guest's thumbnail shows, so a test can say *which* photo a signed token is."""
-    r = anon.get(f"/api/share/{address}/photos/{token}/thumb")
-    assert r.status_code == 200, r.text
-    return Image.open(io.BytesIO(r.content)).convert("RGB").getpixel((0, 0))
-
-
 def _is_red(color):
     return color[0] > color[1] + 40
 
@@ -467,7 +392,7 @@ def test_the_cover_is_a_photo_guests_may_see(hub, anon, event, storage, tmp_path
 
     def cover_color():
         token = anon.get("/api/discoverable").json()[0]["cover"]
-        return _thumb_color(anon, address, token)
+        return thumb_color(anon, address, token)
 
     # the newest photo isn't shared, so it isn't the cover: the newest one a guest may see is
     out = hub.get(f"/api/events/{event['id']}").json()
@@ -533,13 +458,8 @@ def test_a_cover_has_to_be_a_photo_of_its_own_event(hub, anon, event):
     assert hub.get(f"/api/events/{event['id']}").json()["cover"] == mine
 
 
-def test_the_profile_endpoint_tells_guests_who_to_credit(hub):
+def test_the_profile_endpoint_tells_guests_who_to_credit(guest):
     """On the public surface, where the home page lives."""
-    from fastapi.testclient import TestClient
-
-    from pics.hub.app import create_guest_app
-
-    guest = TestClient(create_guest_app(hub.app))
     body = guest.get("/api/profile").json()
     assert body["website"]["display"] == "example.com" and body["website"]["url"].startswith("https://")
     assert body["instagram"]["display"] == "@tester" and "instagram.com/" in body["instagram"]["url"]
@@ -550,7 +470,7 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp
     because the importer crashed between the upload and the mark — must be adopted, not forgotten."""
 
     pid = register(hub, event["id"], stem="HALF", sha="hx")
-    files = [f for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid for f in p["files"]]
+    files = files_of(hub, event["id"], pid)
     jpeg = next(f for f in files if f["kind"] == "jpeg")
     raw = next(f for f in files if f["kind"] == "raw")
     # upload and mark the JPEG properly; upload the RAW but crash before the mark
@@ -567,8 +487,7 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp
 
     out = hub.delete(f"/api/events/{event['id']}/pending").json()
     assert out == {"adopted": 1, "dropped_files": 0, "dropped_photos": 0, "event_gone": False}
-    row = [p for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid][0]
-    rawf = next(f for f in row["files"] if f["kind"] == "raw")
+    rawf = next(f for f in files_of(hub, event["id"], pid) if f["kind"] == "raw")
     assert rawf["state"] == "present"  # on the NAS, and now the hub knows it
 
 
@@ -628,7 +547,7 @@ def test_a_guest_gallery_is_in_the_events_order_whatever_they_ask_for(hub, anon,
 
     def order(**params):
         listed = anon.get(f"/api/share/{address}/gallery", params=params).json()["photos"]
-        return [_color_name(_thumb_color(anon, address, p["token"])) for p in listed]
+        return [_color_name(thumb_color(anon, address, p["token"])) for p in listed]
 
     assert order() == ["blue", "red", "green"]  # the starred one leads, the rest in capture order
     assert order(sort="time") == ["blue", "red", "green"]  # no parameter gets a guest another order
@@ -669,7 +588,7 @@ def test_a_notice_longer_than_the_limit_is_refused(hub, event):
     assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 600}).status_code == 200
 
 
-def test_a_whole_wifi_can_read_a_gallery_but_not_scrape_downloads(hub, anon, event, storage, tmp_path):
+def test_a_whole_wifi_can_read_a_gallery_but_not_scrape_downloads(hub, anon, guest, event, storage, tmp_path):
     """One public IP is a whole room. Reading is free — hundreds of thumbnails in a row are fine — and
     the one thing that costs a render per call is the thing that is limited, with a wait in the
     refusal so a guest knows what to do."""
@@ -685,7 +604,6 @@ def test_a_whole_wifi_can_read_a_gallery_but_not_scrape_downloads(hub, anon, eve
 
     # Downloads are the work, so they are the ones counted — and the guest surface enforces it too,
     # since that is the app a tunnel forwards. A guest saving a whole event by hand passes easily.
-    guest = TestClient(create_guest_app(hub.app))
     for _ in range(120):
         assert guest.get(f"/api/share/{address}/photos/{token}/download").status_code == 200
 

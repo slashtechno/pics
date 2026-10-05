@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from pics.config import CopypartySettings, HubSettings
-from pics.hub.app import create_app
+from pics.hub.app import create_app, create_guest_app
 from pics.storage import Storage, open_storage
 
 ADMIN_PW, APP_PW, OWNER_PW = "admin-pw", "app-pw", "owner-password-for-tests"
@@ -138,6 +138,12 @@ def hub(hub_settings, cp_settings) -> TestClient:
 def anon(hub) -> TestClient:
     """The same hub, as a stranger with no credentials."""
     return TestClient(hub.app)
+
+
+@pytest.fixture
+def guest(hub) -> TestClient:
+    """The public surface a tunnel forwards: the same hub, with only the guest routes mounted."""
+    return TestClient(create_guest_app(hub.app))
 
 
 @pytest.fixture

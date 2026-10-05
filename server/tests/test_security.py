@@ -11,9 +11,10 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from pics.config import HubSettings
-from pics.hub.app import create_app
+from pics.hub.app import PUBLIC_API_PREFIXES, create_app
 from pics.hub.events.models import Event
-from tests.conftest import OWNER_PW, free_port
+from tests.conftest import OWNER_PW, free_port, textured_jpeg
+from tests.helpers import register, store
 
 TUNNEL = {"CF-Connecting-IP": "203.0.113.9"}
 
@@ -134,19 +135,12 @@ def test_ai_crawlers_are_refused_and_not_just_robots_txted(hub):
     assert head == 200
 
 
-def test_the_guest_surface_has_no_owner_routes(hub, anon, event, storage, tmp_path):
+def test_the_guest_surface_has_no_owner_routes(hub, guest, event, storage, tmp_path):
     """The tunnel points at this app: everything on it is public by construction."""
-    from fastapi.testclient import TestClient
-
-    from pics.hub.app import create_guest_app
-    from tests.conftest import textured_jpeg
-    from tests.test_hub_api import register, store
-
-    guest = TestClient(create_guest_app(hub.app))
     pid = register(hub, event["id"], stem="G", sha="g", shared=True)
     store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True})
-    token = event["share_url"].rsplit("/", 1)[1]
+    token = event["address"]
 
     assert guest.get(f"/api/share/{token}/gallery").status_code == 200  # the guest surface works
     assert guest.get("/api/discoverable").status_code == 200
@@ -171,15 +165,11 @@ def test_robots_txt_lists_exactly_the_crawlers_the_hub_refuses():
     assert unrefused == []
 
 
-def test_every_route_on_the_guest_surface_is_a_public_one(hub):
+def test_every_route_on_the_guest_surface_is_a_public_one(guest):
     """The structural half of the exposure model: the guest app's whole route table must be public
     routes. A future owner route added to it fails here, without anyone updating a list."""
-    from pics.hub.app import create_guest_app
-    from tests.test_hub_api import PUBLIC_PREFIXES
-
-    guest = create_guest_app(hub.app)
-    paths = list(guest.openapi()["paths"])
+    paths = list(guest.app.openapi()["paths"])
     # Only meaningful while the sweep can actually see the routes (openapi_url is off for guests)
     assert "/api/share/{address}/gallery" in paths and "/api/discoverable" in paths
-    leaked = [route for route in paths if not route.startswith(PUBLIC_PREFIXES)]
+    leaked = [route for route in paths if not route.startswith(PUBLIC_API_PREFIXES)]
     assert leaked == []

@@ -6,7 +6,7 @@ from PIL import Image
 
 from pics.hub.share import hidden
 from tests.conftest import textured_jpeg
-from tests.test_hub_api import register, store  # the shared helpers the event fixtures use
+from tests.helpers import register, store
 
 
 def test_mark_survives_a_hash_reencode():
@@ -43,7 +43,7 @@ def test_a_below_download_copy_holds_no_mark(hub, anon, event, storage, tmp_path
     pid = register(hub, event["id"], shared=True)
     store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True, "hidden_mark": True})
-    token = event["share_url"].rsplit("/", 1)[1]
+    token = event["address"]
     photos = anon.get(f"/api/share/{token}/gallery").json()["photos"]
     view = anon.get(f"/api/share/{token}/photos/{photos[0]['token']}/view").content
     load = anon.get(f"/api/share/{token}/photos/{photos[0]['token']}/download").content
