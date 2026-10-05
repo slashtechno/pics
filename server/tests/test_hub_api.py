@@ -3,9 +3,11 @@ import re
 import zipfile
 from types import SimpleNamespace
 
+from fastapi.testclient import TestClient
 from PIL import Image
 
 from pics.copyparty import join
+from pics.hub.app import create_guest_app
 from pics.hub.app import PUBLIC_API_PREFIXES as PUBLIC_PREFIXES
 from pics.hub.ingest.schemas import FileIn, PhotoIn
 from pics.hub.trash.plan import trash_path
@@ -667,22 +669,27 @@ def test_a_notice_longer_than_the_limit_is_refused(hub, event):
     assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 600}).status_code == 200
 
 
-def test_a_whole_wifi_can_load_a_gallery_but_not_scrape_it(hub, anon, event, copyparty, tmp_path):
-    """One public IP is a whole room, so reads arrive in bursts: a gallery's worth of thumbnails in a
-    row is fine. Downloads render, watermark and log each one, so their bucket is smaller — and a
-    refusal says how long to wait rather than just saying no."""
+def test_a_whole_wifi_can_read_a_gallery_but_not_scrape_downloads(hub, anon, event, copyparty, tmp_path):
+    """One public IP is a whole room. Reading is free — hundreds of thumbnails in a row are fine — and
+    the one thing that costs a render per call is the thing that is limited, with a wait in the
+    refusal so a guest knows what to do."""
     pid = register(hub, event["id"], stem="DSC_9", sha="limits", shared=True)
     store(hub, copyparty, tmp_path, event, pid)
     address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
     token = anon.get(f"/api/share/{address}/gallery").json()["photos"][0]["token"]
     url = f"/api/share/{address}/photos/{token}"
 
-    for _ in range(200):  # scrolling one gallery on one wifi
+    for _ in range(300):  # scrolling a gallery, and reloading it, on one wifi
         assert anon.get(f"{url}/thumb").status_code == 200
-    for _ in range(30):  # the download bucket's burst
-        assert anon.get(f"{url}/download").status_code == 200
+        assert anon.get(f"{url}/view").status_code == 200
 
-    refused = anon.get(f"{url}/download")
+    # Downloads are the work, so they are the ones counted — and the guest surface enforces it too,
+    # since that is the app a tunnel forwards. A guest saving a whole event by hand passes easily.
+    guest = TestClient(create_guest_app(hub.app))
+    for _ in range(120):
+        assert guest.get(f"/api/share/{address}/photos/{token}/download").status_code == 200
+
+    refused = guest.get(f"/api/share/{address}/photos/{token}/download")
     assert refused.status_code == 429
     assert int(refused.headers["Retry-After"]) >= 1
     assert "try again in about" in refused.json()["detail"]

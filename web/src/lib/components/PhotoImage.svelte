@@ -7,10 +7,9 @@
 	// attempt failed. A refused request (a rate limit, a blip on a bad connection) must not leave a
 	// hole in someone's gallery, so two retries with a little backoff come first, and the "can't show
 	// this" icon last.
-	// Patient on purpose: a rate limit that just closed has a whole screenful of images waiting behind
-	// it, and a bucket refills at a fixed rate — so the last try is ~8s in, by which time a screen has
-	// had its turn. Two quick tries would give up while the bucket was still filling.
-	const RETRY_MS = [700, 2000, 5000];
+	// Nothing here is rate-limited (see hub/ratelimit.py: reads are free), so this is for the flaky
+	// connection a guest is actually on — a phone on hotel wifi. Twice, then admit it.
+	const RETRY_MS = [800, 2500];
 	let {
 		src,
 		alt,

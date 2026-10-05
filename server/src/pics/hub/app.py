@@ -24,6 +24,7 @@ from pics.hub.events.routes import router as events_router
 from pics.hub.export.routes import router as export_router
 from pics.hub.ingest.routes import router as ingest_router
 from pics.hub.photos.routes import router as photos_router
+from pics.hub.ratelimit import RateLimits
 from pics.hub.security.canary import ensure_canary
 from pics.hub.security.guards import SecurityHeaders
 from pics.hub.security.log import SecurityLog
@@ -59,6 +60,7 @@ def create_app(
     app.state.security.prune()
     with sessions() as db:
         ensure_canary(db, copyparty_settings.root)
+    app.add_middleware(RateLimits)  # before SecurityHeaders, so its headers reach a 429 too
     app.add_middleware(SecurityHeaders)
     if start_background:
         start_purger(sessions, app.state.copyparty, app.state.previews, settings)
@@ -98,6 +100,7 @@ def create_guest_app(owner_app: FastAPI) -> FastAPI:
     port must be safe for the whole internet, because a tunnel forwards it in full."""
     guest = FastAPI(title=f"{APP_NAME} hub (guests)", docs_url=None, redoc_url=None, openapi_url=None)
     guest.state = owner_app.state
+    guest.add_middleware(RateLimits)
     guest.add_middleware(SecurityHeaders)
 
     @guest.get("/api/auth/me", tags=["auth"])

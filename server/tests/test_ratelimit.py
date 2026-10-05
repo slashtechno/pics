@@ -1,13 +1,12 @@
-"""The limiter's shape, with a clock a test can wind forward.
+"""The limiter: a plain window per client IP, and the policy that says what gets one.
 
-A burst, then a steady refill — and a refusal that says how long to wait. What the numbers are is a
-policy decision (share/routes.py states it per call); that the shape is a bucket, not a cliff, is here.
+The policy is the part worth pinning down — what a stranger may repeat, and what must never be
+limited (reads: a whole wifi shares a public IP, and a gallery is hundreds of thumbnails).
 """
 
 import pytest
-from fastapi import HTTPException
 
-from pics.hub.ratelimit import RateLimit
+from pics.hub.ratelimit import DOWNLOADS, LOGINS, SELFIES, RateLimit, limited, reset_limits
 
 
 class Clock:
@@ -32,49 +31,54 @@ class Request:
 def clock(monkeypatch):
     clock = Clock()
     monkeypatch.setattr("pics.hub.ratelimit.time.monotonic", clock)
+    reset_limits()
     return clock
 
 
-def test_a_burst_then_a_steady_refill(clock):
-    limit = RateLimit(3, 60, "thumbnail requests")  # three at once, then one a second
+def test_a_window_allows_its_limit_then_says_how_long(clock):
+    limit = RateLimit(3, 60, "downloads")
     for _ in range(3):
-        limit(Request())
+        assert limit.wait(Request()) is None  # allowed, and counted
 
-    with pytest.raises(HTTPException) as refused:
-        limit(Request())
-    assert refused.value.status_code == 429 and "1s" in refused.value.detail
+    wait = limit.wait(Request())
+    assert wait is not None and 55 < wait <= 60  # refused, and told how long
 
-    clock.now += 1.0  # one token came back
-    limit(Request())
-    with pytest.raises(HTTPException):
-        limit(Request())
+    clock.now += 60  # the window slides off
+    assert limit.wait(Request()) is None
 
 
-def test_a_refusal_says_how_long_to_wait(clock):
-    limit = RateLimit(1, 6, "downloads")  # one at once, then one every ten seconds
-    limit(Request())
-
-    with pytest.raises(HTTPException) as refused:
-        limit(Request())
-    assert refused.value.headers["Retry-After"] == "10"
-    assert "Too many downloads" in refused.value.detail and "about 10s" in refused.value.detail
+def test_the_wait_shrinks_as_the_window_slides(clock):
+    limit = RateLimit(1, 60, "downloads")
+    limit.wait(Request())
+    clock.now += 30
+    wait = limit.wait(Request())
+    assert wait is not None and 29 < wait <= 30
 
 
-def test_every_visitor_has_their_own_bucket(clock):
-    limit = RateLimit(1, 60)
-    limit(Request("1.2.3.4"))
-    limit(Request("5.6.7.8"))  # another address is another bucket
-    with pytest.raises(HTTPException):
-        limit(Request("1.2.3.4"))
+def test_every_visitor_has_their_own_window(clock):
+    limit = RateLimit(1, 60, "downloads")
+    assert limit.wait(Request("1.2.3.4")) is None
+    assert limit.wait(Request("5.6.7.8")) is None  # another address is another window
+    assert limit.wait(Request("1.2.3.4")) is not None
 
 
-def test_a_refilled_bucket_is_dropped_rather_than_remembered_forever(clock):
-    """A day of visitors mustn't leave a dict of every IP that ever looked at a photo."""
-    limit = RateLimit(1, 60)
-    limit(Request("1.2.3.4"))
-    limit(Request("5.6.7.8"))
-    assert len(limit._tokens) == 2
+def test_the_work_is_limited():
+    assert limited("/api/share/abc/photos/tok/download") is DOWNLOADS
+    assert limited("/api/share/abc/search/selfie") is SELFIES
+    assert limited("/api/auth/login") is LOGINS
 
-    clock.now += 60  # both buckets are full again, so neither visitor is distinguishable from a new one
-    limit._prune(clock.now)
-    assert limit._tokens == {}
+
+def test_reads_are_not_limited():
+    """The bug this table now prevents: a gallery is a screenful of thumbnails and a room shares one
+    public IP, so anything a guest reads has to be free."""
+    for path in (
+        "/api/share/abc/photos/tok/thumb",
+        "/api/share/abc/photos/tok/view",
+        "/api/share/abc/gallery",
+        "/api/share/abc",
+        "/api/share/abc/search/number/23",
+        "/api/discoverable",
+        "/api/profile",
+        "/api/events/2/photos",
+    ):
+        assert limited(path) is None, path

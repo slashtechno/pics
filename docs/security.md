@@ -74,16 +74,18 @@ unprivileged user.
 
 ## Rate limits
 
-Limits are per client IP (Cloudflare's `CF-Connecting-IP` behind the tunnel) and shaped as a bucket: a
-burst, then a steady refill, sized by what the call actually costs — `hub/ratelimit.py` for the shape,
-`share/routes.py` for the numbers. Everyone on one wifi shares a public IP, so a bucket has to fit a
-whole room, not one person: a screenful of thumbnails arrives in one burst (240 at once, then 4 a
-second), a photo view re-encodes (60, then 2), a download renders, watermarks, marks and logs (30, then
-half a second), and the selfie search — a face model per call, on a Pi — is the only deliberately tight
-one (20, then 20 a minute). A refusal is a 429 with `Retry-After` and a sentence saying how long to
-wait. On the guest pages an image that was refused retries a few times with a growing delay before it
-admits it can't be shown, and a download button takes one press at a time — no press of it buys two
-renders.
+Only calls that **do work** are limited, and `hub/ratelimit.py` is the one place that says which: a
+download (a render, a watermark, a hidden mark, a security-log line) gets 60 a minute, a selfie search
+(a face model per call, on a Pi) 20, and login (a password being guessed) 5. Enforced by middleware
+beside the header hardening, so no route handler has to remember a limit exists. A refusal is a 429
+with `Retry-After` and a sentence naming the wait.
+
+**Reading is deliberately not limited.** A thumbnail is a file off disk, a view is one re-encode, and
+the access control on both is the event's address and its signed links. Everyone on one wifi shares a
+public IP, so a limit there protects nothing and refuses a room: a gallery is a screenful of thumbnails
+arriving at once. Downloads are the exception because each one is work and is worth counting — the
+guest page takes one press per download, and an image that failed retries twice before admitting it
+can't be shown (a guest is often on flaky wifi).
 
 ## Alerts
 

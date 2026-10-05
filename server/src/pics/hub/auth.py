@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from pics.config import HubSettings
 from pics.hub.deps import get_security_log, get_settings
-from pics.hub.ratelimit import RateLimit, client_ip
+from pics.hub.ratelimit import client_ip
 from pics.hub.security.guards import same_origin
 from pics.hub.security.log import SecurityLog
 
@@ -22,9 +22,6 @@ SESSION_DAYS = 30
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 public_router = APIRouter(prefix="/auth", tags=["auth"])
-login_limit = RateLimit(5, 5, "login attempts")
-
-
 def _signer(settings: HubSettings) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(settings.secret_key, salt="owner-session")
 
@@ -64,7 +61,7 @@ class Me(BaseModel):
     public_surface: bool = False
 
 
-@public_router.post("/login", dependencies=[Depends(login_limit)])
+@public_router.post("/login")  # limited by hub/ratelimit.py, like every other limited route
 def login(
     body: LoginIn,
     request: Request,
