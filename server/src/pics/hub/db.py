@@ -7,12 +7,10 @@ The NAS folders are the truth for what exists; `pics reindex` rebuilds from them
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 
-from fastapi import Request
 from sqlalchemy import Engine, create_engine, event
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "db" / "migrations"
 
@@ -65,9 +63,3 @@ def dbmate(data_dir: Path, *args: str) -> str:
 def migrate(data_dir: Path) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     dbmate(data_dir, "up")
-
-
-def get_db(request: Request) -> Iterator[Session]:
-    factory: sessionmaker = request.app.state.sessions
-    with factory() as session:
-        yield session

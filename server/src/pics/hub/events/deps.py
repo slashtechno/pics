@@ -4,7 +4,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from pics.hub.db import get_db
+from pics.hub.deps import get_db
 from pics.hub.events.models import Event
 from pics.hub.photos.models import Photo
 

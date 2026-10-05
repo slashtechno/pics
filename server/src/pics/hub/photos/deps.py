@@ -3,7 +3,7 @@
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from pics.hub.db import get_db
+from pics.hub.deps import get_db
 from pics.hub.photos.models import Photo
 
 

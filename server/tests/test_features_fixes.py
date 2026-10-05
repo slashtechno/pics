@@ -157,7 +157,7 @@ def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, sto
 
 
 def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, storage, tmp_path, hub_settings, caplog):
-    from pics.hub.deps import Previews
+    from pics.hub.previews import Previews
     from pics.hub.trash.purge import purge_cycle
 
     pid = register(hub, event["id"], kinds=("jpeg",))

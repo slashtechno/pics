@@ -9,13 +9,13 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
-from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_previews, get_settings, get_storage
+from pics.hub.deps import get_db, get_previews, get_settings, get_storage
 from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event, new_address
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
 from pics.hub.photos.order import Sort
+from pics.hub.previews import Previews
 from pics.hub.share.access import visible
 from pics.hub.share.notice import MAX_NOTICE
 from pics.hub.trash.moves import execute_moves

@@ -233,9 +233,9 @@ def test_the_purge_finishes_a_deleted_gallery(hub, event, storage, tmp_path, hub
     from sqlalchemy.orm import Session
 
     from pics.hub.db import make_engine
-    from pics.hub.deps import Previews
     from pics.hub.events.models import Event
     from pics.hub.photos.models import Photo
+    from pics.hub.previews import Previews
     from pics.hub.trash.purge import forget_finished_galleries, purge, trashed
 
     pid = register(hub, event["id"])

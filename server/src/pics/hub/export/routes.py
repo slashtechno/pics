@@ -20,8 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 from pics.analysis.metadata import extract_preview, read_metadata_bytes
 from pics.analysis.preview import open_jpeg
 from pics.config import HubSettings
-from pics.hub.db import get_db
-from pics.hub.deps import get_settings, get_storage
+from pics.hub.deps import get_db, get_settings, get_storage
 from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
 from pics.hub.photos.deps import get_live_photo

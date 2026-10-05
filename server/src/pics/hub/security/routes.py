@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from pics.hub.db import get_db
+from pics.hub.deps import get_db
 from pics.hub.security.log import SecurityEvent
 
 router = APIRouter(prefix="/security", tags=["security"])

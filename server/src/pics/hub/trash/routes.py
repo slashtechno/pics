@@ -12,11 +12,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
-from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_previews, get_settings, get_storage
+from pics.hub.deps import get_db, get_previews, get_settings, get_storage
 from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, PhotoFile
+from pics.hub.previews import Previews
 from pics.hub.settings_runtime import effective
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Plan, make_plan

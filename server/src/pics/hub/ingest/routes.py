@@ -6,8 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_previews
+from pics.hub.deps import get_db, get_previews
 from pics.hub.events.models import Event
 from pics.hub.ingest.schemas import (
     FileIn,
@@ -19,6 +18,7 @@ from pics.hub.ingest.schemas import (
     UploadedIn,
 )
 from pics.hub.photos.models import Face, FileState, Photo, PhotoFile, PhotoNumber
+from pics.hub.previews import Previews
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 

@@ -15,8 +15,8 @@ from sqlalchemy import text
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from pics.config import HubSettings
-from pics.hub.db import Base, get_db
-from pics.hub.deps import get_settings
+from pics.hub.db import Base
+from pics.hub.deps import get_db, get_settings
 from pics.hub.share.watermark import watermark
 
 router = APIRouter(tags=["settings"])

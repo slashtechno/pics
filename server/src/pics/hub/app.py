@@ -18,11 +18,11 @@ from pics.config import APP_NAME, CopypartySettings, HubSettings, models_dir
 from pics.hub import auth
 from pics.hub.backup import start_backups
 from pics.hub.db import make_engine, migrate
-from pics.hub.deps import Previews
 from pics.hub.events.routes import router as events_router
 from pics.hub.export.routes import router as export_router
 from pics.hub.ingest.routes import router as ingest_router
 from pics.hub.photos.routes import router as photos_router
+from pics.hub.previews import Previews
 from pics.hub.ratelimit import RateLimits
 from pics.hub.security.canary import ensure_canary
 from pics.hub.security.guards import SecurityHeaders

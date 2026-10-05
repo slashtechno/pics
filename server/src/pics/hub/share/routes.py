@@ -21,12 +21,12 @@ from sqlalchemy.orm import Session
 from pics.analysis import faces as face_model
 from pics.analysis.preview import open_embedded, open_jpeg
 from pics.config import HubSettings
-from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_previews, get_security_log, get_settings, get_storage
+from pics.hub.deps import get_db, get_previews, get_security_log, get_settings, get_storage
 from pics.hub.events.models import Event
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from pics.hub.photos.order import CAPTURE_ORDER, arrange
+from pics.hub.previews import Previews
 from pics.hub.ratelimit import client_ip
 from pics.hub.security.log import SecurityLog
 from pics.hub.settings_runtime import effective
