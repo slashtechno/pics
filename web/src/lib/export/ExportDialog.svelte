@@ -5,6 +5,7 @@
 	import ChoiceCard from '$lib/components/ChoiceCard.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { guard } from '$lib/guard.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { RadioGroup } from '$lib/components/ui/radio-group';
 	import type { Cull } from '$lib/cull/cull.svelte';
@@ -27,6 +28,7 @@
 	defaultScope?: Scope;
 	trigger?: boolean;
 } = $props();
+const download = guard();
 
 	let target = $state<ExportTarget>('full');
 	let scope = $state<Scope>('rated');
@@ -113,7 +115,13 @@
 					? 'Untouched camera file: your tags and capture date stay in; no watermark, no mark.'
 					: `Camera metadata stripped; © tag if Artist is set${event.watermark ? '; this event watermarks' : ''}${event.hidden_mark ? '; this event marks' : ''}.`}
 			</p>
-			<Button {href} download disabled={count === 0} onclick={() => (open = false)}>
+			<Button
+				{href}
+				download
+				disabled={count === 0 || download.busy}
+				aria-busy={download.busy}
+				onclick={(e) => (!download.press() ? e.preventDefault() : (open = false))}
+			>
 				<Download />Download zip{count ? ` (${plural(count, 'photo')})` : ''}
 			</Button>
 		</Dialog.Footer>

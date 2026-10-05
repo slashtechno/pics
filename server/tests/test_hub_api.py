@@ -665,3 +665,24 @@ def test_the_notice_is_rendered_for_guests_and_nothing_tag_shaped_survives(hub, 
 def test_a_notice_longer_than_the_limit_is_refused(hub, event):
     assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 601}).status_code == 422
     assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 600}).status_code == 200
+
+
+def test_a_whole_wifi_can_load_a_gallery_but_not_scrape_it(hub, anon, event, copyparty, tmp_path):
+    """One public IP is a whole room, so reads arrive in bursts: a gallery's worth of thumbnails in a
+    row is fine. Downloads render, watermark and log each one, so their bucket is smaller — and a
+    refusal says how long to wait rather than just saying no."""
+    pid = register(hub, event["id"], stem="DSC_9", sha="limits", shared=True)
+    store(hub, copyparty, tmp_path, event, pid)
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
+    token = anon.get(f"/api/share/{address}/gallery").json()["photos"][0]["token"]
+    url = f"/api/share/{address}/photos/{token}"
+
+    for _ in range(200):  # scrolling one gallery on one wifi
+        assert anon.get(f"{url}/thumb").status_code == 200
+    for _ in range(30):  # the download bucket's burst
+        assert anon.get(f"{url}/download").status_code == 200
+
+    refused = anon.get(f"{url}/download")
+    assert refused.status_code == 429
+    assert int(refused.headers["Retry-After"]) >= 1
+    assert "try again in about" in refused.json()["detail"]

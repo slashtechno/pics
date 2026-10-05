@@ -3,9 +3,11 @@
 	import PhotoImage from '$lib/components/PhotoImage.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import { guard } from '$lib/guard.svelte';
 	import { photoUrl, type SharePhoto } from './api';
 
 	let { token, photo = $bindable() }: { token: string; photo: SharePhoto | null } = $props();
+	const download = guard();
 </script>
 
 <!-- Public page: only this viewer's own download, never the owner's export -->
@@ -17,7 +19,14 @@
 		{/if}
 		<Dialog.Footer>
 			{#if photo}
-				<Button href={photoUrl(token, photo.token, 'download')} download size="lg"><Download />Download</Button>
+				<Button
+					href={photoUrl(token, photo.token, 'download')}
+					download
+					size="lg"
+					aria-busy={download.busy}
+					onclick={(e) => !download.press() && e.preventDefault()}
+					><Download />Download</Button
+				>
 			{/if}
 		</Dialog.Footer>
 	</Dialog.Content>

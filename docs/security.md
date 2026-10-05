@@ -72,6 +72,19 @@ Other defences: strict security headers and a hash-based CSP; no published API s
 searches and downloads; a size and pixel limit on uploaded selfies; the container runs read-only as an
 unprivileged user.
 
+## Rate limits
+
+Limits are per client IP (Cloudflare's `CF-Connecting-IP` behind the tunnel) and shaped as a bucket: a
+burst, then a steady refill, sized by what the call actually costs — `hub/ratelimit.py` for the shape,
+`share/routes.py` for the numbers. Everyone on one wifi shares a public IP, so a bucket has to fit a
+whole room, not one person: a screenful of thumbnails arrives in one burst (240 at once, then 4 a
+second), a photo view re-encodes (60, then 2), a download renders, watermarks, marks and logs (30, then
+half a second), and the selfie search — a face model per call, on a Pi — is the only deliberately tight
+one (20, then 20 a minute). A refusal is a 429 with `Retry-After` and a sentence saying how long to
+wait. On the guest pages an image that was refused retries a few times with a growing delay before it
+admits it can't be shown, and a download button takes one press at a time — no press of it buys two
+renders.
+
 ## Alerts
 
 Every event below is listed on the Security page. These also push an alert through [Apprise](https://github.com/caronc/apprise/wiki) (Discord, Telegram, email and about 100 more) to the URLs in `HUB_ALERT_URLS`, at most once per kind per 30 minutes:

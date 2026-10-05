@@ -43,8 +43,19 @@ router = APIRouter(prefix="/share/{address}", tags=["share"])
 MAX_SELFIE_BYTES = 15 * 1024 * 1024
 MAX_SELFIE_PIXELS = 50_000_000  # anything bigger is a decompression bomb, not a phone photo
 MAX_RESULTS = 100
-search_limit = RateLimit(20, 60)
-image_limit = RateLimit(300, 60)
+
+# What a guest costs, and the room a bucket has to leave for a whole wifi sharing one public IP. Reads
+# get room to arrive in a burst — a gallery is a screenful of thumbnails, not a drip. The numbers
+# follow the work: a thumbnail is a file off disk, a view re-encodes, a download renders, watermarks,
+# marks and logs, and a selfie search runs a face model.
+IMAGE_LIMITS = {
+    "thumb": RateLimit(240, 240, "thumbnail requests"),
+    "view": RateLimit(60, 120, "photo requests"),
+    "download": RateLimit(30, 30, "downloads"),
+}
+gallery_limit = RateLimit(60, 60, "gallery listings")  # one per page load, and cheap
+selfie_limit = RateLimit(20, 20, "selfie searches")  # a face model per call: the one real cost
+number_limit = RateLimit(60, 60, "number searches")
 
 
 class EventInfo(BaseModel):
@@ -95,7 +106,7 @@ def event_info(event: Event = Depends(shared_event), db: Session = Depends(get_d
     )
 
 
-@router.get("/gallery", dependencies=[Depends(search_limit)])
+@router.get("/gallery", dependencies=[Depends(gallery_limit)])
 def gallery(
     event: Event = Depends(shared_event),
     db: Session = Depends(get_db),
@@ -126,7 +137,7 @@ def _open_selfie(data: bytes) -> Image.Image:
         raise HTTPException(422, "That file isn't a photo we can read.") from None
 
 
-@router.post("/search/selfie", dependencies=[Depends(search_limit)])
+@router.post("/search/selfie", dependencies=[Depends(selfie_limit)])
 async def search_selfie(
     selfie: UploadFile,
     request: Request,
@@ -160,7 +171,7 @@ async def search_selfie(
     return _result([photos[pid] for pid in ranked], settings.secret_key, best)
 
 
-@router.get("/search/number/{number}", dependencies=[Depends(search_limit)])
+@router.get("/search/number/{number}", dependencies=[Depends(number_limit)])
 def search_number(
     number: str,
     request: Request,
@@ -194,7 +205,7 @@ def _share_source(photo: Photo, variant: str, copyparty: Copyparty, previews: Pr
     return open_jpeg(previews.path(photo.id, "large").read_bytes(), REDUCED_EDGE)
 
 
-@router.get("/photos/{photo_token}/{variant}", response_class=Response, dependencies=[Depends(image_limit)])
+@router.get("/photos/{photo_token}/{variant}", response_class=Response)
 def photo_image(
     photo_token: str,
     variant: Literal["thumb", "view", "download"],
@@ -206,6 +217,7 @@ def photo_image(
     copyparty: Copyparty = Depends(get_copyparty),
     security: SecurityLog = Depends(get_security_log),
 ):
+    IMAGE_LIMITS[variant](request)  # before the work: the limit is there to protect the render
     ip = client_ip(request)
     photo = public_photo(db, security, ip, settings.secret_key, event, photo_token)
     headers = {"Cache-Control": "private, max-age=3600"}

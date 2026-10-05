@@ -22,7 +22,7 @@ SESSION_DAYS = 30
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 public_router = APIRouter(prefix="/auth", tags=["auth"])
-login_limit = RateLimit(5, 60)
+login_limit = RateLimit(5, 5, "login attempts")
 
 
 def _signer(settings: HubSettings) -> URLSafeTimedSerializer:

@@ -5,6 +5,7 @@ import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } fro
 import { buildEntries, entryPhoto, type Entry } from './entries';
 import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
+import { guard } from '$lib/guard.svelte';
 import { photoExportUrl } from '$lib/export/api';
 import { plural } from '$lib/format';
 
@@ -183,10 +184,14 @@ export class Cull {
 		this.toggleBurst(b);
 	}
 
+	/** One press of E: one full-res file, not a row of them if the key is held down. */
+	private exportGuard = guard(1500);
+
 	/** E: download the current photo full-res, decisions respected (same rules as the export dialog). */
 	exportCurrent() {
 		const p = this.current;
 		if (!p) return;
+		if (!this.exportGuard.press()) return;
 		if (p.decision === 'reject') return this.say('error', 'Rejected photos can\'t be exported');
 		if (!p.files.some((f) => f.state === 'present'))
 			return this.say('error', 'Not on the NAS yet — wait for its upload (a RAW-only photo exports the RAW\'s built-in JPEG)');

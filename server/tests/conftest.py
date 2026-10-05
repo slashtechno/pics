@@ -48,11 +48,9 @@ def wait_for(url: str, timeout: float = 30) -> None:
 @pytest.fixture(autouse=True)
 def fresh_rate_limits():
     """Limiters live for the whole process; every test client looks like the same IP."""
-    from pics.hub.auth import login_limit
-    from pics.hub.share.routes import image_limit, search_limit
+    from pics.hub.ratelimit import reset_limits
 
-    for limit in (login_limit, search_limit, image_limit):
-        limit._hits.clear()
+    reset_limits()
 
 
 @pytest.fixture(scope="session")

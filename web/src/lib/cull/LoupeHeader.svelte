@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
+	import { guard } from '$lib/guard.svelte';
 	import Globe from '@lucide/svelte/icons/globe';
 	import X from '@lucide/svelte/icons/x';
 	import ZoomIn from '@lucide/svelte/icons/zoom-in';
@@ -18,6 +19,7 @@ import { cn } from '$lib/utils';
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
 	const downloads = $derived(p.files.filter((f) => f.state === 'present' || f.state === 'trashed'));
+	const download = guard(); // a full-size original is the biggest thing this screen can ask for
 </script>
 
 <header class="flex items-center justify-between gap-3 border-b border-white/10 bg-black/40 px-3 py-2 sm:px-4">
@@ -59,7 +61,13 @@ import { cn } from '$lib/utils';
 					{#each downloads as f (f.id)}
 						<DropdownMenu.Item>
 							{#snippet child({ props })}
-								<a {...props} href={originalUrl(p.id, f.kind as 'jpeg' | 'raw')} download>{f.kind === 'raw' ? 'RAW' : 'JPEG'} original</a>
+								<a
+									{...props}
+									href={originalUrl(p.id, f.kind as 'jpeg' | 'raw')}
+									download
+									onclick={(e) => !download.press() && e.preventDefault()}
+									>{f.kind === 'raw' ? 'RAW' : 'JPEG'} original</a
+								>
 							{/snippet}
 						</DropdownMenu.Item>
 					{/each}
