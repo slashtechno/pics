@@ -60,7 +60,8 @@ One folder per feature, with its routes, models and logic together. Removing a f
 | `server/src/pics/analysis/` | Faces, jersey numbers, bursts, exposure, metadata, RAW previews. Shared by the importer and the hub (selfie search). |
 | `server/src/pics/importer/` | The importer app, the per-photo pipeline, `pics reindex`. |
 | `server/src/pics/storage/` | Where photos are kept, behind one interface ([storage.md](storage.md)). Nothing else talks to a backend. |
-| `server/src/pics/hub/` | The hub: `app.py` builds the owner app and the guest app; one folder per feature below it (`events`, `photos`, `ingest`, `trash`, `export`, `share`, `security`, `settings`), plus `auth.py`, `ratelimit.py`, `backup.py`, `db.py`, `deps.py`. |
+| `server/src/pics/hub/` | The hub: `app.py` builds the owner app and the guest app; one folder per feature below it (`events`, `photos`, `ingest`, `trash`, `export`, `share`, `security`, `settings`), plus `auth.py`, `ratelimit.py`, `backup.py`, `db.py`, `deps.py`, `previews.py`. |
+| `server/src/pics/cli.py` | The `pics` commands: one function per command, declared in one table. |
 | `server/src/pics/config.py` | Every setting, read from the file and the environment ([config.md](config.md) is generated from it). |
 | `server/db/migrations/` | dbmate SQL, up and down. |
 | `web/src/lib/` | One folder per feature (`cull`, `events`, `export`, `share`, `importer`, `security`, `settings`, `auth`); shared UI in `components/` ([web.md](web.md)). |
