@@ -1,14 +1,16 @@
 from datetime import datetime, timedelta
 
 import numpy as np
+import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
 from pics.analysis.bursts import Frame, group
 from pics.analysis.files import find_pairs
 from pics.analysis.metadata import read_metadata
 from pics.analysis.numbers import read_numbers
+from pics.analysis.preview import _owner_file, load_working_image
 from pics.analysis.quality import measure
-from tests.conftest import make_photo
+from tests.conftest import make_photo, textured_jpeg
 
 T0 = datetime(2026, 10, 3, 12, 0, 0)
 
@@ -80,3 +82,38 @@ def test_reads_jersey_numbers_not_other_text():
     d.text((640, 380), "23", font=ImageFont.load_default(size=240), fill="white")
     d.text((80, 80), "GO TIGERS 2026", font=ImageFont.load_default(size=60), fill="yellow")
     assert read_numbers(img) == ["23"]
+
+
+def _jpeg_claiming(width: int, height: int) -> bytes:
+    """A small valid JPEG whose header claims huge dimensions: PIL reads the size at open, before any
+    decode, which is what its bomb guard reacts to."""
+    data = bytearray(textured_jpeg(width=64, height=48))
+    sof = data.index(b"\xff\xc0")
+    data[sof + 5 : sof + 7] = height.to_bytes(2, "big")
+    data[sof + 7 : sof + 9] = width.to_bytes(2, "big")
+    return bytes(data)
+
+
+def test_a_photo_past_pils_bomb_guard_still_analyzes():
+    """A stitched panorama runs to a few hundred Mpx; PIL refuses those by default (its guard is for
+    untrusted uploads), so pics raises the ceiling for the owner's own files — 294 Mpx is a real one
+    this repo's owner hit at import."""
+    import io
+
+    claimed = _jpeg_claiming(14700, 20000)  # 294 Mpx, the size that failed to import
+    with pytest.raises(Image.DecompressionBombError):  # what PIL does with it by default
+        Image.open(io.BytesIO(claimed))
+    with _owner_file():  # and what pics does
+        assert Image.open(io.BytesIO(claimed)).size == (14700, 20000)
+
+
+def test_the_analysis_ceiling_covers_the_whole_decode_and_is_restored(tmp_path, monkeypatch):
+    """The raised ceiling has to be in effect for the decode, not just the open (PIL checks both), and
+    put back afterwards so nothing else in the process inherits it."""
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10_000)  # absurdly low, so an ordinary photo trips it
+    path = tmp_path / "DSC_0001.JPG"
+    path.write_bytes(textured_jpeg(width=800, height=600))
+    with pytest.raises(Image.DecompressionBombError):
+        Image.open(path)
+    assert load_working_image(path, None, None, edge=400).size == (400, 300)
+    assert Image.MAX_IMAGE_PIXELS == 10_000
