@@ -2,6 +2,7 @@
 
 Name each photo after the numbers visible in it, separated by dashes: `72-53-75.JPG`. Photos whose
 name has no digits are reported but not scored. The folder is gitignored: these are real people.
+Timings are indicative: this decodes the full-size photo even when no face is found, which the importer skips.
 """
 
 import re

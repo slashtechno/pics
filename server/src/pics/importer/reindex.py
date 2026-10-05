@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from pics.analysis.files import find_pairs
-from pics.copyparty import Copyparty
+from pics.copyparty import Copyparty, join
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
 
@@ -19,7 +19,7 @@ FOLDER = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+)$")  # "2026-10-03 Championship g
 def reindex(mount: Path, hub: HubClient, copyparty: Copyparty, models_dir: Path) -> None:
     known = {e["folder"] for e in hub.events()}
     for folder in sorted(p for p in mount.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
-        if f"{copyparty.root}/{folder.name}" in known:
+        if join(copyparty.root, folder.name) in known:
             print(f"skip {folder.name}: already an event")
             continue
         if not find_pairs(folder):

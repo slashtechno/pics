@@ -8,6 +8,7 @@ far easier. Measured on real game photos in docs/importing.md; `scripts/ocr_benc
 
 import re
 import threading
+from collections.abc import Sequence
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -20,13 +21,13 @@ _NUMBER = re.compile(r"#?(\d{1,3})")  # jerseys are 1-2 digits, race bibs up to 
 # under the chin to about the waist. Positioned per face, so it follows the person, not the frame.
 TORSO_HALF_WIDTH, TORSO_TOP, TORSO_BOTTOM = 1.7, 0.6, 4.0
 LEVEL_BELOW_DEGREES = 10  # straighten crops of faces tilted more than this (tilted camera, leaning player)
-CROP_EDGE = 960
+CROP_EDGE = 960  # longest side a torso crop is shrunk to before OCR; keeps the OCR time per crop bounded
 
 _lock = threading.Lock()
 _engine = None
 
 
-def read_numbers(img: Image.Image, full: Image.Image | None = None, faces: list[Face] = ()) -> list[str]:
+def read_numbers(img: Image.Image, full: Image.Image | None = None, faces: Sequence[Face] = ()) -> list[str]:
     """`img` is the working image; `full` the full-resolution photo for torso crops (defaults to `img`)."""
     found = _ocr(img)
     full = full or img
@@ -35,15 +36,14 @@ def read_numbers(img: Image.Image, full: Image.Image | None = None, faces: list[
     return sorted(found, key=lambda n: (int(n), n))
 
 
-def torso_crops(full: Image.Image, faces: list[Face]) -> list[Image.Image]:
+def torso_crops(full: Image.Image, faces: Sequence[Face]) -> list[Image.Image]:
     W, H = full.size
     crops = []
     for face in faces:
         x, y, w, h = face.box
         cx, cy, fw, fh = (x + w / 2) * W, (y + h / 2) * H, w * W, h * H
         reach = TORSO_BOTTOM * fh + fw  # enough room around the face for the torso at any tilt
-        # Clipped to the frame: PIL pads an overshooting crop with black, and the bomb guard measures the
-        # BOX — a large face box turned a 20 Mpx photo into "Image size (294191104 pixels) exceeds limit".
+        # Clipped to the frame: PIL pads an overshooting crop with black, and the bomb guard measures the box.
         box = _inside((cx - reach, cy - reach, cx + reach, cy + reach), (W, H))
         if box is None:
             continue

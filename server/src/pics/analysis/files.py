@@ -23,7 +23,7 @@ def find_pairs(folder: Path) -> list[PhotoPair]:
     """RAW+JPEG with the same name in the same folder become one photo. Hidden files and folders are skipped."""
     groups: dict[tuple[Path, str], dict[str, Path]] = defaultdict(dict)
     for p in sorted(folder.rglob("*")):
-        if p.name.startswith(".") or not p.is_file():
+        if not p.is_file():
             continue
         if any(part.startswith(".") for part in p.relative_to(folder).parts):
             continue

@@ -12,18 +12,23 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import httpx
+
 from pics.analysis import faces, numbers, quality
 from pics.analysis.files import PhotoPair, find_pairs
-from pics.analysis.metadata import read_metadata
+from pics.analysis.metadata import Metadata, read_metadata
 from pics.analysis.preview import THUMB_EDGE, encode_jpeg, load_working_image
 from pics.copyparty import Copyparty, CopypartyError, join
-from pics.hub.ingest.schemas import FaceIn, FileIn, PhotoIn
+from pics.hub.ingest.schemas import FaceIn, FileIn, KnownFile, PhotoIn
 from pics.importer.hub_client import AlreadyImported, HubClient, HubError
 
 INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
 log = logging.getLogger("pics.importer")  # the terminal shows the whole traceback, the page the one-line reason
 _status_lock = threading.Lock()
 UPLOAD_WORKERS = 3  # parallel uploads; one stream rarely fills a fast link like the direct cable
+THUMB_QUALITY = 78  # grid thumbnails are small and numerous; the large preview uses preview.DEFAULT_QUALITY
+UPLOAD_ATTEMPTS = 3  # a flaky wifi or NAS hiccup usually clears within a few seconds
+RETRY_PAUSE_SECONDS = 5  # multiplied by the attempt number: 5 s, then 10 s
 
 
 @dataclass
@@ -37,6 +42,18 @@ class Status:
     uploaded: int = 0
     errors: list[str] = field(default_factory=list)
     aborted: bool = False  # the import page asked to stop; analyzed/uploaded work stays as it stands
+
+
+@dataclass
+class _Job:
+    """What every photo of one import shares."""
+
+    hub: HubClient
+    copyparty: Copyparty
+    models_dir: Path
+    nas_mount: Path | None
+    uploads: "queue.Queue[_Upload | None]"
+    status: Status
 
 
 @dataclass
@@ -83,6 +100,7 @@ def run_import(
             return dest_dir(event["folder"], subfolder, folder, local, mirror)
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
+        job = _Job(hub, copyparty, models_dir, nas_mount, uploads, status)
         uploaders = [
             threading.Thread(target=_upload_worker, args=(uploads, hub, copyparty, status)) for _ in range(UPLOAD_WORKERS)
         ]
@@ -99,40 +117,11 @@ def run_import(
                 status.errors.append(f"{pair.stem}: {e}")
                 continue
             if any(seen):
-                # Imported before. Resume any upload an earlier run didn't finish, analyse nothing.
-                for k, (_, local) in zip(seen, pair.files, strict=True):
-                    if k and not k.uploaded and not _nas_path(local, nas_mount, copyparty.root):
-                        uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
-                        status.to_upload += 1
-                # A file the pair gained later (an edited or re-shot JPEG for a RAW imported before)
-                # would be skipped as "known"; register it onto the photo the known file belongs to.
-                fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k]
-                if fresh:
-                    try:
-                        files = [
-                            FileIn(
-                                kind=kind,
-                                name=f.name,
-                                size=f.stat().st_size,
-                                sha256=hashes[f][0],
-                                path=_nas_path(f, nas_mount, copyparty.root),
-                            )
-                            for kind, f in fresh
-                        ]
-                        photo_id = next(k.photo_id for k in seen if k)
-                        registered = {reg.sha256: reg for reg in hub.add_files(photo_id, files)}
-                        for f, (_, local) in zip(files, fresh, strict=True):
-                            if not f.path:
-                                uploads.put(_Upload(registered[f.sha256].id, local, hashes[local][1], pair_dest[local]))
-                                status.to_upload += 1
-                    except AlreadyImported:  # another import got there first; nothing to do
-                        pass
-                    except HubError as e:  # e.g. the photo already had that kind: say so, don't swallow it
-                        status.errors.append(f"{pair.stem}: {e}")
+                _resume_known(pair, seen, hashes, pair_dest, job)
                 status.skipped += 1
                 continue
             try:
-                _analyze_one(pair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status, pair_dest)
+                _analyze_one(pair, event_id, meta, hashes, pair_dest, job)
             except AlreadyImported:
                 status.skipped += 1
                 continue
@@ -151,12 +140,59 @@ def run_import(
         log.exception("import failed")
 
 
-def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models_dir, nas_mount, uploads, status, pair_dest):
+def _resume_known(
+    pair: PhotoPair,
+    seen: list[KnownFile | None],
+    hashes: dict[Path, tuple[str, str]],
+    pair_dest: dict[Path, str],
+    job: _Job,
+) -> None:
+    """A pair imported before: analyse nothing. Resume any upload an earlier run didn't finish, and
+    register a file the pair gained later (an edited or re-shot JPEG for a RAW imported before),
+    which would otherwise be skipped as "known"."""
+    for k, (_, local) in zip(seen, pair.files, strict=True):
+        if k and not k.uploaded and not _nas_path(local, job.nas_mount, job.copyparty.root):
+            job.uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
+            job.status.to_upload += 1
+    fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k]
+    if not fresh:
+        return
+    try:
+        files = [
+            FileIn(
+                kind=kind,
+                name=f.name,
+                size=f.stat().st_size,
+                sha256=hashes[f][0],
+                path=_nas_path(f, job.nas_mount, job.copyparty.root),
+            )
+            for kind, f in fresh
+        ]
+        photo_id = next(k.photo_id for k in seen if k)
+        registered = {reg.sha256: reg for reg in job.hub.add_files(photo_id, files)}
+        for f, (_, local) in zip(files, fresh, strict=True):
+            if not f.path:
+                job.uploads.put(_Upload(registered[f.sha256].id, local, hashes[local][1], pair_dest[local]))
+                job.status.to_upload += 1
+    except AlreadyImported:  # another import got there first; nothing to do
+        pass
+    except HubError as e:  # e.g. the photo already had that kind: say so, don't swallow it
+        job.status.errors.append(f"{pair.stem}: {e}")
+
+
+def _analyze_one(
+    pair: PhotoPair,
+    event_id: int,
+    meta: dict[Path, Metadata],
+    hashes: dict[Path, tuple[str, str]],
+    pair_dest: dict[Path, str],
+    job: _Job,
+) -> None:
     jpeg_meta = meta.get(pair.jpeg) if pair.jpeg else None
     raw_meta = meta.get(pair.raw) if pair.raw else None
     m = raw_meta or jpeg_meta  # the RAW always has full EXIF; an edited or exported JPEG may not
     img = load_working_image(pair.jpeg, pair.raw, raw_meta)
-    found = faces.detect(img, models_dir)
+    found = faces.detect(img, job.models_dir)
     boxes = [f.box for f in found]
     q = quality.measure(img, boxes)
     # Torso crops for jersey numbers need full resolution; skip that decode when there's nobody in frame
@@ -168,13 +204,13 @@ def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models
             name=p.name,
             size=p.stat().st_size,
             sha256=hashes[p][0],
-            path=_nas_path(p, nas_mount, copyparty.root),
+            path=_nas_path(p, job.nas_mount, job.copyparty.root),
         )
         for kind, p in pair.files
     ]
     # The camera writes its star rating to both files; take the higher in case only one was rated.
     rating = max((x.rating for x in (raw_meta, jpeg_meta) if x), default=0)
-    registered = hub.register(
+    registered = job.hub.register(
         PhotoIn(
             event_id=event_id,
             stem=pair.stem,
@@ -190,14 +226,14 @@ def _analyze_one(pair: PhotoPair, event_id, meta, hashes, hub, copyparty, models
             faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in found],
             numbers=jersey_numbers,
         ),
-        thumb=encode_jpeg(img, THUMB_EDGE, quality=78),
+        thumb=encode_jpeg(img, THUMB_EDGE, quality=THUMB_QUALITY),
         large=encode_jpeg(img),
     )
     file_ids = {reg.sha256: reg.id for reg in registered.files}
     for f, (_, local) in zip(files, pair.files, strict=True):
         if not f.path:
-            uploads.put(_Upload(file_ids[f.sha256], local, hashes[local][1], pair_dest[local]))
-            status.to_upload += 1
+            job.uploads.put(_Upload(file_ids[f.sha256], local, hashes[local][1], pair_dest[local]))
+            job.status.to_upload += 1
 
 
 def _nas_path(local: Path, nas_mount: Path | None, root: str) -> str | None:
@@ -260,7 +296,7 @@ def _stored_copy(item: _Upload, dest_dir: str, copyparty: Copyparty) -> str | No
     return None
 
 
-def _upload_verified(item: _Upload, dest_dir: str, copyparty: Copyparty, attempts: int = 3) -> str:
+def _upload_verified(item: _Upload, dest_dir: str, copyparty: Copyparty, attempts: int = UPLOAD_ATTEMPTS) -> str:
     # An interrupted PUT leaves a truncated file under the requested name, and this account can't
     # delete it. So upload to _incoming under a unique name, check the hash, and only then move
     # the file into place. A final name can then only ever hold a complete, verified file.
@@ -268,10 +304,10 @@ def _upload_verified(item: _Upload, dest_dir: str, copyparty: Copyparty, attempt
         tmp = join(copyparty.root, INCOMING, f"{item.file_id}-{int(time.time())}-{item.local.name}")
         try:
             up = copyparty.upload(item.local, tmp)
-        except Exception:
+        except (httpx.TransportError, CopypartyError, ConnectionError):  # the link or NAS, not a missing local file
             if attempt == attempts:
                 raise
-            time.sleep(5 * attempt)
+            time.sleep(RETRY_PAUSE_SECONDS * attempt)
             continue
         if up.sha512_prefix != item.sha512_prefix:
             raise CopypartyError(f"checksum mismatch after upload; bad copy left at {up.path}")

@@ -15,6 +15,7 @@ PREVIEW_TAGS = {
     "ThumbnailImage": "ThumbnailLength",
 }
 _BATCH = 200  # keeps the argv short enough for Windows
+_ORIENTATION_AND_PREVIEW_ARGS = ["-Orientation#", *(f"-{length}" for length in PREVIEW_TAGS.values())]
 
 
 @dataclass
@@ -41,9 +42,9 @@ def read_metadata(paths: list[Path]) -> dict[Path, Metadata]:
             "-Model",
             "-SerialNumber",
             "-Rating",
-            "-Orientation#",
+            *_ORIENTATION_AND_PREVIEW_ARGS,
+            *map(str, batch),
         ]
-        args += [f"-{length}" for length in PREVIEW_TAGS.values()] + [str(p) for p in batch]
         result = subprocess.run(args, capture_output=True, text=True)
         # exiftool exits 1 when one file is unreadable but still prints the rest
         for row in json.loads(result.stdout or "[]"):
@@ -86,6 +87,6 @@ def extract_preview(raw: Path | bytes, tag: str) -> bytes:
 
 
 def read_metadata_bytes(raw: bytes) -> Metadata:
-    args = ["exiftool", "-json", "-fast", "-Orientation#", *[f"-{length}" for length in PREVIEW_TAGS.values()], "-"]
+    args = ["exiftool", "-json", "-fast", *_ORIENTATION_AND_PREVIEW_ARGS, "-"]
     row = json.loads(subprocess.run(args, input=raw, capture_output=True, check=True).stdout)[0]
     return _parse(row)

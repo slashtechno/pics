@@ -12,13 +12,9 @@ from pics.analysis.metadata import Metadata, extract_preview, read_metadata_byte
 LARGE_EDGE = 1920  # cull view and face/OCR input
 THUMB_EDGE = 400
 
-# PIL refuses to open an image past ~179 Mpx: twice its 89 Mpx "decompression bomb" threshold, a guard
-# written for untrusted uploads. What is decoded here is the owner's own file, and a stitched panorama
-# can legitimately run to a few hundred Mpx, so the ceiling is raised for these decodes — a file the
-# owner shot must never fail to import because of a guard aimed at strangers. `draft()` keeps the
-# decode itself small, so a huge file (the importer's full-size decode for jersey OCR is the one
-# exception) costs memory in proportion to the reduction, not to the file. Untrusted input keeps its
-# own, much stricter policy: hub/share/routes.py caps a guest selfie at 50 Mpx.
+# PIL's decompression-bomb guard is aimed at untrusted uploads; these decodes are the owner's own files,
+# and a stitched panorama can run to hundreds of Mpx, so the ceiling is raised here.
+# A guest selfie keeps a much stricter cap (hub/share/routes.py, 50 Mpx).
 MAX_ANALYSIS_PIXELS = 600_000_000
 
 
@@ -67,7 +63,6 @@ def load_working_image(
             f"{Path(jpeg or raw).name} is bigger than pics' {MAX_ANALYSIS_PIXELS // 1_000_000} Mpx analysis "
             "ceiling; raise MAX_ANALYSIS_PIXELS in pics/analysis/preview.py if it is a real photo"
         ) from None
-    return _finish(img, None if jpeg else (meta.orientation if meta else 1), edge)
 
 
 def _finish(img: Image.Image, raw_orientation: int | None, edge: int | None) -> Image.Image:
@@ -101,7 +96,10 @@ _ORIENTATION = {
 }
 
 
-def encode_jpeg(img: Image.Image, edge: int | None = None, quality: int = 82) -> bytes:
+DEFAULT_QUALITY = 82  # the large preview; the importer's thumbnail uses a lower one (pipeline.THUMB_QUALITY)
+
+
+def encode_jpeg(img: Image.Image, edge: int | None = None, quality: int = DEFAULT_QUALITY) -> bytes:
     if edge:
         img = img.copy()
         img.thumbnail((edge, edge), Image.Resampling.LANCZOS)

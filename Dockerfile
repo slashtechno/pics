@@ -9,7 +9,7 @@ COPY web/ ./
 RUN bun run build
 
 FROM python:3.12-slim-bookworm
-# exiftool reads camera metadata; the hub only needs it if you run the importer in this image too
+# exiftool: the hub reads the JPEG embedded in a RAW (analysis/preview.py open_embedded) when a shared photo kept only its RAW
 RUN apt-get update && apt-get install -y --no-install-recommends libimage-exiftool-perl \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.12 /uv /usr/local/bin/uv

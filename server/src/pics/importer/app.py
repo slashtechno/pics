@@ -11,7 +11,7 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from pics.analysis.files import JPEG_EXTS, RAW_EXTS
+from pics.analysis.files import JPEG_EXTS, RAW_EXTS, find_pairs
 from pics.config import APP_NAME, CopypartySettings, ImporterSettings
 from pics.copyparty import Copyparty
 from pics.importer.hub_client import HubClient, HubError
@@ -69,7 +69,7 @@ def memory_cards() -> list[Source]:
     if sys.platform == "darwin":
         roots = list(Path("/Volumes").glob("*"))
     elif sys.platform == "win32":
-        roots = [Path(f"{c}:/") for c in "DEFGHIJKLMNOPQRSTUVWXYZ"]
+        roots = [Path(f"{c}:/") for c in "DEFGHIJKLMNOPQRSTUVWXYZ"]  # not A-C: floppies and the system drive
     else:
         roots = list(Path("/media").glob("*/*")) + list(Path("/run/media").glob("*/*"))
     return [Source(path=str(r / "DCIM"), label=r.name or str(r)) for r in roots if (r / "DCIM").is_dir()]
@@ -111,11 +111,12 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
         folder = Path(body.path).expanduser()
         if not folder.is_dir():
             raise HTTPException(404, f"No folder at {folder}")
-        files = [p for p in folder.rglob("*") if p.is_file() and not p.name.startswith(".")]
-        jpegs = [p for p in files if p.suffix.lower() in JPEG_EXTS]
-        raws = [p for p in files if p.suffix.lower() in RAW_EXTS]
+        files = [p for pair in find_pairs(folder) for _, p in pair.files]
         return ScanOut(
-            path=str(folder), jpegs=len(jpegs), raws=len(raws), bytes=sum(p.stat().st_size for p in jpegs + raws)
+            path=str(folder),
+            jpegs=sum(p.suffix.lower() in JPEG_EXTS for p in files),
+            raws=sum(p.suffix.lower() in RAW_EXTS for p in files),
+            bytes=sum(p.stat().st_size for p in files),
         )
 
     @api.get("/events")
@@ -135,7 +136,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
             subfolder = safe_dir(body.subfolder)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
-        status = Status()
+        status = Status(phase="scanning")  # set here, not in the thread, so a second POST sees it and gets the 409
         threading.Thread(
             target=run_import,
             args=(

@@ -22,11 +22,15 @@ class HubError(RuntimeError):
     """The hub said no, in words fit to show the person at the import page."""
 
 
+HUB_TIMEOUT_SECONDS = 60  # generous: registering a photo uploads two previews, possibly over a slow link
+KNOWN_BATCH = 500  # hashes per /ingest/known call, to keep each request body small
+
+
 class HubClient:
     def __init__(self, url: str, password: str):
         self.url = first_reachable(url.split())
         self._http = httpx.Client(
-            base_url=self.url + "/api", headers={"Authorization": f"Bearer {password}"}, timeout=60
+            base_url=self.url + "/api", headers={"Authorization": f"Bearer {password}"}, timeout=HUB_TIMEOUT_SECONDS
         )
 
     def _ok(self, r: httpx.Response) -> httpx.Response:
@@ -50,8 +54,8 @@ class HubClient:
 
     def known(self, hashes: list[str]) -> dict[str, KnownFile]:
         known: dict[str, KnownFile] = {}
-        for i in range(0, len(hashes), 500):
-            body = KnownIn(sha256=hashes[i : i + 500]).model_dump()
+        for i in range(0, len(hashes), KNOWN_BATCH):
+            body = KnownIn(sha256=hashes[i : i + KNOWN_BATCH]).model_dump()
             for row in self._ok(self._http.post("/ingest/known", json=body)).json():
                 known[row["sha256"]] = KnownFile.model_validate(row)
         return known

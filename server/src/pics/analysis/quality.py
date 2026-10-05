@@ -1,5 +1,6 @@
 """Cheap per-photo quality signals: exposure, sharpness, and a perceptual hash for bursts."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import cv2
@@ -10,20 +11,19 @@ from PIL import Image
 DARK_LEVEL, BRIGHT_LEVEL = 16, 245
 UNDER_MEAN, OVER_MEAN = 55, 200  # mean luma beyond these is suspicious on its own
 CLIP_SHARE = 0.25  # flag when a quarter of the frame is clipped
-SHARPNESS_EDGE = 1024  # measure at one fixed size so scores compare across photos
+SHARPNESS_EDGE = 1024  # sharpness is measured at one fixed size, so frames of a burst compare fairly
+MIN_CROP_PX = 400  # a face crop with fewer pixels is too small to measure
 
 
 @dataclass
 class Quality:
     exposure: str  # "ok" | "under" | "over"
     mean_luma: float
-    dark_share: float
-    bright_share: float
-    sharpness: float  # variance of the Laplacian; higher is sharper. Only meaningful within a burst.
+    sharpness: float  # variance of the Laplacian; higher is sharper. Only used to pick the best frame of a burst.
     dhash: int  # 63-bit difference hash; small Hamming distance means a near-identical frame
 
 
-def measure(img: Image.Image, face_boxes: list[tuple[float, float, float, float]] = ()) -> Quality:
+def measure(img: Image.Image, face_boxes: Sequence[tuple[float, float, float, float]] = ()) -> Quality:
     gray = np.asarray(img.convert("L"))
     mean = float(gray.mean())
     dark = float((gray <= DARK_LEVEL).mean())
@@ -39,27 +39,28 @@ def measure(img: Image.Image, face_boxes: list[tuple[float, float, float, float]
         exposure = "over"
     else:
         exposure = "ok"
-    return Quality(exposure, mean, dark, bright, _sharpness(gray, face_boxes), dhash(img))
+    return Quality(exposure, mean, _sharpness(gray, face_boxes), dhash(img))
 
 
 def _face_luma(gray: np.ndarray, face_boxes) -> float | None:
     """Mean luma inside the faces; the exposure that matters is on the people. None when no face is big
-    enough to measure (the same minimum _sharpness uses)."""
+    enough to measure."""
+    areas = _face_crops(gray, face_boxes)
+    return float(np.mean([a.mean() for a in areas])) if areas else None
+
+
+def _face_crops(gray: np.ndarray, face_boxes) -> list[np.ndarray]:
+    """The faces big enough to measure, cut from `gray` (boxes are fractions of the frame)."""
     h, w = gray.shape
-    areas = [gray[int(y * h) : int((y + bh) * h), int(x * w) : int((x + bw) * w)] for x, y, bw, bh in face_boxes]
-    areas = [a for a in areas if a.size >= 400]
-    if not areas:
-        return None
-    return float(np.mean([a.mean() for a in areas]))
+    crops = [gray[int(y * h) : int((y + bh) * h), int(x * w) : int((x + bw) * w)] for x, y, bw, bh in face_boxes]
+    return [c for c in crops if c.size >= MIN_CROP_PX]
 
 
 def _sharpness(gray: np.ndarray, face_boxes) -> float:
     """Sharpest face if there are any (focus on people matters most), else the whole frame."""
     scale = SHARPNESS_EDGE / max(gray.shape)
     small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
-    h, w = small.shape
-    crops = [small[int(y * h) : int((y + bh) * h), int(x * w) : int((x + bw) * w)] for x, y, bw, bh in face_boxes]
-    crops = [c for c in crops if c.size >= 400] or [small]
+    crops = _face_crops(small, face_boxes) or [small]
     return max(float(cv2.Laplacian(c, cv2.CV_64F).var()) for c in crops)
 
 
