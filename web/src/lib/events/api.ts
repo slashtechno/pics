@@ -30,3 +30,11 @@ export const listDeletedEvents = () =>
 export const restoreEvent = (id: number) =>
 	restoreEventApiEventsEventIdRestorePost({ path: { event_id: id }, throwOnError: true });
 export type { DeletedEventOut, EventPatch } from '$lib/api/hub/types.gen';
+
+export type PendingForecast = { arrived: number; forgotten: number; doomed: string[] };
+
+/** What "Forget the unfinished uploads" will do, checked against the NAS before the owner confirms. */
+export const pendingForecast = (id: number) => {
+	const r = fetch(`/api/events/${id}/pending`);
+	return r.then((a) => a.json()) as unknown as Promise<PendingForecast>;
+};

@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -257,10 +258,64 @@ def delete_event(
     return DeletedEventOut(moved=moved, left=left, errors=errors)
 
 
+class PendingForecast(BaseModel):
+    """What Forget the unfinished uploads will do, asked before doing it. NAS lookup first: a
+    "pending" file whose bytes did arrive is adopted as present, never forgotten."""
+
+    arrived: int  # uploads on the NAS (marked uploaded now, not forgotten)
+    forgotten: int  # uploads not on the NAS: forgotten, and their pending rows dropped
+    doomed: list[str]  # photos whose every file is forgotten: they go, entirely, with previews
+
+
 class DroppedPending(BaseModel):
-    dropped_files: int  # uploads that never finished and are now forgotten
+    adopted: int  # uploads that turned out to be on the NAS: marked present
+    dropped_files: int  # uploads that never arrived and are now forgotten
     dropped_photos: int  # photos left with no file at all
     event_gone: bool  # nothing was left, so the event's row went too
+
+
+def _pending_by_arrival(event: Event, db: Session, copyparty: Copyparty) -> tuple[list[PhotoFile], dict[str, str]]:
+    """The event's pending files, split by whether their bytes are on the NAS. "Pending" means only
+    "not yet marked": a crash between an upload and its mark leaves a file both present and pending.
+    Lookup by (name, size) anywhere in the event's folders — the importer's clash renames and
+    sub-folders both make exact paths unreliable."""
+    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
+    pending = [f for p in photos for f in p.files if f.state == FileState.pending]
+    on_nas = {}
+    for path, size in copyparty.walk(event.folder):
+        on_nas.setdefault((Path(path).name, size), path)
+    arrived = {}
+    for f in pending:
+        path = on_nas.get((f.name, f.size))
+        if path:
+            arrived[f.id] = path
+    return pending, arrived
+
+
+@router.get("/{event_id}/pending")
+def forecast_pending(
+    event: Event = Depends(get_event),
+    db: Session = Depends(get_db),
+    copyparty: Copyparty = Depends(get_copyparty),
+) -> PendingForecast:
+    """What Forget the unfinished uploads will do: `arrived` files are adopted, `forgotten` are
+    dropped, and `doomed` lists the photos that would be left with no files at all (names, so the
+    owner consents knowingly)."""
+    photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
+    pending, arrived = _pending_by_arrival(event, db, copyparty)
+    if not pending:
+        raise HTTPException(404, "No unfinished uploads in this event")
+    pending_ids = {f.id for f in pending}
+    doomed = [p.stem for p in photos if not _left_with_files(p, pending_ids, arrived)]
+    return PendingForecast(arrived=len(arrived), forgotten=len(pending_ids) - len(arrived), doomed=doomed)
+
+
+def _left_with_files(p: Photo, pending_ids: set[int], arrived: dict[int, str]) -> bool:
+    """Whether the forget leaves this photo with any file row at all: arrived pending files become
+    present, everything present/trashed just stays, so only a photo whose every row is a forgotten
+    pending file goes away."""
+    rows = [f for f in p.files if f.state != FileState.deleted]
+    return any(f.id in arrived or f.state in (FileState.present, FileState.trashed) for f in rows)
 
 
 @router.delete("/{event_id}/pending")
@@ -268,23 +323,30 @@ def drop_pending_uploads(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
     previews: Previews = Depends(get_previews),
+    copyparty: Copyparty = Depends(get_copyparty),
 ) -> DroppedPending:
-    """Forget an import that was stopped or crashed and won't be resumed: the files that never arrived
-    are deleted from the event. Photos left file-less go (with their previews), and an event left with
-    no photos at all goes with them. Only sensible while no import is running: a running one holds
-    these files' ids and will mark them uploaded into the void."""
+    """Forget an import that was stopped or crashed and won't be resumed. First, pending files whose
+    bytes DID reach the NAS are adopted as present (a crash can land between an upload and its
+    mark); then the genuinely-never-arrived rows are forgotten; a photo left with no files goes,
+    with its previews, along with an event left empty. Safe to run while an import is still
+    uploading: in-flight files are either already on the NAS (adopted) or genuinely absent (and if
+    one lands later, the importer reports its mark landing in a gone row)."""
     photos = list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
-    pending = [f for p in photos for f in p.files if f.state == FileState.pending]
+    pending, arrived = _pending_by_arrival(event, db, copyparty)
     if not pending:
         raise HTTPException(404, "No unfinished uploads in this event")
-    out = DroppedPending(dropped_files=len(pending), dropped_photos=0, event_gone=False)
-    gone_previews = []
+    out = DroppedPending(adopted=len(arrived), dropped_files=0, dropped_photos=0, event_gone=False)
     for f in pending:
-        db.delete(f)  # the hash dies with the row: that file would be re-imported like any new file
+        if f.id in arrived:
+            f.path, f.state = arrived[f.id], FileState.present  # adopted: it was there all along
+        else:
+            db.delete(f)  # the hash dies with the row: that file would be re-imported like any new file
+            out.dropped_files += 1
     db.commit()
+    gone_previews = []
     for p in photos:
         db.refresh(p)
-        if not p.files:  # a file-less photo has nothing left to show or decide on
+        if not [f for f in p.files if f.state != FileState.deleted]:
             gone_previews.append(p.id)
             db.delete(p)
             out.dropped_photos += 1

@@ -221,6 +221,10 @@
       },
       "DroppedPending": {
         "properties": {
+          "adopted": {
+            "title": "Adopted",
+            "type": "integer"
+          },
           "dropped_files": {
             "title": "Dropped Files",
             "type": "integer"
@@ -235,6 +239,7 @@
           }
         },
         "required": [
+          "adopted",
           "dropped_files",
           "dropped_photos",
           "event_gone"
@@ -740,6 +745,33 @@
           "owner"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "PendingForecast": {
+        "description": "What Forget the unfinished uploads will do, asked before doing it. NAS lookup first: a\n\"pending\" file whose bytes did arrive is adopted as present, never forgotten.",
+        "properties": {
+          "arrived": {
+            "title": "Arrived",
+            "type": "integer"
+          },
+          "doomed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Doomed",
+            "type": "array"
+          },
+          "forgotten": {
+            "title": "Forgotten",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arrived",
+          "forgotten",
+          "doomed"
+        ],
+        "title": "PendingForecast",
         "type": "object"
       },
       "PhotoOut": {
@@ -1677,7 +1709,7 @@
     },
     "/api/events/{event_id}/pending": {
       "delete": {
-        "description": "Forget an import that was stopped or crashed and won't be resumed: the files that never arrived\nare deleted from the event. Photos left file-less go (with their previews), and an event left with\nno photos at all goes with them. Only sensible while no import is running: a running one holds\nthese files' ids and will mark them uploaded into the void.",
+        "description": "Forget an import that was stopped or crashed and won't be resumed. First, pending files whose\nbytes DID reach the NAS are adopted as present (a crash can land between an upload and its\nmark); then the genuinely-never-arrived rows are forgotten; a photo left with no files goes,\nwith its previews, along with an event left empty. Safe to run while an import is still\nuploading: in-flight files are either already on the NAS (adopted) or genuinely absent (and if\none lands later, the importer reports its mark landing in a gone row).",
         "operationId": "drop_pending_uploads_api_events__event_id__pending_delete",
         "parameters": [
           {
@@ -1713,6 +1745,47 @@
           }
         },
         "summary": "Drop Pending Uploads",
+        "tags": [
+          "events"
+        ]
+      },
+      "get": {
+        "description": "What Forget the unfinished uploads will do: `arrived` files are adopted, `forgotten` are\ndropped, and `doomed` lists the photos that would be left with no files at all (names, so the\nowner consents knowingly).",
+        "operationId": "forecast_pending_api_events__event_id__pending_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingForecast"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forecast Pending",
         "tags": [
           "events"
         ]

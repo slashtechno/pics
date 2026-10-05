@@ -1,5 +1,7 @@
 <script lang="ts">
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import LinkIcon from '@lucide/svelte/icons/link-2-off';
+	import Search from '@lucide/svelte/icons/search';
 	import SearchX from '@lucide/svelte/icons/search-x';
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import Callout from '$lib/components/Callout.svelte';
@@ -26,6 +28,7 @@
 	let error = $state('');
 	let open = $state<SharePhoto | null>(null);
 	let all = $state<SharePhoto[] | null>(null);
+	let searchOpen = $state(false);
 	let lastSearch = $state<'selfie' | 'number'>('selfie');
 
 	$effect(() => {
@@ -65,18 +68,31 @@
 			<h1 class="text-3xl font-semibold tracking-tight">{info.name}</h1>
 			<p class="text-sm text-muted-foreground">{day(info.date)} · {info.photo_count} photos</p>
 		</header>
-		<Card.Root class="mx-auto w-full max-w-md">
-			<Card.Header><Card.Title class="text-center text-base">Find photos of you</Card.Title></Card.Header>
-			<Card.Content class="grid gap-4">
-				<SelfieSearch busy={searching} onsearch={(f) => search('selfie', () => searchSelfie(token, f))} />
-				{#if info.has_numbers}
-					<div class="flex items-center gap-3 text-sm text-muted-foreground">
-						<Separator class="flex-1" />or<Separator class="flex-1" />
-					</div>
-					<NumberSearch busy={searching} onsearch={(n) => search('number', () => searchNumber(token, n))} />
-				{/if}
-			</Card.Content>
-		</Card.Root>
+		{#if info.gallery}
+			<button
+				type="button"
+				class="mx-auto flex w-full max-w-md items-center justify-center gap-2 rounded-lg border py-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+				aria-expanded={searchOpen}
+				onclick={() => (searchOpen = !searchOpen)}
+			>
+				<Search className="size-4" />Find photos of you
+				<span class="contents" class:rotate-180={searchOpen}><ChevronDown className="size-4 transition" /></span>
+			</button>
+		{/if}
+		{#if searchOpen || !info.gallery}
+			<Card.Root class={info.gallery ? "mx-auto w-full max-w-md" : "mx-auto w-full max-w-md"}>
+				{#if !info.gallery}<Card.Header><Card.Title class="text-center text-base">Find photos of you</Card.Title></Card.Header>{/if}
+				<Card.Content class="grid gap-4">
+					<SelfieSearch busy={searching} onsearch={(f) => search('selfie', () => searchSelfie(token, f))} />
+					{#if info.has_numbers}
+						<div class="flex items-center gap-3 text-sm text-muted-foreground">
+							<Separator class="flex-1" />or<Separator class="flex-1" />
+						</div>
+						<NumberSearch busy={searching} onsearch={(n) => search('number', () => searchNumber(token, n))} />
+					{/if}
+				</Card.Content>
+			</Card.Root>
+		{/if}
 		{#if searching}
 			<div class="grid gap-3" in:rise>
 				<p class="text-center text-sm text-muted-foreground">Looking…</p>

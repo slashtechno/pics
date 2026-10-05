@@ -8,7 +8,7 @@
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
 	import { notify } from '$lib/toast';
-	import { dropPending } from '$lib/events/api';
+	import { dropPending, pendingForecast } from '$lib/events/api';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
 	import { applyPlan, getPlan, type PlanOut } from './api';
 	import type { Cull } from './cull.svelte';
@@ -18,6 +18,11 @@
 	let plan = $state<PlanOut | null>(null);
 	let confirming = $state(false);
 	let forgetting = $state(false);
+	let forecast = $state<{ arrived: number; forgotten: number; doomed: string[] } | null>(null);
+
+	$effect(() => {
+		if (forgetting) pendingForecast(cull.eventId).then((f) => (forecast = f), () => (forecast = null));
+	});
 	let busy = $state(false);
 	let errors = $state<string[]>([]);
 	let applied = $state(0); // bumps the trash summary after each apply
@@ -158,8 +163,24 @@
 	{busy}
 	onconfirm={forget}
 >
-	<p>
-		These uploads never arrived. The photos stay, but one left with no file at all goes (and an event
-		left empty goes with it). A future run of the same card uploads them again like new files.
-	</p>
+	{#if forecast}
+		{#if forecast.arrived}
+			<p>
+				{forecast.arrived} upload{forecast.arrived === 1 ? " is" : "s are"} actually already on the NAS — kept, and marked
+				uploaded.
+			</p>
+		{/if}
+		{#if forecast.doomed.length}
+			<p class="font-medium text-destructive">
+				{forecast.doomed.length} photo{forecast.doomed.length === 1 ? "" : "s"} would be left with no file at all and go entirely:
+				<span class="font-mono text-xs">{forecast.doomed.join(", ")}</span>
+			</p>
+		{/if}
+		<p>
+			A future run of the same card uploads the forgotten ones again like new files. Stop the import first
+			if it's still running.
+		</p>
+	{:else}
+		<p>Checking what's on the NAS…</p>
+	{/if}
 </ConfirmDialog>

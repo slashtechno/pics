@@ -296,7 +296,7 @@ def test_dropping_pending_uploads(hub, event, copyparty, tmp_path):
     register(hub, event["id"])  # registered, never uploaded: the crashed-and-not-resuming case
     r = hub.delete(f"/api/events/{event['id']}/pending")
     assert r.status_code == 200, r.text
-    assert r.json() == {"dropped_files": 2, "dropped_photos": 1, "event_gone": True}
+    assert r.json() == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "event_gone": True}
     assert hub.get("/api/events").json() == []  # the now-empty event went too
     assert hub.delete(f"/api/events/{event['id']}/pending").status_code == 404
 
@@ -311,7 +311,7 @@ def test_dropping_pending_keeps_photos_that_have_files(hub, event, copyparty, tm
     )
     assert r.status_code == 200, r.text
     out = hub.delete(f"/api/events/{event['id']}/pending").json()
-    assert out == {"dropped_files": 1, "dropped_photos": 0, "event_gone": False}
+    assert out == {"adopted": 0, "dropped_files": 1, "dropped_photos": 0, "event_gone": False}
     names = {f["name"] for f in hub.get(f"/api/events/{event['id']}/photos").json()[0]["files"]}
     assert names == {"DSC_1.jpeg"}  # the photo keeps what arrived
 
@@ -426,3 +426,38 @@ def test_the_profile_endpoint_tells_guests_who_to_credit(hub):
     body = guest.get("/api/profile").json()
     assert body["website"]["display"] == "example.com" and body["website"]["url"].startswith("https://")
     assert body["instagram"]["display"] == "@tester" and "instagram.com/" in body["instagram"]["url"]
+
+
+def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, copyparty, tmp_path):
+    """The owner's report: 'pending' was never proof of absence. A RAW uploaded but never marked —
+    because the importer crashed between the upload and the mark — must be adopted, not forgotten."""
+
+    pid = register(hub, event["id"], stem="HALF", sha="hx")
+    files = [f for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid for f in p["files"]]
+    jpeg = next(f for f in files if f["kind"] == "jpeg")
+    raw = next(f for f in files if f["kind"] == "raw")
+    # upload and mark the JPEG properly; upload the RAW but crash before the mark
+    local = tmp_path / "HALF.jpg"
+    local.write_bytes(jpeg_bytes())
+    jpeg_path = copyparty.upload(local, join(event["folder"], jpeg["name"])).path
+    local2 = tmp_path / "HALF.raw"
+    local2.write_bytes(b".")  # the row was registered as 1 byte, and size is part of the match
+    copyparty.upload(local2, join(event["folder"], raw["name"]))
+    hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": jpeg_path})
+
+    forecast = hub.get(f"/api/events/{event['id']}/pending").json()
+    assert forecast == {"arrived": 1, "forgotten": 0, "doomed": []}  # the RAW is on the NAS: kept
+
+    out = hub.delete(f"/api/events/{event['id']}/pending").json()
+    assert out == {"adopted": 1, "dropped_files": 0, "dropped_photos": 0, "event_gone": False}
+    row = [p for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid][0]
+    rawf = next(f for f in row["files"] if f["kind"] == "raw")
+    assert rawf["state"] == "present"  # on the NAS, and now the hub knows it
+
+
+def test_the_forget_names_photos_it_would_delete_entirely(hub, event, copyparty, tmp_path):
+    event2 = hub.post("/api/events", json={"name": "Doomed", "date": "2026-10-03"}).json()
+    register(hub, event2["id"], stem="GONE", sha="gz")  # nothing ever arrived
+    out = hub.delete(f"/api/events/{event2['id']}/pending").json()
+    assert out == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "event_gone": True}
+    assert hub.get(f"/api/events/{event2['id']}/pending").status_code == 404  # gone entirely, event with it

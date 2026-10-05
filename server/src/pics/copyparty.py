@@ -63,6 +63,19 @@ class Copyparty:
         folder, _, name = path.rpartition("/")
         return any(f["name"] == name for f in self.list_files(folder))
 
+    def walk(self, folder: str, depth: int = 6) -> Iterator[tuple[str, int]]:
+        """(path, size) of every file under `folder`, `depth` folder levels deep. The copyparty ls
+        answers with `dirs` (each `href` ends in /) and `files`, so recursion needs both."""
+        r = self._http.get(self._url(folder) + "/", params={"ls": ""})
+        if r.status_code == 404:
+            return
+        self._check(r)
+        body = r.json()
+        for f in body.get("files", ()):
+            yield join(folder, unquote(f["href"])), f["sz"]
+        for d in body.get("dirs", ()) if depth > 0 else ():
+            yield from self.walk(join(folder, unquote(d["href"]).rstrip("/")), depth - 1)
+
     def sha512_of(self, path: str) -> str:
         """sha512 prefix of a file already on the NAS, to compare with `sha512_prefix`."""
         with self.stream(path) as r:
