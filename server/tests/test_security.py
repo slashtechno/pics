@@ -203,3 +203,18 @@ def test_a_negative_events_limit_is_refused(hub):
     assert hub.get("/api/security/events", params={"limit": -1}).status_code == 422
     assert hub.get("/api/security/events", params={"limit": 1001}).status_code == 422
     assert hub.get("/api/security/events", params={"limit": 5}).status_code == 200
+
+
+def test_wrong_credentials_get_a_401_on_an_owner_route(anon):
+    assert anon.get("/api/events", headers={"Authorization": "Bearer not-the-password"}).status_code == 401
+    assert anon.get("/api/events", headers={"Authorization": f"Basic {OWNER_PW}"}).status_code == 401
+    anon.cookies.set("pics_session", "not-a-signed-cookie")
+    assert anon.get("/api/events").status_code == 401
+    anon.cookies.clear()
+    assert anon.get("/api/events", headers={"Authorization": f"Bearer {OWNER_PW}"}).status_code == 200
+
+
+def test_an_owner_bearer_token_means_nothing_on_the_guest_app(guest):
+    owner_header = {"Authorization": f"Bearer {OWNER_PW}"}
+    assert guest.get("/api/events", headers=owner_header).status_code == 404
+    assert guest.get("/api/auth/me", headers=owner_header).json() == {"owner": False, "public_surface": True}

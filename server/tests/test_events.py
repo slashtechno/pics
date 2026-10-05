@@ -199,3 +199,8 @@ def test_an_event_name_cannot_be_blank(hub, event, hub_settings):
         db.execute(update(Event).where(Event.id == event["id"]).values(name=""))
         db.commit()
     assert hub.delete(f"/api/events/{event['id']}").status_code == 400
+
+
+def test_a_visibility_the_server_does_not_know_is_refused(hub, event):
+    assert hub.patch(f"/api/events/{event['id']}", json={"visibility": "public"}).status_code == 422
+    assert hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"}).status_code == 200

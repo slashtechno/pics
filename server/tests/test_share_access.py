@@ -165,3 +165,24 @@ def test_a_guest_gallery_is_in_the_events_order_whatever_they_ask_for(hub, anon,
 
     hub.patch(f"/api/events/{event['id']}", json={"sort": "time"})
     assert order() == ["red", "green", "blue"]  # what the owner chose is what everyone gets
+
+
+def test_a_link_to_a_photo_dies_when_the_photo_stops_being_shared(hub, anon, event, storage, tmp_path):
+    """A token minted while the photo was shared is signed and still valid; access is decided again on every use."""
+    unshared = register(hub, event["id"], stem="A", sha="tok-a", shared=True)
+    rejected = register(hub, event["id"], stem="B", sha="tok-b", shared=True)
+    for pid in (unshared, rejected):
+        store(hub, storage, tmp_path, event, pid)
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
+    tokens = [p["token"] for p in anon.get(f"/api/share/{address}/gallery").json()["photos"]]
+    assert len(tokens) == 2  # one per photo: one is unshared below, the other rejected
+
+    def statuses(token):
+        return [anon.get(f"/api/share/{address}/photos/{token}/{v}").status_code for v in ("view", "thumb", "download")]
+
+    assert all(statuses(t) == [200, 200, 200] for t in tokens)
+
+    hub.patch(f"/api/photos/{unshared}", json={"shared": False})
+    hub.patch(f"/api/photos/{rejected}", json={"decision": "reject"})
+    assert anon.get(f"/api/share/{address}/gallery").json()["photos"] == []
+    assert all(statuses(t) == [404, 404, 404] for t in tokens)

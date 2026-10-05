@@ -86,3 +86,11 @@ def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, sto
 
 
 # --- purge loop and sweep --------------------------------------------------------------------------
+
+
+def test_an_export_target_the_server_does_not_know_is_refused(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, pid)
+    assert hub.get(f"/api/events/{event['id']}/export", params={"target": "huge"}).status_code == 422
+    assert hub.get(f"/api/photos/{pid}/export/huge").status_code == 422
+    assert hub.get(f"/api/events/{event['id']}/export", params={"target": "small"}).status_code == 200

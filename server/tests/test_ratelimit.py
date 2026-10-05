@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from pics.hub.app import create_guest_app
 from pics.hub.ratelimit import DOWNLOADS, LOGINS, SELFIES, RateLimit, client_ip, limited, reset_limits
+from tests.conftest import OWNER_PW
 from tests.helpers import register, store
 
 
@@ -179,4 +180,27 @@ def test_a_whole_wifi_can_read_a_gallery_but_not_scrape_downloads(hub, anon, gue
     refused = guest.get(f"/api/share/{address}/photos/{token}/download")
     assert refused.status_code == 429
     assert int(refused.headers["Retry-After"]) >= 1
+    assert "try again in about" in refused.json()["detail"]
+
+
+def test_login_guessing_is_stopped_by_the_real_middleware(anon):
+    for _ in range(5):
+        assert anon.post("/api/auth/login", json=WRONG).status_code == 401
+    refused = anon.post("/api/auth/login", json=WRONG)
+    assert refused.status_code == 429
+    assert int(refused.headers["Retry-After"]) >= 1
+    assert "try again in about" in refused.json()["detail"]
+    # the right password waits too, and a forged tunnel header doesn't buy a fresh window
+    assert anon.post("/api/auth/login", json={"password": OWNER_PW}).status_code == 429
+    forged = anon.post("/api/auth/login", json=WRONG, headers={"CF-Connecting-IP": "198.51.100.77"})
+    assert forged.status_code == 429
+
+
+def test_selfie_searches_are_limited_before_any_face_work_happens(hub, anon, event):
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"}).json()["address"]
+    not_a_photo = {"selfie": ("me.jpg", b"not an image")}
+    for _ in range(SELFIES.limit):
+        assert anon.post(f"/api/share/{address}/search/selfie", files=not_a_photo).status_code == 422
+    refused = anon.post(f"/api/share/{address}/search/selfie", files=not_a_photo)
+    assert refused.status_code == 429 and int(refused.headers["Retry-After"]) >= 1
     assert "try again in about" in refused.json()["detail"]
