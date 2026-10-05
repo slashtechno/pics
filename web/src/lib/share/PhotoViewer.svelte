@@ -3,11 +3,22 @@
 	import PhotoImage from '$lib/components/PhotoImage.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import { errorMessage } from '$lib/api/client';
 	import { guard } from '$lib/guard.svelte';
-	import { photoUrl, type SharePhoto } from './api';
+	import { notify } from '$lib/toast';
+	import { photoUrl, savePhoto, type SharePhoto } from './api';
 
 	let { token, photo = $bindable() }: { token: string; photo: SharePhoto | null } = $props();
 	const download = guard();
+
+	async function save() {
+		if (!photo || !download.press()) return;
+		try {
+			await savePhoto(token, photo.token);
+		} catch (e) {
+			notify('error', errorMessage(e)); // "Too many downloads — try again in about 12s."
+		}
+	}
 </script>
 
 <!-- Public page: only this viewer's own download, never the owner's export -->
@@ -19,14 +30,9 @@
 		{/if}
 		<Dialog.Footer>
 			{#if photo}
-				<Button
-					href={photoUrl(token, photo.token, 'download')}
-					download
-					size="lg"
-					aria-busy={download.busy}
-					onclick={(e) => !download.press() && e.preventDefault()}
-					><Download />Download</Button
-				>
+				<Button size="lg" disabled={download.busy} aria-busy={download.busy} onclick={save}>
+					<Download />Download
+				</Button>
 			{/if}
 		</Dialog.Footer>
 	</Dialog.Content>

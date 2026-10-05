@@ -1,4 +1,4 @@
-import '$lib/api/client';
+import { ApiError } from '$lib/api/client';
 import {
 	discoverableEventsApiDiscoverableGet,
 	eventInfoApiShareAddressGet,
@@ -23,6 +23,23 @@ export const gallery = (token: string) =>
 
 export const photoUrl = (token: string, photo: string, variant: 'thumb' | 'view' | 'download') =>
 	`/api/share/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/${variant}`;
+
+/** Save one photo. Fetched rather than handed to a plain link, because a link has no one to tell: the
+ *  hub's only refusal on a download is a rate limit, and `<a download>` would quietly save that error
+ *  as a file. Throws `ApiError`, so the page can say the hub's own words instead. */
+export async function savePhoto(token: string, photo: string): Promise<void> {
+	const response = await fetch(photoUrl(token, photo, 'download'));
+	if (!response.ok) {
+		const body = await response.json().catch(() => null);
+		throw new ApiError(response.status, body?.detail ?? `That download didn't go through (${response.status}).`);
+	}
+	const named = /filename="?([^"]+)"?/.exec(response.headers.get('content-disposition') ?? '');
+	const link = document.createElement('a');
+	link.href = URL.createObjectURL(await response.blob());
+	link.download = named?.[1] ?? 'photo.jpg';
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
 /** The portfolio: events the owner made discoverable, no token needed. */
 export const discoverable = () =>

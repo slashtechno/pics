@@ -84,7 +84,8 @@ with `Retry-After` and a sentence naming the wait.
 the access control on both is the event's address and its signed links. Everyone on one wifi shares a
 public IP, so a limit there protects nothing and refuses a room: a gallery is a screenful of thumbnails
 arriving at once. Downloads are the exception because each one is work and is worth counting — the
-guest page takes one press per download, and an image that failed retries twice before admitting it
+guest page takes one press per download — and says so, in the hub's own words, when a download is
+refused, rather than saving the error as a file. An image that failed retries twice before admitting it
 can't be shown (a guest is often on flaky wifi).
 
 ## Alerts
