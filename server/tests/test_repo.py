@@ -102,3 +102,20 @@ def test_no_test_is_accidentally_a_fixture():
                     if "fixture" in name:
                         offenders.append(f"{path}:{node.lineno} {node.name} ({name})")
     assert offenders == []
+
+
+def test_the_db_pool_is_never_the_bottleneck(tmp_path):
+    """A pool smaller than the threadpool that runs the endpoints turns every burst of requests into
+    30s timeouts (a guest gallery loading its thumbnails exhausted 15 connections and 500ed). The pool
+    must be able to serve everything the threadpool can run at once."""
+    import anyio
+    from sqlalchemy.pool import QueuePool
+
+    from pics.hub.db import make_engine
+
+    async def anyio_ceiling() -> int:
+        return anyio.to_thread.current_default_thread_limiter().total_tokens
+
+    pool = make_engine(tmp_path).pool
+    assert isinstance(pool, QueuePool)
+    assert pool.size() + pool._max_overflow >= anyio.run(anyio_ceiling)
