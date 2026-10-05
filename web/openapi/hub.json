@@ -414,6 +414,14 @@
           "watermark": {
             "title": "Watermark",
             "type": "boolean"
+          },
+          "watermark_instagram": {
+            "title": "Watermark Instagram",
+            "type": "boolean"
+          },
+          "watermark_website": {
+            "title": "Watermark Website",
+            "type": "boolean"
           }
         },
         "required": [
@@ -426,6 +434,8 @@
           "slug_aliases",
           "gallery",
           "watermark",
+          "watermark_website",
+          "watermark_instagram",
           "hidden_mark",
           "reduce_downloads",
           "share_url",
@@ -531,6 +541,28 @@
               }
             ],
             "title": "Watermark"
+          },
+          "watermark_instagram": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watermark Instagram"
+          },
+          "watermark_website": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watermark Website"
           }
         },
         "title": "EventPatch",
@@ -886,6 +918,45 @@
         "title": "PlanOut",
         "type": "object"
       },
+      "ProfileOut": {
+        "description": "The owner's public identity, for the home page links. Nothing secret, and shown to guests only.",
+        "properties": {
+          "instagram": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instagram"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "required": [
+          "website",
+          "instagram"
+        ],
+        "title": "ProfileOut",
+        "type": "object"
+      },
       "Registered": {
         "properties": {
           "files": {
@@ -936,18 +1007,23 @@
             "title": "Backups Keep",
             "type": "integer"
           },
+          "instagram": {
+            "title": "Instagram",
+            "type": "string"
+          },
           "trash_days": {
             "minimum": 0.0,
             "title": "Trash Days",
             "type": "integer"
           },
-          "watermark_text": {
-            "title": "Watermark Text",
+          "website": {
+            "title": "Website",
             "type": "string"
           }
         },
         "required": [
-          "watermark_text",
+          "website",
+          "instagram",
           "artist",
           "trash_days",
           "backups_keep"
@@ -2237,6 +2313,27 @@
         "summary": "Preview",
         "tags": [
           "photos"
+        ]
+      }
+    },
+    "/api/profile": {
+      "get": {
+        "operationId": "public_profile_api_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Public Profile",
+        "tags": [
+          "share"
         ]
       }
     },

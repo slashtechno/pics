@@ -29,7 +29,7 @@ from pics.hub.security.guards import SecurityHeaders
 from pics.hub.security.log import SecurityLog
 from pics.hub.security.routes import router as security_router
 from pics.hub.settings_runtime import router as settings_router
-from pics.hub.share.routes import discoverable_router
+from pics.hub.share.routes import discoverable_router, profile_router
 from pics.hub.share.routes import router as share_router
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
@@ -73,6 +73,7 @@ def create_app(
         trash_router,
         security_router,
         settings_router,
+        profile_router,
     ):
         owner.include_router(router)
     app.include_router(public)
@@ -101,6 +102,7 @@ def create_guest_app(owner_app: FastAPI) -> FastAPI:
     api = APIRouter(prefix="/api")
     api.include_router(share_router)
     api.include_router(discoverable_router)
+    api.include_router(profile_router)
     guest.include_router(api)
 
     # Anything else under /api: 404 for every method (registered after the real routes, so it only

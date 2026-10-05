@@ -35,8 +35,11 @@
 	</CardHeader>
 	<CardContent class="grid gap-4">
 		<div class="grid gap-4 sm:grid-cols-2">
-			<FormField label="Watermark text (your Instagram handle)">
-				<Input bind:value={value.watermark_text} placeholder="@you" maxlength={80} />
+			<FormField label="Website" hint="Watermarked on downloads as `example.com`, and linked from the home page.">
+				<Input bind:value={value.website} placeholder="example.com" maxlength={120} />
+			</FormField>
+			<FormField label="Instagram" hint="Watermarked as `@you`, and linked from the home page.">
+				<Input bind:value={value.instagram} placeholder="@you" maxlength={120} />
 			</FormField>
 			<FormField
 				label="Artist"

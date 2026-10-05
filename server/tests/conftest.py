@@ -123,7 +123,8 @@ def hub_settings(tmp_path) -> HubSettings:
         password=OWNER_PW,
         secret_key="test-secret-key-that-is-long-enough-to-pass",
         data_dir=tmp_path / "hub",
-        watermark_text="@tester",
+        website="example.com",
+        instagram="@tester",
         artist="Tester",
     )
 

@@ -29,10 +29,10 @@ from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.photos.routes import get_photo
 from pics.hub.settings_runtime import Runtime, effective
-from pics.hub.share import hidden
+from pics.hub.share import hidden, identity
 from pics.hub.share.hidden import hidden_payload_for
 from pics.hub.share.render import REDUCED_EDGE, render
-from pics.hub.share.watermark import settings_watermark
+from pics.hub.share.watermark import watermark
 
 router = APIRouter(tags=["export"])
 
@@ -61,14 +61,15 @@ def export_jpeg(
     target: Target,
     copyparty: Copyparty,
     settings: HubSettings,
-    watermark: bool,
+    watermarked: bool,  # named so it can't shadow the watermark() renderer
     runtime: Runtime,
     event: Event | None = None,
 ) -> bytes:
     data = _jpeg_bytes(photo, copyparty)
     if target == "full":
         return data  # untouched: the one copy that keeps the camera's own metadata
-    mark = settings_watermark(settings, runtime.watermark_text) if watermark else None
+    lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram) if event else []
+    mark = watermark(tuple(lines)) if watermarked else None
     body = render(open_jpeg(data, REDUCED_EDGE), mark, runtime.artist, reduced=True)
     if event and event.hidden_mark:
         body = hidden.embed(body, hidden_payload_for(event))

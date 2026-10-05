@@ -30,3 +30,12 @@ export type { DiscoverableEvent };
 /** The portfolio: events the owner made discoverable, no token needed. */
 export const discoverable = () =>
 	discoverableEventsApiDiscoverableGet({ throwOnError: true }) as unknown as Promise<DiscoverableEvent[]>;
+
+import { publicProfileApiProfileGet } from '$lib/api/hub/sdk.gen';
+import type { ProfileOut } from '$lib/api/hub/types.gen';
+
+export type { ProfileOut };
+
+/** The owner's website + Instagram, for the home page links. Either may be unset. */
+export const profile = () =>
+	publicProfileApiProfileGet({ throwOnError: true }) as unknown as Promise<ProfileOut>;

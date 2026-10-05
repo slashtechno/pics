@@ -36,6 +36,8 @@ class EventPatch(BaseModel):
     slug_aliases: str | None = None  # csv; "" clears
     gallery: bool | None = None
     watermark: bool | None = None
+    watermark_website: bool | None = None
+    watermark_instagram: bool | None = None
     hidden_mark: bool | None = None
     reduce_downloads: bool | None = None
 
@@ -71,6 +73,8 @@ class EventOut(BaseModel):
     slug_aliases: str
     gallery: bool
     watermark: bool
+    watermark_website: bool
+    watermark_instagram: bool
     hidden_mark: bool
     reduce_downloads: bool
     share_url: str
@@ -105,6 +109,8 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         slug_aliases=event.slug_aliases.strip(","),
         gallery=event.gallery,
         watermark=event.watermark,
+        watermark_website=event.watermark_website,
+        watermark_instagram=event.watermark_instagram,
         hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,
         share_url=f"{settings.public_url.rstrip('/')}/e/{address}",

@@ -16,6 +16,7 @@
 	import { errorMessage } from '$lib/api/client';
 	import { notify } from '$lib/toast';
 	import { rotateLink, updateEvent, type EventOut, type EventPatch } from './api';
+	import { profile, type ProfileOut } from '$lib/share/api';
 
 	let { event = $bindable(), sharedCount, total }: { event: EventOut; sharedCount: number; total: number } = $props();
 
@@ -25,9 +26,11 @@
 	let showQr = $state(false);
 	let editSlug = $state('');
 	let editAliases = $state('');
+	let who = $state<ProfileOut | null>(null);
 
 	$effect(() => {
 		(editSlug = event.slug ?? ''), (editAliases = event.slug_aliases);
+		profile().then((a) => (who = a), () => (who = null));
 	});
 
 	const VISIBILITIES = [
@@ -41,7 +44,7 @@
 	});
 
 	/** Saves one setting. Returns false on failure so the switch flips back. */
-	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'slug' | 'slug_aliases'>>) {
+	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'watermark_website' | 'watermark_instagram' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'slug' | 'slug_aliases'>>) {
 		try {
 			event = await updateEvent(event.id, patch);
 			return true;
@@ -129,9 +132,25 @@
 			<SettingSwitch
 				bind:checked={event.watermark}
 				label="Watermark downloads"
-				hint="Stamps your watermark text (settings page) bottom-right."
+				hint="Stamps your identity in the photo's corner. Choose which lines below; set the values on the settings page."
 				onchange={(v) => save({ watermark: v })}
 			/>
+			{#if event.watermark}
+				<div class="-mt-2 ml-6 grid gap-1.5 border-l pl-4">
+					<SettingSwitch
+						bind:checked={event.watermark_website}
+						label="Website"
+						hint={who?.website ? who.website.display : 'Set a website on the settings page'}
+						onchange={(v) => save({ watermark_website: v })}
+					/>
+					<SettingSwitch
+						bind:checked={event.watermark_instagram}
+						label="Instagram"
+						hint={who?.instagram ? who.instagram.display : 'Set an Instagram handle on the settings page'}
+						onchange={(v) => save({ watermark_instagram: v })}
+					/>
+				</div>
+			{/if}
 			<SettingSwitch
 				bind:checked={event.hidden_mark}
 				label="Hidden ownership mark"

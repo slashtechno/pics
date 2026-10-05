@@ -29,11 +29,11 @@ from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from pics.hub.ratelimit import RateLimit, client_ip
 from pics.hub.security.log import SecurityLog
 from pics.hub.settings_runtime import effective
-from pics.hub.share import hidden
+from pics.hub.share import hidden, identity
 from pics.hub.share.access import photo_token, public_event, public_photo, visible
 from pics.hub.share.hidden import hidden_payload_for
 from pics.hub.share.render import REDUCED_EDGE, render
-from pics.hub.share.watermark import settings_watermark
+from pics.hub.share.watermark import watermark
 
 router = APIRouter(prefix="/share/{share_token}", tags=["share"])
 
@@ -196,7 +196,8 @@ def photo_image(
         return Response(previews.path(photo.id, "thumb").read_bytes(), media_type="image/jpeg", headers=headers)
     reduced = variant != "download" or event.reduce_downloads
     runtime = effective(db, settings)
-    mark = settings_watermark(settings, runtime.watermark_text) if event.watermark else None
+    lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram)
+    mark = watermark(tuple(lines)) if event.watermark else None
     body = render(_share_source(photo, variant, copyparty, previews, reduced), mark, runtime.artist, reduced)
     if variant == "download":
         if event.hidden_mark:
@@ -217,6 +218,21 @@ class DiscoverableEvent(BaseModel):
 
 
 discoverable_router = APIRouter(prefix="/discoverable", tags=["share"])
+
+
+class ProfileOut(BaseModel):
+    """The owner's public identity, for the home page links. Nothing secret, and shown to guests only."""
+
+    website: dict[str, str] | None
+    instagram: dict[str, str] | None
+
+
+profile_router = APIRouter(prefix="/profile", tags=["share"])
+
+
+@profile_router.get("")
+def public_profile(db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)) -> ProfileOut:
+    return ProfileOut(**identity.profile(effective(db, settings)))
 
 
 @discoverable_router.get("")

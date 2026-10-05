@@ -414,3 +414,15 @@ def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, t
     assert anon.get("/api/share/state-finals/gallery").status_code == 404
     assert anon.get(f"/api/share/{token}/gallery").status_code == 404
     assert anon.get("/api/discoverable").json() == []
+
+
+def test_the_profile_endpoint_tells_guests_who_to_credit(hub):
+    """On the public surface, where the home page lives."""
+    from fastapi.testclient import TestClient
+
+    from pics.hub.app import create_guest_app
+
+    guest = TestClient(create_guest_app(hub.app))
+    body = guest.get("/api/profile").json()
+    assert body["website"]["display"] == "example.com" and body["website"]["url"].startswith("https://")
+    assert body["instagram"]["display"] == "@tester" and "instagram.com/" in body["instagram"]["url"]

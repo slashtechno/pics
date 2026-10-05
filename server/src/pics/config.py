@@ -79,9 +79,13 @@ class HubSettings(_Base):
         8001,
         description="Port for the guest surface: share pages and the portfolio only — no owner routes exist there. Point a tunnel/Cloudflare at this one; it needs no path allowlist.",
     )
-    watermark_text: str = Field(
+    website: str = Field(
         "",
-        description="Watermark text, e.g. your handle. Rendered into a PNG; empty: no watermark.",
+        description="Your website, e.g. `example.com`. Watermarked on downloads as `example.com` and linked from the home page.",
+    )
+    instagram: str = Field(
+        "",
+        description="Your Instagram handle, e.g. `@you` or `instagram.com/you`. Watermarked as `@you` and linked from the home page.",
     )
     artist: str = Field("", description="Written to the EXIF Artist/Copyright tags of public downloads.")
     trash_days: int = Field(

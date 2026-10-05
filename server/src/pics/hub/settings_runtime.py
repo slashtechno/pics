@@ -1,4 +1,4 @@
-"""Settings the owner changes without redeploying: watermark text, artist, trash and snapshot days.
+"""Settings the owner changes without redeploying: website, Instagram, artist, trash and snapshot days.
 
 An overlay over config.py / env: the `runtime_settings` table holds only overrides, every column
 nullable, because the database is disposable — losing it reverts to the deploy-time values. No
@@ -21,14 +21,15 @@ from pics.hub.share.watermark import watermark
 
 router = APIRouter(tags=["settings"])
 
-RUNTIME_KEYS = ("watermark_text", "artist", "trash_days", "backups_keep")
+RUNTIME_KEYS = ("website", "instagram", "artist", "trash_days", "backups_keep")
 
 
 class RuntimeSettings(Base):
     __tablename__ = "runtime_settings"
 
     id: Mapped[int] = mapped_column(primary_key=True, server_default=text("1"))  # one row: id 1
-    watermark_text: Mapped[str | None]
+    website: Mapped[str | None]
+    instagram: Mapped[str | None]
     artist: Mapped[str | None]
     trash_days: Mapped[int | None]
     backups_keep: Mapped[int | None]
@@ -38,7 +39,8 @@ class RuntimeSettings(Base):
 class Runtime:
     """The effective value of every runtime key: the override if there is one, else the config."""
 
-    watermark_text: str
+    website: str
+    instagram: str
     artist: str
     trash_days: int
     backups_keep: int
@@ -55,7 +57,8 @@ def effective(db: Session, settings: HubSettings) -> Runtime:
 
 
 class RuntimeOut(BaseModel):
-    watermark_text: str
+    website: str
+    instagram: str
     artist: str
     trash_days: int = Field(ge=0)
     backups_keep: int = Field(ge=0)
@@ -75,5 +78,5 @@ def change_settings(
         setattr(row, key, getattr(body, key))
     db.merge(row)
     db.commit()
-    watermark.cache_clear()  # the watermark PNG is cached per text: clear it so a change is visible
+    watermark.cache_clear()  # the mark is cached per line set: clear it so a change shows up at once
     return RuntimeOut(**effective(db, settings).__dict__)
