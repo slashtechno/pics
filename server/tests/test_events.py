@@ -1,8 +1,9 @@
 """Events: addresses and aliases, the folder, delete and restore, the sort setting, the notice."""
 
+from sqlalchemy import update
 
-
-from tests.helpers import register, store
+from pics.hub.events.models import Event
+from tests.helpers import db_of, register, store
 
 
 def test_one_address_that_a_name_can_take_over(hub, anon, event):
@@ -164,3 +165,38 @@ def test_the_notice_is_rendered_for_guests_and_nothing_tag_shaped_survives(hub, 
 def test_a_notice_longer_than_the_limit_is_refused(hub, event):
     assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 601}).status_code == 422
     assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 600}).status_code == 200
+
+
+def test_restore_stays_deleted_until_every_kept_file_is_back(hub, event, storage, tmp_path, copyparty_server):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, pid)
+    hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
+    for f in (copyparty_server["disk"].parent / "photos-trash").rglob("*-DSC_1.jpeg"):
+        f.unlink()  # the trashed copy is gone, so the move back fails
+
+    out = hub.post(f"/api/events/{event['id']}/restore").json()
+    assert out["errors"] and out["deleted"] is True
+    assert hub.get("/api/events").json() == []  # still hidden: nothing came back
+    assert [e["id"] for e in hub.get("/api/events", params={"include_deleted": True}).json()] == [event["id"]]
+
+
+def test_a_clean_restore_reports_no_errors(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, pid)
+    hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
+    out = hub.post(f"/api/events/{event['id']}/restore").json()
+    assert out["errors"] == [] and out["deleted"] is False
+
+
+# --- mark_uploaded ---------------------------------------------------------------------------------
+
+
+def test_an_event_name_cannot_be_blank(hub, event, hub_settings):
+    for name in ("", "   "):
+        assert hub.post("/api/events", json={"name": name, "date": "2026-10-03"}).status_code == 422
+        assert hub.patch(f"/api/events/{event['id']}", json={"name": name}).status_code == 422
+    # an event that already has an empty name can't be deleted by leaving the confirmation empty
+    with db_of(hub_settings) as db:
+        db.execute(update(Event).where(Event.id == event["id"]).values(name=""))
+        db.commit()
+    assert hub.delete(f"/api/events/{event['id']}").status_code == 400

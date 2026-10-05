@@ -199,3 +199,9 @@ def test_the_profile_endpoint_tells_guests_who_to_credit(guest):
     body = guest.get("/api/profile").json()
     assert body["website"]["display"] == "example.com" and body["website"]["url"].startswith("https://")
     assert body["instagram"]["display"] == "@tester" and "instagram.com/" in body["instagram"]["url"]
+
+
+def test_a_negative_events_limit_is_refused(hub):
+    assert hub.get("/api/security/events", params={"limit": -1}).status_code == 422
+    assert hub.get("/api/security/events", params={"limit": 1001}).status_code == 422
+    assert hub.get("/api/security/events", params={"limit": 5}).status_code == 200

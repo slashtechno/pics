@@ -1,12 +1,9 @@
 """Checks on the repo itself: migrations run both ways and match the models, generated files are current."""
 
 import ast
-import stat
-import sys
 from datetime import date
 from pathlib import Path
 
-from pydantic_settings import SettingsConfigDict
 from sqlalchemy import create_engine, inspect
 
 import pics.hub.models  # noqa: F401  registers every table on Base.metadata
@@ -44,49 +41,6 @@ def test_daily_backup_is_written_once_and_pruned(tmp_path):
     assert kept == ["pics-2026-10-02.db", "pics-2026-10-03.db", "pics-2026-10-04.db"]
     restored = create_engine(f"sqlite:///{tmp_path / 'backups' / kept[0]}")
     assert "photos" in inspect(restored).get_table_names()
-
-
-def test_settings_come_from_the_toml_file_and_the_environment_wins(tmp_path, monkeypatch):
-    from pics.config import CopypartySettings
-
-    file = tmp_path / "config.toml"
-    file.write_text(
-        '[copyparty]\nurl = "http://from-file:3923"\npassword = "file-pw"\n[hub]\npassword = "ignored here"\n'
-    )
-
-    class FromFile(CopypartySettings):
-        model_config = SettingsConfigDict(toml_file=file)
-
-    assert (FromFile().url, FromFile().password) == ("http://from-file:3923", "file-pw")
-    monkeypatch.setenv("COPYPARTY_URL", "http://from-env:3923")
-    assert (FromFile().url, FromFile().password) == ("http://from-env:3923", "file-pw")
-
-
-def test_warns_when_the_settings_file_is_readable_by_others(tmp_path, monkeypatch, capsys):
-    from pics import config
-
-    file = tmp_path / "config.toml"
-    file.write_text("")
-    monkeypatch.setattr(config, "CONFIG_FILE", file)
-    file.chmod(0o644)
-    config.warn_if_config_is_readable_by_others()
-    assert "chmod 600" in capsys.readouterr().err
-    file.chmod(stat.S_IRUSR | stat.S_IWUSR)
-    config.warn_if_config_is_readable_by_others()
-    assert capsys.readouterr().err == ""
-
-
-def test_config_command_creates_a_private_starter_file_once(tmp_path, monkeypatch):
-    from pics import config
-
-    file = tmp_path / "nested" / "config.toml"
-    monkeypatch.setattr(config, "CONFIG_FILE", file)
-    assert config.create_config_file() is True
-    assert "[copyparty]" in file.read_text()
-    if sys.platform != "win32":
-        assert stat.S_IMODE(file.stat().st_mode) == 0o600
-    file.write_text("mine")
-    assert config.create_config_file() is False and file.read_text() == "mine"
 
 
 def test_no_test_is_accidentally_a_fixture():

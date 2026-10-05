@@ -75,3 +75,16 @@ def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, storage, tmp_pa
     assert full.namelist() == ["PAIR.jpg", "raw/PAIR.raw"], full.namelist()
     small = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "small", "ids": ids}).content))
     assert small.namelist() == ["PAIR.jpg"]
+
+
+def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, pid)
+    url = f"/api/events/{event['id']}/export"
+    assert hub.get(url, params={"target": "small", "ids": f"²,{pid}"}).status_code == 200
+    assert hub.get(url, params={"target": "small", "ids": "²"}).status_code == 404
+    too_many = ",".join(["1"] * 6000)
+    assert hub.get(url, params={"target": "small", "ids": too_many}).status_code == 422
+
+
+# --- purge loop and sweep --------------------------------------------------------------------------

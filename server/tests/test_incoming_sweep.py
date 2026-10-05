@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from pics.hub.trash.purge import purge_incoming_junk, sweep_incoming
-from pics.storage import join
+from pics.storage import StorageError, StoredFile, join
 
 
 def junk() -> Path:
@@ -43,3 +43,30 @@ def test_a_name_collision_gets_a_suffix(storage):
         "555-DSC_0002.JPG",
     ]
     assert storage.list_files(join(storage.root, "_incoming")) == []
+
+
+class _FailingStorage:
+    root, trash_root = "/photos/t", "/photos-trash/t"
+
+    def __init__(self, taken: bool):
+        self.taken, self.moves = taken, 0
+
+    def list_files(self, folder):
+        return [StoredFile("a.jpg", 0, 0)]
+
+    def move(self, src, dest):
+        self.moves += 1
+        raise StorageError("boom")
+
+    def exists(self, path):
+        return self.taken
+
+
+def test_the_sweep_retries_only_when_the_destination_name_is_taken():
+    broken = _FailingStorage(taken=False)
+    assert sweep_incoming(broken) == 0 and broken.moves == 1  # a real failure: not 20 more tries
+    crowded = _FailingStorage(taken=True)
+    assert sweep_incoming(crowded) == 0 and crowded.moves == 20
+
+
+# --- face embeddings -------------------------------------------------------------------------------

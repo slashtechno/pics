@@ -4,8 +4,13 @@ import io
 import json
 
 from PIL import Image
+from sqlalchemy import update
+from sqlalchemy.orm import Session
 
+from pics.hub.db import make_engine
+from pics.hub.events.models import Event
 from pics.hub.ingest.schemas import FileIn, PhotoIn
+from pics.hub.photos.models import FileState, PhotoFile
 from pics.storage import join
 
 GREY = (90, 90, 90)
@@ -77,3 +82,23 @@ def thumb_color(anon, address, token):
     r = anon.get(f"/api/share/{address}/photos/{token}/thumb")
     assert r.status_code == 200, r.text
     return Image.open(io.BytesIO(r.content)).convert("RGB").getpixel((0, 0))
+
+
+def db_of(hub_settings) -> Session:
+    """A session on the hub's database, for the few things a test must set that no route can."""
+    return Session(bind=make_engine(hub_settings.data_dir))
+
+
+def flag_event(hub_settings, event_id: int, **columns) -> None:
+    with db_of(hub_settings) as db:
+        db.execute(update(Event).where(Event.id == event_id).values(**columns))
+        db.commit()
+
+
+def file_state(hub_settings, file_id: int) -> FileState:
+    with db_of(hub_settings) as db:
+        return db.get(PhotoFile, file_id).state
+
+
+def first_file(hub, event, kind="jpeg") -> dict:
+    return next(f for f in files_of(hub, event["id"]) if f["kind"] == kind)

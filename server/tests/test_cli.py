@@ -1,22 +1,10 @@
-"""Fixes to the core modules: the trash-delete guard, missing-database
-commands, the security events limit, and an empty URL setting."""
+"""Command-line entry points: snapshot-db and verify refuse a missing database, and snapshot closes what it opens."""
 
 import sqlite3
 
 import pytest
 
 from pics import main
-from pics.net import first_reachable
-from pics.storage import StorageError, open_storage
-
-
-def test_delete_refuses_a_dotdot_path_and_sends_nothing(cp_settings, monkeypatch):
-    cp = open_storage(cp_settings)
-    sent = []
-    monkeypatch.setattr(cp._http, "post", lambda *a, **k: sent.append(a))
-    with pytest.raises(StorageError):
-        cp.delete(f"{cp_settings.trash_root}/../../photos/a.jpg")
-    assert sent == []
 
 
 def test_snapshot_and_verify_refuse_a_missing_database(hub_settings, tmp_path, monkeypatch):
@@ -57,16 +45,3 @@ def test_snapshot_closes_both_connections_when_the_copy_fails(tmp_path, monkeypa
     with pytest.raises(RuntimeError):
         backup.snapshot(tmp_path, tmp_path / "out" / "x.db")
     assert len(opened) == 2 and all(c.closed for c in opened)
-
-
-def test_a_negative_events_limit_is_refused(hub):
-    assert hub.get("/api/security/events", params={"limit": -1}).status_code == 422
-    assert hub.get("/api/security/events", params={"limit": 1001}).status_code == 422
-    assert hub.get("/api/security/events", params={"limit": 5}).status_code == 200
-
-
-def test_an_empty_url_setting_says_so(cp_settings):
-    with pytest.raises(ValueError, match="no URL"):
-        first_reachable([])
-    with pytest.raises(ValueError, match="no URL"):
-        open_storage(cp_settings.model_copy(update={"url": "  "}))

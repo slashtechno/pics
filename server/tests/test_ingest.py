@@ -1,10 +1,14 @@
 """Ingest: duplicates, camera rating, mark-uploaded, late files, forgetting and adopting pending uploads, apply after a crash."""
 
+import base64
 from types import SimpleNamespace
 
+import pytest
+
+from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.trash.plan import trash_path
 from pics.storage import join
-from tests.helpers import files_of, ingest, jpeg_bytes, register, store
+from tests.helpers import db_of, file_state, files_of, first_file, flag_event, ingest, jpeg_bytes, register, store
 
 
 def test_camera_rating_seeds_rating_and_duplicates_are_refused(hub, event):
@@ -96,3 +100,60 @@ def test_the_forget_names_photos_it_would_delete_entirely(hub, event, storage, t
     out = hub.delete(f"/api/events/{event2['id']}/pending").json()
     assert out == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "event_gone": True}
     assert hub.get(f"/api/events/{event2['id']}/pending").status_code == 404  # gone entirely, event with it
+
+
+def test_a_stale_mark_uploaded_does_not_revive_a_trashed_or_purged_file(
+    hub, event, storage, tmp_path, hub_settings
+):
+    pid = register(hub, event["id"], decision="keep_jpeg")
+    paths = store(hub, storage, tmp_path, event, pid)
+    hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1})
+    raw = first_file(hub, event, "raw")
+    assert raw["state"] == "trashed"
+
+    r = hub.post(f"/api/ingest/files/{raw['id']}/uploaded", json={"path": paths["raw"]})
+    assert r.status_code == 409
+    assert file_state(hub_settings, raw["id"]) == FileState.trashed
+
+    with db_of(hub_settings) as db:
+        db.get(PhotoFile, raw["id"]).state = FileState.deleted
+        db.commit()
+    assert hub.post(f"/api/ingest/files/{raw['id']}/uploaded", json={"path": paths["raw"]}).status_code == 409
+    assert file_state(hub_settings, raw["id"]) == FileState.deleted
+
+
+def test_mark_uploaded_is_idempotent_for_a_present_file(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    paths = store(hub, storage, tmp_path, event, pid)
+    jpeg = first_file(hub, event)
+    assert hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": paths["jpeg"]}).status_code == 204
+    assert first_file(hub, event)["state"] == "present"
+
+
+# --- deleted and canary galleries are read-only ------------------------------------------------------
+
+
+def test_ingest_attaches_nothing_to_a_deleted_or_canary_event(hub, event, hub_settings):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    jpeg = first_file(hub, event)
+    new_file = [{"kind": "raw", "name": "X.NEF", "size": 1, "sha256": "x-raw"}]
+    for flag in ({"deleted": True}, {"is_canary": True}):
+        flag_event(hub_settings, event["id"], deleted=False, is_canary=False)
+        flag_event(hub_settings, event["id"], **flag)
+        assert hub.post(f"/api/ingest/photos/{pid}/files", json=new_file).status_code == 404
+        assert hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": "/x"}).status_code == 404
+        with pytest.raises(AssertionError):  # register() asserts a 200
+            register(hub, event["id"], stem="NEW", sha="new")
+
+
+# --- names and ids ---------------------------------------------------------------------------------
+
+
+def test_a_face_embedding_must_be_512_float32s(hub, event):
+    def face(embedding_b64):
+        return [{"box": [0, 0, 1, 1], "score": 0.9, "embedding_b64": embedding_b64}]
+
+    for bad in ("AAAA", "not base64!!", base64.b64encode(bytes(4096)).decode()):
+        assert ingest(hub, event["id"], stem="F", sha="f", kinds=("jpeg",), faces=face(bad)).status_code == 422, bad
+    good = ingest(hub, event["id"], stem="F", sha="f", kinds=("jpeg",), faces=face(base64.b64encode(bytes(2048)).decode()))
+    assert good.status_code == 200, good.text
