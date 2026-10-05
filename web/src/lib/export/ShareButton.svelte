@@ -6,15 +6,17 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { errorMessage } from '$lib/api/client';
+	import { originalUrl } from '$lib/cull/api';
+	import { guard } from '$lib/guard.svelte';
 	import { notify } from '$lib/toast';
 	import { fetchPhotoExport, photoExportUrl, type ExportTarget } from './api';
 
-	let { id, stem }: { id: number; stem: string } = $props();
+	/** `files` are the photo's files that can still be downloaded as they are. */
+	let { id, stem, files }: { id: number; stem: string; files: { id: number; kind: string }[] } = $props();
 
-	const TARGETS: { target: ExportTarget; label: string }[] = [
-		{ target: 'small', label: 'Small (2400 px, modified)' },
-		{ target: 'full', label: 'Full quality (untouched)' }
-	];
+	// The camera JPEG is already a "full quality" download; the exported copy is only needed to get a JPEG out of a RAW-only photo.
+	const hasJpeg = $derived(files.some((f) => f.kind === 'jpeg'));
+	const original = guard(); // a full-size original is the biggest thing this screen can ask for
 
 	// Phones (over https) can hand a file to another app. Everywhere else the JPEG just downloads.
 	const canShareFiles =
@@ -76,13 +78,27 @@
 			{#snippet child({ props })}
 				<Button {...props} size="sm" variant="ghost">
 					{#if canShareFiles}<Share2 />{:else}<Download />{/if}
-					<span class="max-sm:sr-only">{canShareFiles ? 'Share…' : 'Export…'}</span>
+					<span class="max-lg:sr-only">{canShareFiles ? 'Share…' : 'Download'}</span>
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">
-			{#each TARGETS as t (t.target)}
-				<DropdownMenu.Item onSelect={() => prepare(t.target)}>{t.label}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => prepare('small')}>Small (2400 px, modified)</DropdownMenu.Item>
+			{#if !hasJpeg}
+				<DropdownMenu.Item onSelect={() => prepare('full')}>JPEG from the RAW (untouched)</DropdownMenu.Item>
+			{/if}
+			{#each files as f (f.id)}
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a
+							{...props}
+							href={originalUrl(id, f.kind as 'jpeg' | 'raw')}
+							download
+							onclick={(e) => !original.press() && e.preventDefault()}
+							>{f.kind === 'raw' ? 'RAW' : 'JPEG'} original</a
+						>
+					{/snippet}
+				</DropdownMenu.Item>
 			{/each}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
