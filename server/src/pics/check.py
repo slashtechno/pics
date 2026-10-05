@@ -14,23 +14,23 @@ from pics.importer.hub_client import HubClient, HubError
 SECRET_NAMES = {"password", "hub_password"}
 
 
-def _source(cls: type, name: str) -> str:
+def _source(cls: type, name: str, in_file: dict) -> str:
     var = f"{cls.model_config['env_prefix']}{name.upper()}"
     if var in os.environ:
         return f"environment variable {var}, which overrides the settings file"
-    table = cls.model_config["toml_table_header"][0]
-    if config.CONFIG_FILE.exists() and name in tomllib.loads(config.CONFIG_FILE.read_text()).get(table, {}):
+    if name in in_file:
         return "settings file"
     return "default"
 
 
 def _describe(settings, names: list[str]) -> list[str]:
     cls, table = type(settings), type(settings).model_config["toml_table_header"][0]
+    in_file = tomllib.loads(config.CONFIG_FILE.read_text()).get(table, {}) if config.CONFIG_FILE.exists() else {}
     out = []
     for name in names:
         value = getattr(settings, name)
         shown = f"{len(value)} character{'' if len(value) == 1 else 's'}" if name in SECRET_NAMES else value
-        out.append(f"  [{table}] {name}: {shown}  <- {_source(cls, name)}")
+        out.append(f"  [{table}] {name}: {shown}  <- {_source(cls, name, in_file)}")
     return out
 
 

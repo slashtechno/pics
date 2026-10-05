@@ -5,16 +5,9 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from platformdirs import user_data_dir
 from sqlalchemy.orm import Session
 
-from pics.config import APP_NAME, CONFIG_FILE, create_config_file, warn_if_config_is_readable_by_others
-
-GENERATED = {
-    "config": Path(__file__).resolve().parents[3] / "docs" / "config.md",
-    "hub": Path(__file__).resolve().parents[3] / "web" / "openapi" / "hub.json",
-    "importer": Path(__file__).resolve().parents[3] / "web" / "openapi" / "importer.json",
-}
+from pics.config import APP_NAME, CONFIG_FILE, create_config_file, models_dir, warn_if_config_is_readable_by_others
 
 
 def main() -> None:
@@ -123,8 +116,7 @@ def _run_importer() -> None:
     url = f"http://127.0.0.1:{settings.port}/import"
     print(f"Import page: {url}")
     webbrowser.open(url)
-    models_dir = Path(user_data_dir(APP_NAME)) / "models"
-    uvicorn.run(create_app(settings, copyparty_settings(), models_dir), host="127.0.0.1", port=settings.port)
+    uvicorn.run(create_app(settings, copyparty_settings(), models_dir()), host="127.0.0.1", port=settings.port)
 
 
 def _reindex() -> None:
@@ -137,11 +129,11 @@ def _reindex() -> None:
     if not settings.nas_mount:
         raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
     hub = HubClient(settings.hub_url, settings.hub_password)
-    reindex(settings.nas_mount, hub, Copyparty(copyparty_settings()), Path(user_data_dir(APP_NAME)) / "models")
+    reindex(settings.nas_mount, hub, Copyparty(copyparty_settings()), models_dir())
 
 
 def _gen(check: bool) -> int:
-    from pics.gen import render_config_doc, render_openapi
+    from pics.gen import GENERATED, render_config_doc, render_openapi
 
     outputs = {"config": render_config_doc(), **render_openapi()}
     stale = [
@@ -158,11 +150,23 @@ def _gen(check: bool) -> int:
     return 0
 
 
-def _snapshot_db(dest: Path) -> None:
+def _existing_hub_data_dir() -> Path:
+    """The hub's data dir, or exit: opening a missing database would create an empty one and look like success."""
     from pics.config import hub_settings
+    from pics.hub.db import db_path
+
+    data_dir = hub_settings().data_dir
+    if not db_path(data_dir).exists():
+        raise SystemExit(
+            f"no database at {db_path(data_dir)}: run `pics hub` once, or set HUB_DATA_DIR to the hub's data folder"
+        )
+    return data_dir
+
+
+def _snapshot_db(dest: Path) -> None:
     from pics.hub.backup import snapshot
 
-    snapshot(hub_settings().data_dir, dest)
+    snapshot(_existing_hub_data_dir(), dest)
     print(f"wrote {dest}")
 
 
@@ -170,16 +174,14 @@ def _verify(paths: list[Path]) -> None:
     """For each file: does it carry an event's hidden mark? The payloads come from the events table."""
     from sqlalchemy import select
 
-    from pics.config import hub_settings
     from pics.hub import models as hub_models  # every model, so the mapper registry resolves
     from pics.hub.db import make_engine
     from pics.hub.share import hidden
 
-    with Session(make_engine(hub_settings().data_dir)) as db:
+    with Session(make_engine(_existing_hub_data_dir())) as db:
         events = db.scalars(select(hub_models.Event)).all()
     expected = [
-        (hidden.payload_for(e.id, e.folder), f"{e.name} — event {e.id}, folder {e.folder}, {e.date}")
-        for e in events
+        (hidden.payload_for(e.id, e.folder), f"{e.name} — event {e.id}, folder {e.folder}, {e.date}") for e in events
     ]
     for path in paths:
         jpeg = path.read_bytes()

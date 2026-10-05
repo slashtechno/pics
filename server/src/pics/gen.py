@@ -12,6 +12,12 @@ from pics.config import (
     ImporterSettings,
 )
 
+GENERATED = {
+    "config": Path(__file__).resolve().parents[3] / "docs" / "config.md",
+    "hub": Path(__file__).resolve().parents[3] / "web" / "openapi" / "hub.json",
+    "importer": Path(__file__).resolve().parents[3] / "web" / "openapi" / "importer.json",
+}
+
 
 def render_config_doc() -> str:
     lines = [

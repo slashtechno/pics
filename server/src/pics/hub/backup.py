@@ -4,6 +4,7 @@ import logging
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -22,10 +23,8 @@ def snapshot(data_dir: Path, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     partial = dest.with_name(dest.name + ".partial")
     partial.unlink(missing_ok=True)
-    src = sqlite3.connect(db_path(data_dir))
-    with sqlite3.connect(partial) as out:
+    with closing(sqlite3.connect(db_path(data_dir))) as src, closing(sqlite3.connect(partial)) as out:
         src.backup(out)
-    src.close()
     partial.rename(dest)
 
 

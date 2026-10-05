@@ -1,4 +1,4 @@
-"""Imports every model so SQLAlchemy and Alembic see the whole schema."""
+"""Imports every model so SQLAlchemy sees the whole schema (the SQL itself comes from the dbmate migrations)."""
 
 from pics.hub.events.models import Event
 from pics.hub.photos.models import Face, Photo, PhotoFile, PhotoNumber

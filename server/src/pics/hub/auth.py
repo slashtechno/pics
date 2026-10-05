@@ -1,8 +1,7 @@
 """Owner login. One password; the browser gets a signed cookie, the importer sends a bearer token.
 
-What the internet can reach is decided by the proxy config (deploy.md), not here: the owner pages
-are protected by the password, its rate limit, and the same-origin check below - not by guessing
-which request came through a proxy.
+`require_owner` guards the owner router. The guest app (`create_guest_app` in hub/app.py) never
+mounts that router, so what the internet can reach is decided by which app a port serves, not here.
 """
 
 import hmac
@@ -22,6 +21,8 @@ SESSION_DAYS = 30
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 public_router = APIRouter(prefix="/auth", tags=["auth"])
+
+
 def _signer(settings: HubSettings) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(settings.secret_key, salt="owner-session")
 
@@ -39,9 +40,7 @@ def _cookie_ok(request: Request, settings: HubSettings) -> bool:
         return False
 
 
-def require_owner(
-    request: Request, settings: HubSettings = Depends(get_settings), security: SecurityLog = Depends(get_security_log)
-) -> None:
+def require_owner(request: Request, settings: HubSettings = Depends(get_settings)) -> None:
     if _bearer_ok(request, settings):
         return
     if not _cookie_ok(request, settings):
@@ -57,6 +56,7 @@ class LoginIn(BaseModel):
 class Me(BaseModel):
     """Who "you" are on this surface. `public_surface` is the guest app's tell: it has no login, so
     the SPA sends /login and /import home instead of showing forms that can never work."""
+
     owner: bool
     public_surface: bool = False
 

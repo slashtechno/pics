@@ -1,4 +1,5 @@
-"""Response headers applied to every route: browser hardening and crawler policy.
+"""Browser hardening and crawler policy: response headers on every route, the AI-crawler block, and
+`same_origin`, the CSRF check cookie-authenticated writes use.
 
 The CSP's script-src comes from the <meta> tag SvelteKit writes with hashes of its inline scripts.
 Share links carry secret tokens, so they must never leak via referrer (and must never be indexed).

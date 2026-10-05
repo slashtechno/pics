@@ -29,6 +29,11 @@ hub_password = "..."  # the hub's own login, not the copyparty one
 """
 
 
+def models_dir(data_dir: Path | None = None) -> Path:
+    """Where the face model lives: under the hub's data dir, or the user's own data dir for the importer."""
+    return (data_dir or Path(user_data_dir(APP_NAME))) / "models"
+
+
 class _Base(BaseSettings):
     model_config = SettingsConfigDict(toml_file=CONFIG_FILE, extra="ignore")
 

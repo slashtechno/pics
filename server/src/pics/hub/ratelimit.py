@@ -10,6 +10,7 @@ wifi network that shares one public IP. What's left is a render (a download), a 
 search) and a password guess (login).
 """
 
+import ipaddress
 import math
 import time
 from collections import defaultdict, deque
@@ -19,10 +20,22 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 
+def _is_local(host: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False  # not an IP, e.g. Starlette's TestClient peer "testclient": nothing real, so not trusted
+    return ip.is_loopback or ip.is_private
+
+
 def client_ip(request: Request) -> str:
-    # Behind the Cloudflare tunnel every request comes from cloudflared; the real client is in this
-    # header. Someone on the LAN could forge it, which only lets them dodge their own rate limit.
-    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    # The tunnel's cloudflared connects from loopback or a private address and puts the real client in
+    # cf-connecting-ip. From any other peer the header is forged, so the socket address is used. No
+    # peer at all means a unix socket, which is local too.
+    peer = request.client.host if request.client else None
+    if peer is None or _is_local(peer):
+        return request.headers.get("cf-connecting-ip") or peer or "?"
+    return peer
 
 
 _LIMITS: list["RateLimit"] = []  # every limiter made, so tests reset *all* of them and not a list
@@ -34,11 +47,13 @@ class RateLimit:
     def __init__(self, limit: int, window_s: float, what: str):
         self.limit, self.window_s, self.what = limit, window_s, what
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._swept_at = 0.0
         _LIMITS.append(self)
 
     def wait(self, request: Request) -> float | None:
         """`None` if this call is allowed — and counted — else the seconds until it would be."""
         now = time.monotonic()
+        self._forget_idle(now)
         hits = self._hits[client_ip(request)]
         while hits and now - hits[0] >= self.window_s:
             hits.popleft()
@@ -46,6 +61,14 @@ class RateLimit:
             return self.window_s - (now - hits[0])
         hits.append(now)
         return None
+
+    def _forget_idle(self, now: float) -> None:
+        """Drop addresses with no hit in the window, at most once a window, so `_hits` doesn't grow with every IP ever seen."""
+        if now - self._swept_at < self.window_s:
+            return
+        self._swept_at = now
+        for ip in [ip for ip, hits in self._hits.items() if not hits or now - hits[-1] >= self.window_s]:
+            del self._hits[ip]
 
     def reset(self) -> None:
         self._hits.clear()

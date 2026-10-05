@@ -43,8 +43,7 @@ RULES: dict[str, Rule] = {
     "login_failed": Rule("Repeated failed owner logins", threshold=5, window=timedelta(minutes=15)),
     "bad_token": Rule("Someone is guessing share or photo links", threshold=30),
 }
-# Recorded without alerting: login_ok, selfie_search, number_search, download
-# (bulk downloads are what a shared gallery is FOR; they stay on the Security page, noise-free)
+# Kinds not in RULES are stored but never alert.
 
 
 class SecurityLog:
@@ -67,7 +66,7 @@ class SecurityLog:
             db.add(event)
             db.commit()
             rule = RULES.get(kind)
-            if rule and self._count(db, kind, ip, rule) >= rule.threshold:
+            if rule and self._count(db, kind, rule) >= rule.threshold:
                 event.alerted = True
                 db.commit()
                 self._alert(kind, f"{rule.title}\nIP: {ip}\n{detail}".strip())
@@ -80,7 +79,7 @@ class SecurityLog:
             db.execute(delete(SecurityEvent).where(SecurityEvent.at < datetime.now() - timedelta(days=RETENTION_DAYS)))
             db.commit()
 
-    def _count(self, db: Session, kind: str, ip: str, rule: Rule) -> int:
+    def _count(self, db: Session, kind: str, rule: Rule) -> int:
         return db.scalar(
             select(func.count()).where(SecurityEvent.kind == kind, SecurityEvent.at >= datetime.now() - rule.window)
         )
