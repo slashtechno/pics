@@ -9,7 +9,7 @@
 	import { Label } from '$lib/components/ui/label';
 	import { Switch } from '$lib/components/ui/switch';
 	import type { Cull } from './cull.svelte';
-	import FilterChips from './FilterChips.svelte';
+	import FilterMenu from './FilterMenu.svelte';
 	import { hasJpeg, isKept } from './labels';
 	import { SORTS } from '$lib/sort';
 
@@ -35,8 +35,8 @@
 </script>
 
 <div class="sticky top-14 z-10 -mx-4 grid gap-2 bg-background/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
-	<FilterChips {cull} />
-	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+		<FilterMenu {cull} />
 		<Button
 			variant={cull.picking ? 'default' : 'outline'}
 			size="sm"
@@ -47,7 +47,7 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="outline" size="sm"><ListChecks />Bulk actions</Button>
+					<Button {...props} variant="outline" size="sm"><ListChecks /><span class="max-sm:sr-only">Bulk actions</span></Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="start">
@@ -59,7 +59,7 @@
 		</DropdownMenu.Root>
 		<div class="flex items-center gap-2">
 			<Switch id="advance" bind:checked={cull.autoAdvance} size="sm" />
-			<Label for="advance" class="font-normal">Advance after deciding</Label>
+			<Label for="advance" class="font-normal">Advance<span class="max-sm:hidden"> after deciding</span></Label>
 		</div>
 		<div role="radiogroup" aria-label="Sort order" class="flex items-center gap-0.5 rounded-lg border p-0.5">
 			{#each SORTS as s (s.value)}
