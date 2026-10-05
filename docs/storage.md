@@ -5,7 +5,18 @@
 | `/photos` | One folder per event, files as named on the card | `rwm`, no delete | Without `d`, copyparty refuses deletes, renames instead of overwriting, and won't move onto an existing file. No bug in pics can destroy a photo here. |
 | `/photos-trash` | Culled files, same folder layout, prefixed with a file id | `rwmd` | The only place pics may delete. Files reach it only through an owner-confirmed action: an apply, or deleting a gallery. |
 
-`copyparty.py` also refuses `delete()` outside the trash volume, before copyparty would. These properties are tested against a real copyparty in `server/tests/test_copyparty_safety.py`.
+`Storage.delete()` in `storage/base.py` also refuses any path outside the trash volume (after resolving `..`), before copyparty would, so no backend can skip that rule. The rules every backend keeps are tested against a real copyparty in `server/tests/test_storage_contract.py`; copyparty's own permission checks are in `test_copyparty_safety.py`.
+
+## Where storage code lives
+
+Nothing outside `server/src/pics/storage/` talks to a backend. Everything else uses the `Storage` interface from `storage/base.py`, built by `open_storage()` in `storage/__init__.py`.
+
+| File | Job |
+|---|---|
+| `storage/base.py` | The interface, the typed listing entry, the one error type (`StorageError`), `join()`, and the rules every backend shares: the delete guard, `exists`, `read`, `stored_checksum`, `stored_path` |
+| `storage/copyparty.py` | The copyparty backend |
+
+Paths are plain strings like `/photos/<event>/<file>`. The database stores them as given, so a new backend maps them to its own keys and no migration is needed.
 
 ## Import never leaves a broken file under a real name
 
@@ -45,7 +56,7 @@ A "RAW only" photo is shared from the JPEG the camera embeds in the RAW. On a Ni
 |---|---|
 | Import (card pulled, hub or wifi down) | Skips files already registered, finishes unfinished uploads, and recognises a file that was stored but never reported, so it isn't uploaded twice |
 | Apply | Moves what's left; a move that already happened before a crash is recorded, not retried |
-| Empty trash or the 14-day purge | Deletes what's left; a file already gone counts as deleted |
+| Empty trash or the trash purge | Deletes what's left; a file already gone counts as deleted |
 | The `_incoming` junk sweep | A file already moved is not seen again; a second junk file with the same name lands beside the first under a numbered suffix, and both age out on the trash volume |
 | Database snapshot | Writes under a temporary name, so a half-written snapshot is never kept |
 
@@ -53,9 +64,28 @@ A "RAW only" photo is shared from the JPEG the camera embeds in the RAW. On a Ni
 
 
 
-<details>
-<summary>Why not S3</summary>
+## Adding a backend
 
-Garage (S3) on the NAS shares copyparty's disk, so it saves no space. S3 has no rename (a move is a copy plus a delete), and the no-delete model would need bucket policies. If photos move to cloud storage, write an S3 version of the methods in `copyparty.py`; nothing else touches storage.
+1. Add `storage/<name>.py` with a subclass of `Storage` and implement the abstract methods: `new_checksum`, `list_files`, `walk`, `can_list`, `upload`, `stream`, `move`, `_delete`. The method docstrings in `storage/base.py` say what each must do.
+2. Return it from `open_storage()` (the one place a backend is chosen).
+3. Add a factory for it to `BACKENDS` in `server/tests/test_storage_contract.py` and make every test there pass. Those tests are the guarantees below, so a backend that passes them is safe to run.
+4. Add its settings to `config.py`, then run `uv run pics gen`.
+
+What a backend must guarantee, each checked by the contract tests:
+
+| Guarantee | Why it matters |
+|---|---|
+| `upload` never overwrites; a taken name gets a different path | A re-import can't replace an original |
+| `move` onto an existing file fails and changes nothing | Apply and restore can't clobber a file |
+| Nothing outside the trash volume can be deleted | A bug can't destroy a photo |
+| A missing folder lists as empty | Folders appear when the first file lands |
+| The checksum `upload` reports matches `new_checksum()` over the same bytes | The importer verifies every upload before moving it into place |
+
+The importer's upload flow (upload to `_incoming/`, compare checksums, then move) uses only these methods, so it works on any backend that keeps them.
+
+<details>
+<summary>What S3 can't give as is</summary>
+
+S3 has no rename (a move is a copy plus a delete), so the move that sends a photo to the trash needs delete permission on `/photos`, which is exactly what the no-delete service account withholds. An S3 backend would replace that guarantee with bucket versioning or object lock, so a delete is recoverable, and the safety model above would need rewriting for it. Checksums are simpler: S3 can verify a SHA-256 on upload. `pics reindex` and in-place import read the NAS as a mounted folder (`nas_mount`); an S3 backend would need the same folder view (for example through a mount) or a download step.
 
 </details>

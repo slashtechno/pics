@@ -14,18 +14,12 @@ docker run -d --name pics --restart unless-stopped --read-only --tmpfs /tmp \
 
 `pics.env`, a Docker env file, holds `COPYPARTY_URL`, `COPYPARTY_PASSWORD`, `HUB_PASSWORD`, `HUB_SECRET_KEY` and `HUB_PUBLIC_URL`; see [config.md](config.md). The container runs as uid 10001, so that user must own the data folder.
 
-## Two ports, that's the whole exposure model
+## Ports
 
-The hub serves two apps: `HUB_PORT` (8000) is everything — cull UI, settings, the lot — and
-`HUB_PUBLIC_PORT` (8001) is the *guest surface*: share pages and the portfolio, with no owner or
-login route compiled into it at all.
+The hub serves two apps ([security.md](security.md#exposure-two-ports-no-proxy-rules) says why).
 
-- **Owner access**: the port you publish. `-p <tailnet-or-lan-ip>:8100:8000` reaches the whole app
-  from your LAN and, at the Pi's tailnet address, from anywhere on your tailnet — no `tailscale
-  serve` needed. Publishing only to that address keeps it off `0.0.0.0` (the whole home network).
-- **Public access**: point a tunnel/Cloudflare at `http://pics:8001`. That is the entire config —
-  one hostname, one service, **no path rules**. A stranger reaching it can only ever see guest
-  pages, because nothing else is mounted there. The portfolio listing lives on the same surface.
+- Owner access: the port you publish. `-p <tailnet-or-lan-ip>:8100:8000` reaches the whole app from your LAN and, at the Pi's tailnet address, from anywhere on your tailnet, with no `tailscale serve`. Publishing to that address keeps it off `0.0.0.0` (the whole home network).
+- Public access: point a tunnel or Cloudflare at `http://pics:8001`, one hostname and one service. It serves only guest pages and the portfolio.
 
 ## Backups
 

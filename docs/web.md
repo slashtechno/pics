@@ -20,9 +20,10 @@ Everything is in `src/app.css`. The accent is `--primary` (and `--ring`), the co
 ## Add things
 
 - A shadcn component: `bunx shadcn-svelte@latest add dialog` (config in `components.json`). It lands in `src/lib/components/ui/`.
-- A shared piece of UI (used on more than one screen): `src/lib/components/`. Feature code lives in a folder per feature (`cull/`, `events/`, `export/`, `share/`, `importer/`).
+- A shared piece of UI (used on more than one screen): `src/lib/components/`. Reach for what exists first: `SegmentedControl`, `SettingSwitch`, `ConfirmDialog`, `OrDivider`, `Callout`, `EmptyState`, `FormField`. Repeated class blocks are Tailwind utilities in `app.css` (`focus-ring`, `loupe-bar`). Downloads go through `saveUrl()` in `src/lib/download.ts`. Feature code lives in a folder per feature (`cull/`, `events/`, `export/`, `share/`, `importer/`).
 - A page: add `src/routes/.../+page.svelte`. Owner pages go under `(owner)/`, which checks the login. Keep pages thin: a `PageShell`, a `PageHeader`, and feature components.
 - An API call: put it in the feature's `api.ts` through the generated client.
+- A test: pure logic gets a `*.test.ts` beside it, run with `bun test` (no extra dependency). Components are checked with `bun run check` and `bun run build`.
 
 ## Content security policy
 
@@ -30,7 +31,7 @@ The build emits a CSP that allows only same-origin scripts, styles (inline allow
 
 ## Motion
 
-Short (120-200 ms), opacity and transform only, never on every keypress while culling. Use `appear` and `rise` from `src/lib/motion.ts` for Svelte transitions, and the `animate-in` classes the shadcn components already carry. Both honor `prefers-reduced-motion`.
+Short (150-200 ms), opacity and transform only, never on every keypress while culling. Use `appear` and `rise` from `src/lib/motion.ts` for Svelte transitions, and the `animate-in` classes the shadcn components already carry. Both honor `prefers-reduced-motion`.
 
 ## Shortcuts and overlays
 

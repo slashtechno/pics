@@ -4,13 +4,13 @@ Owner only; rejected photos are never exported. Code: `hub/export/routes.py`. Tw
 
 | Target | You get |
 |---|---|
-| `full` | The camera file, untouched — full quality, tags and capture date intact, no watermark, no mark. A RAW-only photo gives the JPEG embedded in the RAW (also untouched). |
-| `small` | REDUCED_EDGE (2400) px on the long edge — the app's one reduced size, same as guest downloads. Camera metadata stripped, the © tag added when Artist is set (settings), the event's watermark if it's on, the event's hidden mark if it's on. |
+| `full` | The camera file, untouched: full quality, tags and capture date intact, no watermark, no mark. A RAW-only photo gives the JPEG embedded in the RAW. |
+| `small` | 2400 px on the long edge (`REDUCED_EDGE`, the one reduced size, same as guest downloads). Camera metadata stripped, the © tag added when Artist is set, the event's watermark and hidden mark if they're on. What this carries is in [security.md](security.md#what-a-download-carries). |
 
-A zip of an event's photos (selected, or rated N stars and up) streams one photo at a time. A single
-photo can be sent from a phone's share sheet straight into another app where the browser supports
-file sharing (needs https). Publishing to social media without the visible watermark: turn the
-event's watermark off, keep the hidden mark on, export `small`.
+A zip of an event's photos (selected, or rated N stars and up) streams one photo at a time.
 
-There is no direct upload. The Instagram and Google APIs need an OAuth app, stored tokens and their
-review processes — more to maintain than a download.
+One photo has one Download menu in the loupe: Small (the `small` export; on a phone with https it opens the share sheet), the JPEG original, and the RAW original. The originals are the stored files as they are and also work for photos in the trash. A RAW-only photo adds "JPEG from the RAW" (the `full` export).
+
+To publish to social media without the visible watermark, turn the event's watermark off, keep the hidden mark on, and download Small.
+
+There is no direct upload. The Instagram and Google APIs need an OAuth app, stored tokens and their review processes, which is more to maintain than a download.

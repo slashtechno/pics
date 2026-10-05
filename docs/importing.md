@@ -24,7 +24,7 @@ Scored on four real game photos (`benchmark-photos/`, gitignored), against numbe
 | Whole frame + face crops | 11 of 16 | 0 |
 | Same, photos rotated 30° | about 11 of 16 | 1 to 2 |
 
-Misses are numbers half-hidden by a glove or arm, cut off by the frame edge, or small and dark: two numbers in the night shot flip between found and missed with tiny resizing differences. Numbers smaller than about 40 px in the working image are missed everywhere. Players facing away have no face, so only the whole-frame pass can find them. Rerun the score after changing OCR: `uv run python scripts/ocr_benchmark.py`, with photos named after their numbers (`72-53-75.JPG`).
+Misses are numbers half-hidden by a glove or arm, cut off by the frame edge, or small and dark: two numbers in the night shot flip between found and missed with tiny resizing differences. Numbers smaller than about 40 px in the working image are missed everywhere. Players facing away have no face, so only the whole-frame pass can find them. Rerun the score after changing OCR: `uv run python scripts/ocr_benchmark.py` from `server/`, with photos named after their numbers (`72-53-75.JPG`).
 
 RapidOCR's detector missed white digits on some saturated colours given colour input, so it reads luma with stretched contrast. Jersey fonts are stylised, so a crop with one big number reads far better than a wide shot. A person detector would also find people facing away; it was left out to avoid another model to maintain.
 
