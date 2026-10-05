@@ -12,10 +12,10 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pics.analysis import faces, numbers, quality
 from pics.analysis.files import PhotoPair, find_pairs
 from pics.analysis.metadata import Metadata, read_metadata
-from pics.analysis.preview import THUMB_EDGE, encode_jpeg, load_working_image
+from pics.analysis.photo import analyze_photo
+from pics.analysis.preview import THUMB_EDGE, encode_jpeg
 from pics.hub.ingest.schemas import FaceIn, FileIn, KnownFile, PhotoIn
 from pics.importer.hub_client import AlreadyImported, HubClient, HubError
 from pics.storage import Storage, StorageError, join
@@ -187,13 +187,8 @@ def _analyze_one(
     jpeg_meta = meta.get(pair.jpeg) if pair.jpeg else None
     raw_meta = meta.get(pair.raw) if pair.raw else None
     m = raw_meta or jpeg_meta  # the RAW always has full EXIF; an edited or exported JPEG may not
-    img = load_working_image(pair.jpeg, pair.raw, raw_meta)
-    found = faces.detect(img, job.models_dir)
-    boxes = [f.box for f in found]
-    q = quality.measure(img, boxes)
-    # Torso crops for jersey numbers need full resolution; skip that decode when there's nobody in frame
-    full = load_working_image(pair.jpeg, pair.raw, raw_meta, edge=None) if found else None
-    jersey_numbers = numbers.read_numbers(img, full, found)
+    a = analyze_photo(pair.jpeg, pair.raw, raw_meta, job.models_dir)
+    q = a.quality
     files = [
         FileIn(
             kind=kind,
@@ -219,11 +214,11 @@ def _analyze_one(
             sharpness=q.sharpness,
             dhash=q.dhash,
             files=files,
-            faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in found],
-            numbers=jersey_numbers,
+            faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in a.faces],
+            numbers=a.numbers,
         ),
-        thumb=encode_jpeg(img, THUMB_EDGE, quality=THUMB_QUALITY),
-        large=encode_jpeg(img),
+        thumb=encode_jpeg(a.image, THUMB_EDGE, quality=THUMB_QUALITY),
+        large=encode_jpeg(a.image),
     )
     file_ids = {reg.sha256: reg.id for reg in registered.files}
     for f, (_, local) in zip(files, pair.files, strict=True):
