@@ -22,9 +22,9 @@ def jpeg_bytes(color=GREY) -> bytes:
     return buf.getvalue()
 
 
-def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=(), faces=(), preview=GREY):
+def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=(), faces=(), preview=GREY, sha256s=None):
     """Post one photo to the hub as the importer would and return the response. `faces` are raw dicts, so a
-    test can send a malformed one. Each file's sha256 is `{sha}-{kind}`."""
+    test can send a malformed one. Each file's sha256 is `{sha}-{kind}`, unless `sha256s` gives one per kind."""
     photo = PhotoIn(
         event_id=event_id,
         stem=stem,
@@ -38,7 +38,7 @@ def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=
         dhash=0,
         faces=[],
         numbers=list(numbers),
-        files=[FileIn(kind=k, name=f"{stem}.{k}", size=1, sha256=f"{sha}-{k}") for k in kinds],
+        files=[FileIn(kind=k, name=f"{stem}.{k}", size=1, sha256=(sha256s or {}).get(k, f"{sha}-{k}")) for k in kinds],
     ).model_dump(mode="json")
     photo["faces"] = list(faces)
     return hub.post(

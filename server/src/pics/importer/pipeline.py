@@ -9,6 +9,7 @@ import logging
 import queue
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,6 +47,7 @@ class _Job:
 
     hub: HubClient
     storage: Storage
+    stored_path: Callable[[Path], str | None]  # where a local file already sits in storage, if it does
     models_dir: Path
     uploads: "queue.Queue[_Upload | None]"
     status: Status
@@ -79,6 +81,7 @@ def run_import(
     status: Status,
     subfolder: str = "",
     mirror: bool = False,
+    stored_path: Callable[[Path], str | None] | None = None,
 ) -> None:
     status.phase, status.event_id = "scanning", event_id
     try:
@@ -94,7 +97,7 @@ def run_import(
             return dest_dir(event["folder"], subfolder, folder, local, mirror)
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
-        job = _Job(hub, storage, models_dir, uploads, status)
+        job = _Job(hub, storage, stored_path or storage.stored_path, models_dir, uploads, status)
         uploaders = [
             threading.Thread(target=_upload_worker, args=(uploads, hub, storage, status)) for _ in range(UPLOAD_WORKERS)
         ]
@@ -145,9 +148,15 @@ def _resume_known(
     register a file the pair gained later (an edited or re-shot JPEG for a RAW imported before),
     which would otherwise be skipped as "known"."""
     for k, (_, local) in zip(seen, pair.files, strict=True):
-        if k and not k.uploaded and not job.storage.stored_path(local):
-            job.uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
-            job.status.to_upload += 1
+        if k and not k.uploaded:
+            if path := job.stored_path(local):
+                try:
+                    job.hub.mark_uploaded(k.file_id, path)  # already at its place in storage: just say so
+                except HubError as e:
+                    job.status.errors.append(f"{pair.stem}: {e}")
+            else:
+                job.uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
+                job.status.to_upload += 1
     fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k]
     if not fresh:
         return
@@ -158,7 +167,7 @@ def _resume_known(
                 name=f.name,
                 size=f.stat().st_size,
                 sha256=hashes[f][0],
-                path=job.storage.stored_path(f),
+                path=job.stored_path(f),
             )
             for kind, f in fresh
         ]
@@ -193,7 +202,7 @@ def _analyze_one(
             name=p.name,
             size=p.stat().st_size,
             sha256=hashes[p][0],
-            path=job.storage.stored_path(p),
+            path=job.stored_path(p),
         )
         for kind, p in pair.files
     ]

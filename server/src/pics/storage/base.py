@@ -105,6 +105,13 @@ class Storage(ABC):
         with self.stream(path) as chunks:
             return b"".join(chunks)
 
+    def download(self, path: str, local: Path) -> None:
+        """Copy a stored file to a local path, creating its folders."""
+        local.parent.mkdir(parents=True, exist_ok=True)
+        with self.stream(path) as chunks, local.open("wb") as f:
+            for chunk in chunks:
+                f.write(chunk)
+
     def stored_checksum(self, path: str) -> str:
         """The checksum of a file already stored, to compare with a local one."""
         h = self.new_checksum()
