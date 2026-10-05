@@ -35,10 +35,11 @@ def main(argv: list[str] | None = None) -> None:
     reanalyze = command(
         "reanalyze",
         _reanalyze,
-        "measure an event's stored photos again (faces, numbers, exposure, previews), keeping decisions and sharing",
+        "register photos added to an event's folder by hand, and measure known photos again (--stem, --all)",
     )
     reanalyze.add_argument("event", help="the event's id or its exact name")
-    reanalyze.add_argument("--stem", action="append", help="only this photo, e.g. DSC_0001 (repeatable)")
+    reanalyze.add_argument("--stem", action="append", help="also measure this known photo again, e.g. DSC_0001 (repeatable)")
+    reanalyze.add_argument("--all", action="store_true", help="measure every known photo again, not just pick up new files")
     snap = command("snapshot-db", _snapshot_db, "write a consistent copy of the hub database, for backups")
     snap.add_argument("dest", type=Path)
     verify = command(
@@ -133,6 +134,16 @@ def _reindex(args: argparse.Namespace) -> None:
     reindex(settings.nas_mount, hub, open_storage(copyparty, settings.nas_mount), models_dir())
 
 
+def _pick_event(hub, text: str) -> dict:
+    """The one event whose id or exact name is `text`, or exit listing the events there are."""
+    events = hub.events()
+    matches = [e for e in events if str(e["id"]) == text or e["name"] == text]
+    if len(matches) != 1:
+        known = ", ".join(f"{e['id']}: {e['name']}" for e in events) or "none yet"
+        raise SystemExit(f"{'No' if not matches else 'More than one'} event matches '{text}'. Events: {known}")
+    return matches[0]
+
+
 def _reanalyze(args: argparse.Namespace) -> None:
     from pics.config import copyparty_settings, importer_settings
     from pics.importer.hub_client import HubClient, HubError
@@ -142,16 +153,19 @@ def _reanalyze(args: argparse.Namespace) -> None:
     settings, copyparty = _settings(importer_settings, copyparty_settings)
     hub = HubClient(settings.hub_url, settings.hub_password)
     try:
-        events = hub.events()
-        matches = [e for e in events if str(e["id"]) == args.event or e["name"] == args.event]
-        if len(matches) != 1:
-            known = ", ".join(f"{e['id']}: {e['name']}" for e in events) or "none yet"
-            raise SystemExit(f"{'No' if not matches else 'More than one'} event matches '{args.event}'. Events: {known}")
+        event = _pick_event(hub, args.event)
         storage = open_storage(copyparty, settings.nas_mount)
-        result = reanalyze(matches[0]["id"], hub, storage, models_dir(), set(args.stem) if args.stem else None)
+        result = reanalyze(event["id"], hub, storage, models_dir(), set(args.stem or ()), args.all)
     except HubError as e:
         raise SystemExit(str(e)) from None
-    print(f"{result.done} photos measured again, {len(result.errors)} errors")
+    if not (result.registered or result.done or result.errors or result.unregistered):
+        print("Nothing new. --all measures every photo again; --stem NAME measures one.")
+    else:
+        print(f"{result.registered} new photos registered, {result.done} measured again, {len(result.errors)} errors")
+    for path in result.unregistered:
+        print(f"  not registered, the hub already has this file under another path (delete it if it's a copy): {path}")
+    for stem in result.unknown_stems:
+        print(f"  no photo named {stem} in this event")
     for error in result.errors:
         print(f"  {error}")
     if result.errors:
