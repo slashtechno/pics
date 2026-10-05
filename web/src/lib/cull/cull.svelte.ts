@@ -1,8 +1,10 @@
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { SvelteSet } from 'svelte/reactivity';
 import { errorMessage } from '$lib/api/client';
 import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
 import { buildEntries, entryPhoto, type Entry } from './entries';
+import { Selection } from './selection.svelte';
+import { Staging } from './staging.svelte';
 import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
@@ -17,10 +19,20 @@ export class Cull {
 	photos = $state<PhotoOut[]>([]);
 	filter = $state<FilterId>('all');
 	cursor = $state<number | null>(null); // photo id
-	anchor = $state<number | null>(null); // last plain click: where a shift-click range grows from
-	picking = $state(false);
-	selection = new SvelteSet<number>(); // photo ids picked by hand, while `picking` is on
-	selectedPhotos = $derived(this.photos.filter((p) => this.selection.has(p.id)));
+	/** The hand-picked set; the getters below keep `cull.picking`, `cull.selection` and the rest readable. */
+	private pick = new Selection({
+		photos: () => this.photos,
+		entries: () => this.entries,
+		order: () => this.order,
+		cursor: () => this.cursor
+	});
+	/** Sharing changes waiting for the bar to apply them. */
+	private staging = new Staging({
+		photos: () => this.photos,
+		current: () => this.current,
+		picked: () => (this.picking && this.selection.size ? this.selectedPhotos : null),
+		share: (targets, shared) => this.change(targets, { shared }, false)
+	});
 	expanded = new SvelteSet<number>(); // burst ids shown frame by frame
 	loupe = $state(false);
 	zoom = $state(false);
@@ -90,64 +102,32 @@ export class Cull {
 		this.onCover?.(this.coverIsPicked && this.cursor === this.coverPhotoId ? null : this.cursor);
 	}
 
-	startPicking() {
-		this.picking = true;
-		const here = this.entries.find((e) => entryPhoto(e).id === this.cursor);
-		if (here) for (const p of Cull.photosOf(here)) this.selection.add(p.id);
-		this.anchor = this.cursor;
+	get picking() {
+		return this.pick.picking;
 	}
-
-	/** A click on a tile, in the sense the tile has: in pick mode or with cmd/ctrl it takes the whole
-	 *  thing the tile stands for, so a collapsed burst brings all its frames — the same set a shift
-	 *  range or the decision keys act on. Already all in? All out. */
-	pickEntry(entry: Entry) {
-		this.picking = true;
-		const photos = Cull.photosOf(entry);
-		const all = photos.every((p) => this.selection.has(p.id));
-		for (const p of photos) {
-			if (all) this.selection.delete(p.id);
-			else this.selection.add(p.id);
-		}
-		this.anchor = entryPhoto(entry).id;
+	get anchor() {
+		return this.pick.anchor;
 	}
-
-	/** Shift-click: everything between the anchor and `id` in the order on screen, added to the set. */
-	extendTo(id: number) {
-		const a = this.anchor === null ? -1 : this.order.indexOf(this.anchor);
-		const b = this.order.indexOf(id);
-		if (a < 0 || b < 0) {
-			// One end is off screen (the filter changed under us): take the tile we were given.
-			this.picking = true;
-			this.selection.add(id);
-			this.anchor = id;
-			return;
-		}
-		this.picking = true;
-		this.addRange(Math.min(a, b), Math.max(a, b));
+	set anchor(id: number | null) {
+		this.pick.anchor = id;
 	}
-
-	selectAllVisible() {
-		this.picking = true;
-		this.addRange(0, this.entries.length - 1);
+	get selection() {
+		return this.pick.ids;
 	}
-
-	/** Entries and cursor positions are the same list, so photo positions index entries directly. */
-	private addRange(from: number, to: number) {
-		for (const entry of this.entries.slice(from, to + 1))
-			for (const photo of Cull.photosOf(entry)) this.selection.add(photo.id);
+	get selectedPhotos() {
+		return this.pick.photos;
 	}
-
-	/** What an entry stands for: a collapsed burst is all its frames, so a decision applies to the burst
-	 *  rather than to one frame of it. */
-	private static photosOf(entry: Entry): PhotoOut[] {
-		return entry.kind === 'burst' ? entry.frames : [entryPhoto(entry)];
+	get stagedShared() {
+		return this.staging.changes;
 	}
-
-	stopPicking() {
-		this.picking = false;
-		this.selection.clear();
-		this.anchor = null;
-	}
+	startPicking = () => this.pick.start();
+	pickEntry = (entry: Entry) => this.pick.pickEntry(entry);
+	extendTo = (id: number) => this.pick.extendTo(id);
+	selectAllVisible = () => this.pick.selectAllVisible();
+	stopPicking = () => this.pick.stop();
+	stageShare = () => this.staging.toggle();
+	discardShare = () => this.staging.discard();
+	applySharing = () => this.staging.apply();
 
 	move(delta: number) {
 		if (!this.order.length) return;
@@ -224,51 +204,6 @@ export class Cull {
 
 	rate(rating: number) {
 		if (this.current) this.change([this.current], { rating }, false);
-	}
-
-	/** Sharing is staged, never applied by a stray key: the bar applies it on purpose (A). */
-	stagedShared = new SvelteMap<number, boolean>(); // photo id -> target shared value
-
-	stageShare() {
-		if (!this.picking || !this.selection.size) {
-			// One photo toggles itself, and pressing again puts it back.
-			const p = this.current;
-			if (!p) return;
-			if (p.decision === 'reject') return notify('error', "Rejected photos can't be shared");
-			const next = this.stagedShared.get(p.id) ?? !p.shared;
-			if (next === p.shared) this.stagedShared.delete(p.id);
-			else this.stagedShared.set(p.id, next);
-			return;
-		}
-		const picked = this.selectedPhotos;
-		const allowed = picked.filter((p) => p.decision !== 'reject');
-		if (!allowed.length) return notify('error', "Rejected photos can't be shared");
-		if (allowed.length < picked.length)
-			notify('info', `${plural(picked.length - allowed.length, 'rejected photo')} left alone`);
-		// A set gets one instruction, not a per-photo flip: toggling each one on its own would unshare
-		// half of a mixed pick without you asking. The bar above says which way it is going.
-		const share = !allowed.every((p) => p.shared);
-		for (const p of allowed) {
-			if (share === p.shared) this.stagedShared.delete(p.id);
-			else this.stagedShared.set(p.id, share);
-		}
-	}
-
-	discardShare() {
-		this.stagedShared.clear();
-	}
-
-	async applySharing() {
-		const staged = [...this.stagedShared];
-		this.stagedShared.clear();
-		for (const value of [true, false]) {
-			const targets = staged
-				.filter(([, v]) => v === value)
-				.map(([id]) => this.photos.find((p) => p.id === id))
-				.filter((p): p is PhotoOut => Boolean(p));
-			// A failed request puts its photos back in the staged set, so a retry has them.
-			if (!(await this.change(targets, { shared: value }, false))) for (const p of targets) this.stagedShared.set(p.id, value);
-		}
 	}
 
 	/** K: keep the current frame, reject the rest of its burst. */

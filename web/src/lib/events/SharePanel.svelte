@@ -1,18 +1,10 @@
 <script lang="ts">
-	import Check from '@lucide/svelte/icons/check';
-	import Dices from '@lucide/svelte/icons/dices';
-	import X from '@lucide/svelte/icons/x';
-	import Copy from '@lucide/svelte/icons/copy';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Share2 from '@lucide/svelte/icons/share-2';
-	import QRCode from 'qrcode';
 	import Callout from '$lib/components/Callout.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
 	import SettingSwitch from '$lib/components/SettingSwitch.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Separator } from '$lib/components/ui/separator';
 	import { Textarea } from '$lib/components/ui/textarea';
@@ -21,25 +13,18 @@
 	import { notify } from '$lib/toast';
 	import { SORTS } from '$lib/sort';
 	import { newAddress, updateEvent, type EventOut, type EventPatch } from './api';
+	import AddressSection from './AddressSection.svelte';
+	import ShareLink from './ShareLink.svelte';
 	import { profile, type ProfileOut } from '$lib/share/api';
 
 	let { event = $bindable(), sharedCount, total }: { event: EventOut; sharedCount: number; total: number } = $props();
 
-	let qr = $state('');
-	let copied = $state(''); // the url just copied, so only its own button says so
 	let confirmRotate = $state(false);
-	let showQr = $state(false);
-	let editAddress = $state('');
-	let newAlias = $state('');
-	const aliasList = $derived(event.aliases.split(',').filter(Boolean));
-	/** A name the owner typed is a link; a random address isn't, and shouldn't be read as one. */
-	const named = $derived(/^[a-z0-9][a-z0-9-]*$/.test(event.address));
 
 	let who = $state<ProfileOut | null>(null);
 	let notice = $state('');
 
 	$effect(() => {
-		editAddress = event.address;
 		notice = event.notice;
 	});
 
@@ -55,10 +40,6 @@
 		{ value: 'link', label: 'Link only', hint: 'with the link' },
 		{ value: 'discoverable', label: 'Discoverable', hint: 'also on the home page' }
 	] as const;
-
-	$effect(() => {
-		QRCode.toDataURL(event.share_url, { width: 640, margin: 1 }).then((url) => (qr = url));
-	});
 
 	/** Saves one setting. Returns false on failure so the switch flips back. */
 	async function save(patch: Partial<EventPatch>) {
@@ -79,24 +60,6 @@
 		} catch (e) {
 			notify('error', errorMessage(e));
 		}
-	}
-
-	async function addAlias() {
-		const alias = newAlias.trim().toLowerCase();
-		if (!alias) return;
-		if (await save({ aliases: [...aliasList, alias].join(',') })) newAlias = '';
-	}
-
-	async function copy(url: string) {
-		try {
-			await navigator.clipboard.writeText(url);
-		} catch {
-			// navigator.clipboard is missing on plain-http origins such as a LAN address.
-			notify('error', "Couldn't copy: select the link and copy it by hand");
-			return;
-		}
-		copied = url;
-		setTimeout(() => (copied = ''), 1500);
 	}
 </script>
 
@@ -124,56 +87,7 @@
 				onchange={(v) => save({ visibility: v })}
 			/>
 			{#if event.visibility !== 'private'}
-				<div class="grid gap-2">
-					<div class="flex items-center gap-1.5">
-						<span class="font-mono text-xs text-muted-foreground">/e/</span>
-						<Input
-							bind:value={editAddress}
-							placeholder="championship-2026"
-							aria-label="Event link"
-							class="font-mono text-xs"
-							title="The event's one link: /e/<this>. Type a name, or press the button for a random one."
-							onchange={() => save({ address: editAddress })}
-						/>
-						<Button
-							variant="outline"
-							size="sm"
-							title="Replace it with a fresh random link; the old one keeps working as an alias"
-							onclick={() => (confirmRotate = true)}
-						><Dices />Random</Button>
-					</div>
-					<p class="text-xs text-muted-foreground">
-						{#if named}
-							The <em>only</em> address guests use, and what the home page links to. Type a name to
-							change it — an address you already handed out keeps working below.
-						{:else}
-							A random address: unguessable, and nobody can type it. Give it a name if you want one
-							they can say out loud — the random one keeps working as an alias.
-						{/if}
-					</p>
-					<div class="flex flex-wrap items-center gap-1.5">
-						{#each aliasList as a (a)}
-							<button
-								type="button"
-								class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:border-destructive/50 hover:text-foreground"
-								title="Stop {a} working, for good"
-								onclick={() => save({ aliases: aliasList.filter((x) => x !== a).join(',') })}
-							>{a}<X class="size-3" /></button>
-						{/each}
-						<Input
-							bind:value={newAlias}
-							placeholder="an older link of this event…"
-							aria-label="Add an older link that keeps working"
-							class="h-7 w-40 font-mono text-xs"
-							onchange={addAlias}
-						/>
-					</div>
-					{#if aliasList.length}
-						<p class="text-xs text-muted-foreground">
-							These keep working too. Remove one to revoke that link.
-						</p>
-					{/if}
-				</div>
+				<AddressSection {event} {save} onrandom={() => (confirmRotate = true)} />
 			{/if}
 			<div class="grid gap-1.5">
 				<Label for="notice" class="font-medium">Notice</Label>
@@ -242,23 +156,7 @@
 				Guest downloads carry no camera metadata; the Artist name in settings becomes their EXIF © tag.
 			</Callout>
 			<Separator />
-			{#if event.visibility === 'private'}<Callout tone="info">Private: the link shows nothing.</Callout>{/if}
-			<div class="flex gap-2">
-				<Input readonly value={event.share_url} aria-label="Share link" class="font-mono text-xs" onfocus={(e) => e.currentTarget.select()} />
-				<Button variant="outline" onclick={() => copy(event.share_url)}>
-					{#if copied === event.share_url}<Check />Copied{:else}<Copy />Copy{/if}
-				</Button>
-			</div>
-			{#if qr}
-				<button
-					class="w-36 cursor-zoom-in rounded-lg bg-white p-1 focus-ring"
-					onclick={() => (showQr = true)}
-					title="Show big, for people at the event"
-				>
-					<img src={qr} alt="QR code for the share link" class="block w-full [image-rendering:pixelated]" />
-				</button>
-			{/if}
-			<div><Button variant="ghost" size="sm" onclick={() => (confirmRotate = true)}><RefreshCw />New random link…</Button></div>
+			<ShareLink {event} onrotate={() => (confirmRotate = true)} />
 		</div>
 	</Sheet.Content>
 </Sheet.Root>
@@ -269,13 +167,3 @@
 		there when you want the old link to stop working.
 	</p>
 </ConfirmDialog>
-
-<Dialog.Root bind:open={showQr}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>{event.name}</Dialog.Title>
-			<Dialog.Description>Scan to find your photos</Dialog.Description>
-		</Dialog.Header>
-		<img src={qr} alt="QR code for the share link" class="w-full rounded-lg bg-white [image-rendering:pixelated]" />
-	</Dialog.Content>
-</Dialog.Root>

@@ -8,7 +8,7 @@
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
 	import { notify } from '$lib/toast';
-	import { dropPending, pendingForecast, type PendingForecast } from '$lib/events/api';
+	import ForgetUploads from './ForgetUploads.svelte';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
 	import { applyPlan, getPlan, type PlanOut } from './api';
 	import type { Cull } from './cull.svelte';
@@ -18,18 +18,6 @@
 	let plan = $state<PlanOut | null>(null);
 	let confirming = $state(false);
 	let forgetting = $state(false);
-	let forecast = $state<PendingForecast | null>(null);
-	let forecastError = $state('');
-
-	$effect(() => {
-		if (!forgetting) return;
-		forecast = null;
-		forecastError = '';
-		pendingForecast(cull.eventId).then(
-			(f) => (forecast = f),
-			(e) => (forecastError = errorMessage(e))
-		);
-	});
 	let busy = $state(false);
 	let errors = $state<string[]>([]);
 	let applied = $state(0); // bumps the trash summary after each apply
@@ -42,22 +30,6 @@
 		const t = setTimeout(refresh, 600);
 		return () => clearTimeout(t);
 	});
-
-	async function forget() {
-		if (!plan) return;
-		busy = true;
-		try {
-			const r = await dropPending(cull.eventId);
-			if (r.event_gone) notify('warn', 'Nothing was left in the event; it is gone.');
-			else notify('success', `Forgot ${plural(r.dropped_files, 'unfinished upload')}.`);
-			await cull.load();
-		} catch (e) {
-			notify('error', errorMessage(e));
-		} finally {
-			busy = false;
-			await refresh();
-		}
-	}
 
 	const nothing = $derived(!plan || (plan.trash_count === 0 && plan.restore_count === 0));
 	const pending = $derived(plan ? plan.trash_count + plan.restore_count : 0);
@@ -162,32 +134,4 @@
 	{/if}
 </ConfirmDialog>
 
-<ConfirmDialog
-	bind:open={forgetting}
-	title="Forget the unfinished uploads?"
-	confirmLabel="Forget them"
-	destructive
-	{busy}
-	confirmDisabled={!forecast}
-	onconfirm={forget}
->
-	{#if forecastError}
-		<p class="text-destructive">Couldn't check what's on the NAS: {forecastError}</p>
-	{:else if forecast}
-		{#if forecast.arrived}
-			<p>{plural(forecast.arrived, 'upload')} already in the event's folder — kept, and marked uploaded.</p>
-		{/if}
-		{#if forecast.doomed.length}
-			<p class="font-medium text-destructive">
-				{plural(forecast.doomed.length, 'photo')} would be left with no file at all and go entirely:
-				<span class="font-mono text-xs">{forecast.doomed.join(', ')}</span>
-			</p>
-		{/if}
-		<p>
-			A future run of the same card uploads the forgotten ones again like new files. Stop the import first
-			if it's still running.
-		</p>
-	{:else}
-		<p>Checking what's on the NAS…</p>
-	{/if}
-</ConfirmDialog>
+<ForgetUploads bind:open={forgetting} eventId={cull.eventId} reload={() => cull.load()} {refresh} />

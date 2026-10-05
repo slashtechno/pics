@@ -1,0 +1,62 @@
+import { SvelteMap } from 'svelte/reactivity';
+import { notify } from '$lib/toast';
+import { plural } from '$lib/format';
+import type { PhotoOut } from './api';
+
+/** What staging reads from and does through the cull screen. */
+export type StagingHost = {
+	photos: () => PhotoOut[];
+	current: () => PhotoOut | null;
+	/** The hand-picked photos, or null when no set is being picked (then the cursor photo is the target). */
+	picked: () => PhotoOut[] | null;
+	share: (targets: PhotoOut[], shared: boolean) => Promise<boolean>;
+};
+
+/** Sharing is staged, never applied by a stray key: the bar applies it on purpose (A). */
+export class Staging {
+	changes = new SvelteMap<number, boolean>(); // photo id -> target shared value
+
+	constructor(private host: StagingHost) {}
+
+	toggle() {
+		const picked = this.host.picked();
+		if (!picked) {
+			// One photo toggles itself, and pressing again puts it back.
+			const p = this.host.current();
+			if (!p) return;
+			if (p.decision === 'reject') return notify('error', "Rejected photos can't be shared");
+			const next = this.changes.get(p.id) ?? !p.shared;
+			if (next === p.shared) this.changes.delete(p.id);
+			else this.changes.set(p.id, next);
+			return;
+		}
+		const allowed = picked.filter((p) => p.decision !== 'reject');
+		if (!allowed.length) return notify('error', "Rejected photos can't be shared");
+		if (allowed.length < picked.length)
+			notify('info', `${plural(picked.length - allowed.length, 'rejected photo')} left alone`);
+		// A set gets one instruction, not a per-photo flip: toggling each one on its own would unshare
+		// half of a mixed pick without you asking. The bar above says which way it is going.
+		const share = !allowed.every((p) => p.shared);
+		for (const p of allowed) {
+			if (share === p.shared) this.changes.delete(p.id);
+			else this.changes.set(p.id, share);
+		}
+	}
+
+	discard() {
+		this.changes.clear();
+	}
+
+	async apply() {
+		const staged = [...this.changes];
+		this.changes.clear();
+		for (const value of [true, false]) {
+			const targets = staged
+				.filter(([, v]) => v === value)
+				.map(([id]) => this.host.photos().find((p) => p.id === id))
+				.filter((p): p is PhotoOut => Boolean(p));
+			// A failed request puts its photos back in the staged set, so a retry has them.
+			if (!(await this.host.share(targets, value))) for (const p of targets) this.changes.set(p.id, value);
+		}
+	}
+}
