@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import Dices from '@lucide/svelte/icons/dices';
+	import X from '@lucide/svelte/icons/x';
 	import Copy from '@lucide/svelte/icons/copy';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Share2 from '@lucide/svelte/icons/share-2';
@@ -25,11 +27,17 @@
 	let confirmRotate = $state(false);
 	let showQr = $state(false);
 	let editSlug = $state('');
-	let editAliases = $state('');
+	let newAlias = $state('');
+	const aliasList = $derived(event.slug_aliases.split(',').filter(Boolean));
+
+	/** An unguessable link name, same idea as the share token: for when the owner doesn't want to
+	 *  think of a name and doesn't want to be guessed either. 8 letters/digits ≖ 40 bits. */
+	const randomName = () =>
+		Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 	let who = $state<ProfileOut | null>(null);
 
 	$effect(() => {
-		(editSlug = event.slug ?? ''), (editAliases = event.slug_aliases);
+		editSlug = event.slug ?? '';
 		profile().then((a) => (who = a), () => (who = null));
 	});
 
@@ -103,19 +111,42 @@
 				{/each}
 			</div>
 			{#if event.visibility !== 'private'}
-				<Input
-					bind:value={editSlug}
-					placeholder="address, e.g. championship-2026"
-					aria-label="Event address (slug)"
-					title="A readable address for this event: /e/<address>. Guessable, unlike the random link — leave it empty to hand out the random link only."
-					onchange={() => save({ slug: editSlug })}
-				/>
-				<Input
-					bind:value={editAliases}
-					placeholder="old addresses that keep working, comma-separated"
-					aria-label="Old addresses (aliases)"
-					onchange={() => save({ slug_aliases: editAliases })}
-				/>
+				<div class="grid gap-2">
+					<div class="flex items-center gap-1.5">
+						<span class="font-mono text-xs text-muted-foreground">/e/</span>
+						<Input
+							bind:value={editSlug}
+							placeholder="championship-2026"
+							aria-label="Event link name"
+							class="font-mono text-xs"
+							title="A name you choose for the link: /e/<name>. It's guessable, unlike the random link — leave it empty to hand out the random link only."
+							onchange={() => save({ slug: editSlug })}
+						/>
+						<Button
+							variant="outline"
+							size="sm"
+							title="A random, unguessable name, like the share link itself"
+							onclick={() => (editSlug = randomName(), save({ slug: editSlug }))}
+						><Dices />Random</Button>
+					</div>
+					<div class="flex flex-wrap items-center gap-1.5">
+						{#each aliasList as a (a)}
+							<button
+								type="button"
+								class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:border-destructive/50 hover:text-foreground"
+								title="Remove {a}"
+								onclick={() => save({ slug_aliases: aliasList.filter((x) => x !== a).join(',') })}
+							>{a}<X class="size-3" /></button>
+						{/each}
+						<Input
+							bind:value={newAlias}
+							placeholder="old link that keeps working…"
+							aria-label="Add an old link that keeps working"
+							class="h-7 w-40 font-mono text-xs"
+							onchange={() => (newAlias = newAlias.trim().toLowerCase()) || save({ slug_aliases: [...aliasList, newAlias].join(',') })}
+						/>
+					</div>
+				</div>
 			{/if}
 			<SettingSwitch
 				bind:checked={event.gallery}
