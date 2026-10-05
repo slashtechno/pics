@@ -6,11 +6,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import and_, func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_previews, get_settings, get_storage
+from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event, new_address
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
@@ -84,17 +85,6 @@ class EventOut(BaseModel):
     undecided_count: int
     shared_count: int
     deleted: bool
-
-
-def get_event(event_id: int, db: Session = Depends(get_db)) -> Event:
-    event = db.get(Event, event_id)
-    if not event or event.is_canary or event.deleted:
-        raise HTTPException(404, "No such event")
-    return event
-
-
-def event_photos(db: Session, event: Event) -> list[Photo]:
-    return list(db.scalars(select(Photo).where(Photo.event_id == event.id).options(selectinload(Photo.files))))
 
 
 def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:

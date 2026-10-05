@@ -22,10 +22,10 @@ from pics.analysis.preview import open_jpeg
 from pics.config import HubSettings
 from pics.hub.db import get_db
 from pics.hub.deps import get_settings, get_storage
+from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
-from pics.hub.events.routes import get_event
+from pics.hub.photos.deps import get_live_photo
 from pics.hub.photos.models import Decision, FileState, Photo
-from pics.hub.photos.routes import get_live_photo
 from pics.hub.settings_runtime import Runtime, effective
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
 from pics.storage import Storage

@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from pics.config import HubSettings
 from pics.hub.deps import Previews
+from pics.hub.events.deps import event_photos
 from pics.hub.events.models import Event
-from pics.hub.events.routes import event_photos
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.settings_runtime import effective
 from pics.storage import Storage, StorageError, join
