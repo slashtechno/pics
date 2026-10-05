@@ -32,6 +32,12 @@ def visible() -> ColumnElement[bool]:
     return and_(Photo.shared.is_(True), Photo.decision != Decision.reject)
 
 
+def may_a_guest_see(photo: Photo) -> bool:
+    """`visible()` for a decision made in Python on a loaded photo. Keep the two in step: every answer
+    to "may a guest see this" comes from this module, in one form or the other."""
+    return bool(photo.shared) and photo.decision != Decision.reject
+
+
 def public_event(db: Session, security: SecurityLog, ip: str, name: str) -> Event:
     """Resolve the URL's name to an event: its address, or any of its aliases. Both work for anything
     not private; only the home page listing cares about `discoverable`."""

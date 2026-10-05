@@ -215,7 +215,7 @@ class DiscoverableEvent(BaseModel):
     name: str
     date: date
     photos: int
-    cover: str | None  # signed photo token of the event's cover (see hub/photos/covers.py), or none
+    cover: str | None  # signed photo token of the event's cover (hub/photos/covers.py), or none
 
 
 discoverable_router = APIRouter(prefix="/discoverable", tags=["share"])
@@ -249,7 +249,7 @@ def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = D
     secret = settings.secret_key
     out = []
     for event, count in rows:
-        cover = cover_photo(db, event, guests=True)
+        cover = cover_photo(db, event)
         out.append(
             DiscoverableEvent(
                 address=event.address, name=event.name, date=event.date, photos=count,

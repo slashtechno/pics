@@ -16,9 +16,11 @@ you already handed out. An address you type yourself is a readable one, and ther
 is the trade you make for something you can say out loud. Removing an alias is how you revoke that link
 — it stops working immediately, as does turning the event private.
 
-An event listed on the home page shows one picture there: the cover you picked, or the newest photo you
-shared if you picked none — and if your pick isn't one guests may see, the page falls back to a photo
-that is rather than showing it (`hub/photos/covers.py`).
+An event listed on the home page shows one picture there — the same one its card shows you: the cover
+you picked, or the event's newest photo guests may see if you picked none. **A cover is always a photo
+guests may see**: the cull screen refuses an unshared one, and unsharing or rejecting the cover hands
+the choice back to the event. An event with nothing shared has no cover at all
+(`hub/photos/covers.py`, enforced in `events/routes.py` and `photos/routes.py`).
 
 Within a visible event, a guest sees a photo only if you marked it **Shared** (rejecting unshares it). Photos are addressed only by signed links (valid 7 days); photo ids never appear in public URLs, so nobody can page through an event.
 

@@ -24,8 +24,11 @@ export class Cull {
 	autoAdvance = $state(true);
 	coverPhotoId = $state<number | null>(null); // the photo standing for this event, for the badge
 	coverIsPicked = $state(false); // whether that is a choice of yours or the event's own newest
-	/** What `c` does. Set by the event page: this screen has no business editing events itself. */
+	/** What `c` does. Set by the page: this screen has no business editing events itself. */
 	onCover: ((photoId: number | null) => void) | null = null;
+	/** Also set by the page: re-read the event. An edit here can change it behind our back — unsharing
+	 *  or rejecting the cover hands it back to the event's own choice, server-side. */
+	onEventEdited: (() => void) | null = null;
 	columns = $state(1); // set by the grid, for ↑/↓
 	loaded = $state(false);
 
@@ -260,6 +263,8 @@ export class Cull {
 				const r = await bulkUpdate({ photo_ids: targets.map((p) => p.id), ...patch });
 				if (r.skipped) await this.load(); // the server knows which ones it refused
 			}
+			// Editing the cover itself can hand the event's choice back (unshare, reject): re-read it.
+			if (targets.some((p) => p.id === this.coverPhotoId)) this.onEventEdited?.();
 		} catch (e) {
 			for (const p of targets) Object.assign(p, before.get(p.id));
 			this.fail(e);

@@ -23,6 +23,16 @@
 	let error = $state('');
 	let help = $state(false);
 
+	async function readEvent() {
+		try {
+			const e = await getEvent(id);
+			event = e;
+			cull.coverFrom(e.cover, e.cover_photo_id !== null);
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+
 	/** The `c` key: pick the cover, or hand the choice back to the event (cover_photo_id 0 = automatic).
 	 *  Failures are a toast, not `error`: a rejected cover must not take the whole cull screen down. */
 	async function setCover(photoId: number | null) {
@@ -36,12 +46,10 @@
 		}
 	}
 	cull.onCover = setCover;
+	cull.onEventEdited = readEvent;
 
 	$effect(() => {
-		getEvent(id).then(
-			(e) => ((event = e), cull.coverFrom(e.cover, e.cover_photo_id !== null)),
-			(e) => (error = errorMessage(e))
-		);
+		readEvent();
 		cull.load();
 	});
 

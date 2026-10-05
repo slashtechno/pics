@@ -37,7 +37,7 @@ class EventPatch(BaseModel):
     address: str | None = None  # the one link; "" asks for a fresh random one
     aliases: str | None = None  # csv of addresses that still work; "" clears them all
     gallery: bool | None = None
-    cover_photo_id: int | None = None  # a photo of this event; 0 asks for automatic (a PATCH can't carry null)
+    cover_photo_id: int | None = None  # a shared, unrejected photo of this event; 0 goes back to automatic
     watermark: bool | None = None
     watermark_website: bool | None = None
     watermark_instagram: bool | None = None
@@ -72,7 +72,7 @@ class EventOut(BaseModel):
     aliases: str
     gallery: bool
     cover_photo_id: int | None  # the photo the owner picked; null: the event picks its own
-    cover: int | None  # whichever photo that is right now
+    cover: int | None  # the photo showing there now: the pick, else the newest one guests may see
     watermark: bool
     watermark_website: bool
     watermark_instagram: bool
@@ -200,8 +200,11 @@ def update_event(
     if "cover_photo_id" in patch:
         # 0 is the sentinel for automatic: exclude_none means a PATCH body can never carry a null.
         picked = patch.pop("cover_photo_id") or None
-        if picked and not db.scalar(select(Photo.id).where(Photo.id == picked, Photo.event_id == event.id)):
+        mine = select(Photo.id).where(Photo.id == picked, Photo.event_id == event.id)
+        if picked and not db.scalar(mine):
             raise HTTPException(422, "That photo isn't in this event")
+        if picked and not db.scalar(mine.where(visible())):
+            raise HTTPException(422, "A cover has to be a photo guests can see — share it first")
         event.cover_photo_id = picked
     for field, value in patch.items():
         if field not in ("address", "aliases"):

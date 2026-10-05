@@ -14,6 +14,7 @@ from pics.hub.deps import Previews, get_copyparty, get_previews
 from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
+from pics.hub.share.access import may_a_guest_see
 
 router = APIRouter(tags=["photos"])
 
@@ -101,7 +102,9 @@ def list_photos(event: Event = Depends(get_event), db: Session = Depends(get_db)
 
 
 def _change(photo: Photo, patch: PhotoPatch) -> str | None:
-    """Apply one edit, or say why it's not allowed. Single and bulk edits both go through here."""
+    """Apply one edit, or say why it's not allowed. Single and bulk edits both go through here — which
+    is also where the event's cover is defended, since a decision or a share flag is exactly what can
+    stop it being a photo guests may see."""
     decision = patch.decision or photo.decision
     if patch.decision == Decision.keep_jpeg and not photo.file("jpeg"):
         return "This photo has no JPEG, so it can't be JPEG only"
@@ -116,6 +119,10 @@ def _change(photo: Photo, patch: PhotoPatch) -> str | None:
     photo.decision = decision
     if decision == Decision.reject:
         photo.shared = False  # rejecting always takes a photo out of the share page
+    if photo.event.cover_photo_id == photo.id and not may_a_guest_see(photo):
+        # The event's cover has to be one guests may see, so this edit hands the choice back to the
+        # event: the card and the home page fall back together instead of drifting apart.
+        photo.event.cover_photo_id = None
     return None
 
 
