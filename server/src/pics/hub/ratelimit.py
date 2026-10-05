@@ -28,14 +28,15 @@ def _is_local(host: str) -> bool:
     return ip.is_loopback or ip.is_private
 
 
-def client_ip(request: Request) -> str:
-    # The tunnel's cloudflared connects from loopback or a private address and puts the real client in
-    # cf-connecting-ip. From any other peer the header is forged, so the socket address is used. No
-    # peer at all means a unix socket, which is local too.
+def client_ip(request: Request, behind_tunnel: bool = False) -> str:
+    """The address a limit counts. Only the guest app sits behind the Cloudflare tunnel, which connects from
+    loopback or a private address and puts the real client in cf-connecting-ip. The owner app is reached
+    from the LAN or tailnet, where anyone can send that header, so it never reads it. No peer at all
+    means a unix socket, which is local too."""
     peer = request.client.host if request.client else None
-    if peer is None or _is_local(peer):
+    if behind_tunnel and (peer is None or _is_local(peer)):
         return request.headers.get("cf-connecting-ip") or peer or "?"
-    return peer
+    return peer or "?"
 
 
 _LIMITS: list["RateLimit"] = []  # every limiter made, so tests reset *all* of them and not a list
@@ -50,11 +51,11 @@ class RateLimit:
         self._swept_at = 0.0
         _LIMITS.append(self)
 
-    def wait(self, request: Request) -> float | None:
+    def wait(self, request: Request, behind_tunnel: bool = False) -> float | None:
         """`None` if this call is allowed — and counted — else the seconds until it would be."""
         now = time.monotonic()
         self._forget_idle(now)
-        hits = self._hits[client_ip(request)]
+        hits = self._hits[client_ip(request, behind_tunnel)]
         while hits and now - hits[0] >= self.window_s:
             hits.popleft()
         if len(hits) >= self.limit:
@@ -98,9 +99,14 @@ class RateLimits(BaseHTTPMiddleware):
     """Refuses before any route runs, and says how long to wait rather than just saying no — "wait a
     minute" is a poor answer when the window ends in three seconds."""
 
+    def __init__(self, app, behind_tunnel: bool = False):
+        super().__init__(app)
+        self.behind_tunnel = behind_tunnel
+
     async def dispatch(self, request: Request, call_next):
+        request.state.client_ip = client_ip(request, self.behind_tunnel)  # what routes and the security log read
         limit = limited(request.url.path)
-        wait = limit.wait(request) if limit else None
+        wait = limit.wait(request, self.behind_tunnel) if limit else None
         if wait is not None:
             seconds = max(1, math.ceil(wait))
             return JSONResponse(

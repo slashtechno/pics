@@ -136,6 +136,15 @@ def test_the_guest_app_does_not_believe_the_header_from_a_public_peer(hub, event
     assert codes == [200] * DOWNLOADS.limit + [429]
 
 
+def test_the_security_log_names_the_real_visitor_on_the_guest_app_and_the_peer_on_the_owner_app(hub, event):
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"}).json()["address"]
+    bad = f"/api/share/{address}/photos/not-a-token/thumb"
+    TestClient(create_guest_app(hub.app), client=("192.168.1.5", 5000)).get(bad, headers={"CF-Connecting-IP": "198.51.100.9"})
+    TestClient(hub.app, client=("10.0.0.6", 5000)).get(bad, headers={"CF-Connecting-IP": "198.51.100.10"})
+    seen = [e["ip"] for e in hub.get("/api/security/events").json() if e["kind"] == "bad_token"]
+    assert sorted(seen) == ["10.0.0.6", "198.51.100.9"]
+
+
 def test_the_work_is_limited():
     assert limited("/api/share/abc/photos/tok/download") is DOWNLOADS
     assert limited("/api/share/abc/search/selfie") is SELFIES

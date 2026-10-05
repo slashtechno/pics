@@ -43,11 +43,11 @@ from pics.web import mount_spa
 PUBLIC_API_PREFIXES = ("/api/auth/", "/api/share/", "/api/discoverable", "/api/profile")
 
 
-def _bare_app(title: str) -> FastAPI:
+def _bare_app(title: str, behind_tunnel: bool = False) -> FastAPI:
     # No /docs or /openapi.json: no reason to hand the internet a map of the API. `pics gen` still
     # writes the schema the web app is typed from.
     app = FastAPI(title=title, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(RateLimits)  # before SecurityHeaders, so its headers reach a 429 too
+    app.add_middleware(RateLimits, behind_tunnel=behind_tunnel)  # before SecurityHeaders, so its headers reach a 429 too
     app.add_middleware(SecurityHeaders)
     return app
 
@@ -105,7 +105,7 @@ def create_guest_app(owner_app: FastAPI) -> FastAPI:
     """The guest surface: share pages and the portfolio only, over the owner app's state (sessions,
     storage, previews, security log). Mount no owner or auth route here, ever: everything on this
     port must be safe for the whole internet, because a tunnel forwards it in full."""
-    guest = _bare_app(f"{APP_NAME} hub (guests)")
+    guest = _bare_app(f"{APP_NAME} hub (guests)", behind_tunnel=True)
     guest.state = owner_app.state
 
     @guest.get("/api/auth/me", tags=["auth"])

@@ -12,7 +12,6 @@ from pydantic import BaseModel
 
 from pics.config import HubSettings
 from pics.hub.deps import get_security_log, get_settings
-from pics.hub.ratelimit import client_ip
 from pics.hub.security.guards import same_origin
 from pics.hub.security.log import SecurityLog
 
@@ -69,7 +68,7 @@ def login(
     settings: HubSettings = Depends(get_settings),
     security: SecurityLog = Depends(get_security_log),
 ) -> Me:
-    ip = client_ip(request)
+    ip = request.state.client_ip
     if not hmac.compare_digest(body.password, settings.password):
         security.record("login_failed", ip)
         raise HTTPException(401, "Wrong password")

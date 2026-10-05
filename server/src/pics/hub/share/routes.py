@@ -26,7 +26,6 @@ from pics.hub.events.models import Event
 from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.previews import Previews
-from pics.hub.ratelimit import client_ip
 from pics.hub.security.log import SecurityLog
 from pics.hub.settings.effective import effective
 from pics.hub.share import access
@@ -63,7 +62,7 @@ class SearchResult(BaseModel):
 def shared_event(
     address: str, request: Request, db: Session = Depends(get_db), security: SecurityLog = Depends(get_security_log)
 ) -> Event:
-    return public_event(db, security, client_ip(request), address)
+    return public_event(db, security, request.state.client_ip, address)
 
 
 def _result(photos: list[Photo], secret: str, scores: dict[int, float] | None = None) -> SearchResult:
@@ -151,7 +150,7 @@ async def search_selfie(
                 best[photo_id] = max(score, best.get(photo_id, -1))
     ranked = sorted(best, key=lambda pid: -best[pid])[:MAX_RESULTS]
     photos = {p.id: p for p in db.scalars(select(Photo).where(Photo.id.in_(ranked)))}
-    security.record("selfie_search", client_ip(request), f"event {event.id}: {len(ranked)} matches")
+    security.record("selfie_search", request.state.client_ip, f"event {event.id}: {len(ranked)} matches")
     return _result([photos[pid] for pid in ranked], settings.secret_key, best)
 
 
@@ -172,7 +171,7 @@ def search_number(
         .limit(MAX_RESULTS)
     ).all()
     security.record(
-        "number_search", client_ip(request), f"event {event.id}: #{number.strip()[:5]}, {len(photos)} matches"
+        "number_search", request.state.client_ip, f"event {event.id}: #{number.strip()[:5]}, {len(photos)} matches"
     )
     return _result(list(photos), settings.secret_key)
 
@@ -201,7 +200,7 @@ def photo_image(
     storage: Storage = Depends(get_storage),
     security: SecurityLog = Depends(get_security_log),
 ):
-    ip = client_ip(request)  # the download variant is rate-limited by hub/ratelimit.py
+    ip = request.state.client_ip  # the download variant is rate-limited by hub/ratelimit.py
     photo = public_photo(db, security, ip, settings.secret_key, event, photo_token)
     headers = {"Cache-Control": "private, max-age=3600"}
     if variant == "thumb":
