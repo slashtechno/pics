@@ -331,6 +331,10 @@
             "title": "Name",
             "type": "string"
           },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
           "photo_count": {
             "title": "Photo Count",
             "type": "integer"
@@ -341,7 +345,8 @@
           "date",
           "photo_count",
           "gallery",
-          "has_numbers"
+          "has_numbers",
+          "notice"
         ],
         "title": "EventInfo",
         "type": "object"
@@ -407,6 +412,10 @@
             "title": "Name",
             "type": "string"
           },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
           "photo_count": {
             "title": "Photo Count",
             "type": "integer"
@@ -422,6 +431,14 @@
           "shared_count": {
             "title": "Shared Count",
             "type": "integer"
+          },
+          "sort": {
+            "enum": [
+              "best",
+              "time"
+            ],
+            "title": "Sort",
+            "type": "string"
           },
           "undecided_count": {
             "title": "Undecided Count",
@@ -460,6 +477,8 @@
           "watermark_instagram",
           "hidden_mark",
           "reduce_downloads",
+          "notice",
+          "sort",
           "share_url",
           "photo_count",
           "undecided_count",
@@ -537,6 +556,18 @@
             ],
             "title": "Name"
           },
+          "notice": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
           "reduce_downloads": {
             "anyOf": [
               {
@@ -547,6 +578,21 @@
               }
             ],
             "title": "Reduce Downloads"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "best",
+                  "time"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
           },
           "visibility": {
             "anyOf": [
@@ -1864,6 +1910,7 @@
     },
     "/api/events/{event_id}/photos": {
       "get": {
+        "description": "The event's photos, in the order asked for \u2014 empty `sort` means the event's own choice.",
         "operationId": "list_photos_api_events__event_id__photos_get",
         "parameters": [
           {
@@ -1873,6 +1920,16 @@
             "schema": {
               "title": "Event Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Sort",
+              "type": "string"
             }
           }
         ],
@@ -2589,7 +2646,7 @@
     },
     "/api/share/{address}/gallery": {
       "get": {
-        "description": "Every shared photo, for events the owner opened up; for people whose face isn't in their photos.",
+        "description": "Every shared photo, for events the owner opened up; for people whose face isn't in their photos.\n\nThe order is the event's own setting, in photos/order.py: the owner decides, and a guest neither\nsees the stars behind it nor gets a way to ask for a different order.\n\nFlat, not grouped into bursts: a guest's gallery shows every shared photo as its own tile, so each\none sorts on its own rating.",
         "operationId": "gallery_api_share__address__gallery_get",
         "parameters": [
           {

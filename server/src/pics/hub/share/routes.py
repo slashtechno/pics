@@ -27,12 +27,14 @@ from pics.hub.deps import Previews, get_copyparty, get_previews, get_security_lo
 from pics.hub.events.models import Event
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
+from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.ratelimit import RateLimit, client_ip
 from pics.hub.security.log import SecurityLog
 from pics.hub.settings_runtime import effective
 from pics.hub.share import hidden, identity
 from pics.hub.share.access import photo_token, public_event, public_photo, visible
 from pics.hub.share.hidden import hidden_payload_for
+from pics.hub.share.notice import notice_html
 from pics.hub.share.render import REDUCED_EDGE, render
 from pics.hub.share.watermark import watermark
 
@@ -51,6 +53,7 @@ class EventInfo(BaseModel):
     photo_count: int
     gallery: bool  # strangers may browse every shared photo
     has_numbers: bool  # offer the number search only when some shared photo has one
+    notice: str  # the owner's line under the title, already rendered and sanitized (share/notice.py)
 
 
 class SharePhoto(BaseModel):
@@ -83,19 +86,32 @@ def event_info(event: Event = Depends(shared_event), db: Session = Depends(get_d
         select(func.count()).select_from(PhotoNumber).join(Photo).where(Photo.event_id == event.id, visible())
     )
     return EventInfo(
-        name=event.name, date=event.date, photo_count=count, gallery=event.gallery, has_numbers=numbers > 0
+        name=event.name,
+        date=event.date,
+        photo_count=count,
+        gallery=event.gallery,
+        has_numbers=numbers > 0,
+        notice=notice_html(event.notice),
     )
 
 
 @router.get("/gallery", dependencies=[Depends(search_limit)])
 def gallery(
-    event: Event = Depends(shared_event), db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)
+    event: Event = Depends(shared_event),
+    db: Session = Depends(get_db),
+    settings: HubSettings = Depends(get_settings),
 ) -> SearchResult:
-    """Every shared photo, for events the owner opened up; for people whose face isn't in their photos."""
+    """Every shared photo, for events the owner opened up; for people whose face isn't in their photos.
+
+    The order is the event's own setting, in photos/order.py: the owner decides, and a guest neither
+    sees the stars behind it nor gets a way to ask for a different order.
+
+    Flat, not grouped into bursts: a guest's gallery shows every shared photo as its own tile, so each
+    one sorts on its own rating."""
     if not event.gallery:
         raise HTTPException(404, "This event has no gallery. Search by selfie instead.")
-    photos = db.scalars(select(Photo).where(Photo.event_id == event.id, visible()).order_by(Photo.captured_at))
-    return _result(list(photos), settings.secret_key)
+    photos = db.scalars(select(Photo).where(Photo.event_id == event.id, visible()).order_by(*CAPTURE_ORDER))
+    return _result(arrange(list(photos), event.sort), settings.secret_key)
 
 
 def _open_selfie(data: bytes) -> Image.Image:

@@ -67,6 +67,13 @@
 		<header class="grid gap-1 text-center">
 			<h1 class="text-3xl font-semibold tracking-tight">{info.name}</h1>
 			<p class="text-sm text-muted-foreground">{day(info.date)} · {info.photo_count} photos</p>
+			{#if info.notice}
+				<!-- The owner's line, rendered and sanitized server-side (hub/share/notice.py) — the only
+				     thing this page ever puts in as HTML, and never anything the server didn't whitelist. -->
+				<div
+					class="mt-1 text-sm text-pretty text-muted-foreground [&_a]:underline [&_a]:underline-offset-2 [&_p+p]:mt-2"
+				>{@html info.notice}</div>
+			{/if}
 		</header>
 		{#if info.gallery}
 			<button

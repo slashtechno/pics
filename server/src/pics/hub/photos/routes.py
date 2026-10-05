@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from pics.analysis.bursts import Frame, group
+from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_copyparty, get_previews
@@ -66,14 +67,18 @@ def get_photo(photo_id: int, db: Session = Depends(get_db)) -> Photo:
 
 
 @router.get("/events/{event_id}/photos")
-def list_photos(event: Event = Depends(get_event), db: Session = Depends(get_db)) -> list[PhotoOut]:
+def list_photos(
+    sort: str = "", event: Event = Depends(get_event), db: Session = Depends(get_db)
+) -> list[PhotoOut]:
+    """The event's photos, in the order asked for — empty `sort` means the event's own choice."""
     photos = db.scalars(
         select(Photo)
         .where(Photo.event_id == event.id)
         .options(selectinload(Photo.files), selectinload(Photo.faces), selectinload(Photo.numbers))
-        .order_by(Photo.captured_at, Photo.stem)
+        .order_by(*CAPTURE_ORDER)
     ).all()
     bursts = group([Frame(p.id, p.serial, p.captured_at, p.dhash, p.sharpness) for p in photos])
+    photos = arrange(photos, sort or event.sort, bursts)
     burst_of = {pid: b for b in bursts for pid in b.ids}
     out = []
     for p in photos:

@@ -23,6 +23,15 @@ the choice back to the event. An event with nothing shared has no cover at all, 
 the home page either — there would be nothing to see on the other end of the click
 (`hub/photos/covers.py`, `share/routes.py`; enforced in `events/routes.py` and `photos/routes.py`).
 
+Photos come in an order you choose, and a guest cannot see the choice or change it: **your stars first,
+then the time it was shot** (or plain capture order, if you'd rather), decided per event in Share and
+applied in `photos/order.py`. Guests get a gallery that arrives sorted — never a rating, never a switch.
+
+The **notice** is the one piece of your own text a guest's page draws as markup, so it goes through two
+libraries that don't leave that to chance: markdown is parsed with raw HTML switched off, then only a
+short tag whitelist survives (paragraphs, line breaks, bold, italic, links — and only http/https/mailto
+ones). A tag you type is text a guest reads, not a tag their browser runs (`share/notice.py`).
+
 Within a visible event, a guest sees a photo only if you marked it **Shared** (rejecting unshares it). Photos are addressed only by signed links (valid 7 days); photo ids never appear in public URLs, so nobody can page through an event.
 
 "Smaller downloads" changes size and JPEG quality only: 2400 px at quality 85, or the full-size file at quality 95 when it's off. Everything else is identical either way — camera metadata (GPS, serial numbers) always stripped, the © tag always written when Artist is set, the watermark and the hidden mark always applied when the event has them on — and with "smaller downloads" off they are, too, exactly the same; only the pixel size and JPEG quality differ (2400/85 vs full-size/95); which watermark lines appear (your website, your @instagram) is your choice per event (settings page defines them); "full" exports and on-screen views don't carry any of it. If an Artist name is set (settings page), downloads write it into EXIF Artist and © Copyright; "full" exports and on-screen views don't carry it — downloads are new files, so camera tags never survive a guest download. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.

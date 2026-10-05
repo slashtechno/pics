@@ -37,6 +37,8 @@ class Event(Base):
     watermark_instagram: Mapped[bool] = mapped_column(default=True)
     hidden_mark: Mapped[bool] = mapped_column(default=False)  # invisible fingerprint in guest downloads
     reduce_downloads: Mapped[bool] = mapped_column(default=True)  # strangers get a smaller copy; off: full size
+    notice: Mapped[str] = mapped_column(default="")  # shown under the gallery title; markdown subset, share/notice.py
+    sort: Mapped[str] = mapped_column(default="best")  # which order a gallery opens in; photos/order.py
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     photos: Mapped[list["Photo"]] = relationship(

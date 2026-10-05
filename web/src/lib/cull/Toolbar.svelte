@@ -11,6 +11,7 @@
 	import type { Cull } from './cull.svelte';
 	import FilterChips from './FilterChips.svelte';
 	import { hasJpeg, isKept } from './labels';
+	import { SORTS } from '$lib/sort';
 
 	let { cull, onhelp }: { cull: Cull; onhelp: () => void } = $props();
 
@@ -59,6 +60,18 @@
 		<div class="flex items-center gap-2">
 			<Switch id="advance" bind:checked={cull.autoAdvance} size="sm" />
 			<Label for="advance" class="font-normal">Advance after deciding</Label>
+		</div>
+		<div role="radiogroup" aria-label="Sort order" class="flex items-center gap-0.5 rounded-lg border p-0.5">
+			{#each SORTS as s (s.value)}
+				<button
+					type="button"
+					role="radio"
+					aria-checked={cull.sort === s.value}
+					title={s.hint}
+					class="cursor-pointer rounded-md px-2 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground/90 aria-checked:text-background"
+					onclick={() => cull.setSort(s.value)}
+				>{s.label}</button>
+			{/each}
 		</div>
 		<Button variant="ghost" size="sm" class="ml-auto max-md:hidden" onclick={onhelp}>
 			<Keyboard />Shortcuts <Kbd>?</Kbd>

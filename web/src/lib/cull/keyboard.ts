@@ -15,7 +15,7 @@ export const SHORTCUTS: [string, string][] = [
 	['K', 'Keep this frame (both files), reject the rest of its burst'],
 	['0–5', 'Star rating (0 clears)'],
 	['Click / ⌘-click / Shift-click', 'Pick a photo, add one, or take the range between two'],
-	['S', 'Stage a share change (nothing happens until you apply)'],
+	['S', 'Stage a share change for what you picked (nothing happens until you apply)'],
 	['A', 'Apply the staged share changes'],
 	['C', 'Make this photo the event’s cover (on the cover already: back to the event’s own choice)'],
 	['E', 'Download this photo full-res (Google-Photos target)'],

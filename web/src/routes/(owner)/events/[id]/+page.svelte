@@ -28,6 +28,7 @@
 			const e = await getEvent(id);
 			event = e;
 			cull.coverFrom(e.cover, e.cover_photo_id !== null);
+			cull.defaultSort = e.sort;
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -77,8 +78,12 @@
 		<PhotoGrid {cull} />
 	</PageShell>
 	{#if cull.loupe && cull.current}<Loupe {cull} />{/if}
-	{#if cull.picking && cull.selection.size}<SelectionBar {cull} {event} />{/if}
-	<StagedShareBar {cull} />
+	<!-- One row per bottom bar, stacked, so they can't land on each other. Above the loupe (z-50): a
+	     staged share has to stay visible while you are looking at one photo. -->
+	<div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 grid justify-items-center gap-2 px-4">
+		<StagedShareBar {cull} />
+		{#if !cull.loupe && cull.picking && cull.selection.size}<SelectionBar {cull} {event} />{/if}
+	</div>
 {/if}
 
 <ShortcutsDialog bind:open={help} />

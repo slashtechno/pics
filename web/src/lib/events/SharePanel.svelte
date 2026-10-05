@@ -12,11 +12,14 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Separator } from '$lib/components/ui/separator';
+	import { Textarea } from '$lib/components/ui/textarea';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { errorMessage } from '$lib/api/client';
 	import { notify } from '$lib/toast';
+	import { SORTS } from '$lib/sort';
 	import { newAddress, updateEvent, type EventOut, type EventPatch } from './api';
 	import { profile, type ProfileOut } from '$lib/share/api';
 
@@ -33,9 +36,11 @@
 	const named = $derived(/^[a-z0-9][a-z0-9-]*$/.test(event.address));
 
 	let who = $state<ProfileOut | null>(null);
+	let notice = $state('');
 
 	$effect(() => {
 		editAddress = event.address;
+		notice = event.notice;
 		profile().then((a) => (who = a), () => (who = null));
 	});
 
@@ -50,7 +55,7 @@
 	});
 
 	/** Saves one setting. Returns false on failure so the switch flips back. */
-	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'watermark_website' | 'watermark_instagram' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'address' | 'aliases'>>) {
+	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'watermark_website' | 'watermark_instagram' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'address' | 'aliases' | 'notice' | 'sort'>>) {
 		try {
 			event = await updateEvent(event.id, patch);
 			return true;
@@ -160,12 +165,42 @@
 					{/if}
 				</div>
 			{/if}
+			<div class="grid gap-1.5">
+				<Label for="notice" class="font-medium">Notice</Label>
+				<Textarea
+					id="notice"
+					bind:value={notice}
+					rows={3}
+					placeholder="**Free to use** — credit @you · [the full set](https://…)"
+					onchange={() => save({ notice })}
+				/>
+				<p class="text-xs text-muted-foreground">
+					Shown under the gallery's title. **bold**, *italic*, [links](https://…) — lines stay
+					lines. Saved when you click away.
+				</p>
+			</div>
 			<SettingSwitch
 				bind:checked={event.gallery}
 				label="Gallery"
 				hint="Guests can browse all shared photos, e.g. if their face isn't in them."
 				onchange={(v) => save({ gallery: v })}
 			/>
+			{#if event.gallery}
+				<div role="radiogroup" aria-label="Order guests see photos in" class="-mt-2 ml-6 grid grid-cols-2 gap-1 rounded-lg border p-1">
+					{#each SORTS as s (s.value)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={event.sort === s.value}
+							class="flex cursor-pointer flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground/90 aria-checked:text-background"
+							onclick={() => save({ sort: s.value })}
+						>
+							<span class="font-medium">{s.label}</span>
+							<span class="text-muted-foreground aria-checked:text-background/70">{s.hint}</span>
+						</button>
+					{/each}
+				</div>
+			{/if}
 			<SettingSwitch
 				bind:checked={event.reduce_downloads}
 				label="Smaller downloads (recommended)"

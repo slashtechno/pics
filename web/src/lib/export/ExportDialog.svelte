@@ -14,7 +14,19 @@
 
 	type Scope = 'current' | 'selected' | 'rated' | 'all';
 
-	let { event, cull, open = $bindable(false), defaultScope }: { event: EventOut; cull: Cull; open?: boolean; defaultScope?: Scope } = $props();
+	let {
+	event,
+	cull,
+	open = $bindable(false),
+	defaultScope,
+	trigger = true // off where the caller has its own button: two Export buttons is one too many
+}: {
+	event: EventOut;
+	cull: Cull;
+	open?: boolean;
+	defaultScope?: Scope;
+	trigger?: boolean;
+} = $props();
 
 	let target = $state<ExportTarget>('full');
 	let scope = $state<Scope>('rated');
@@ -43,11 +55,13 @@
 </script>
 
 <Dialog.Root bind:open>
+	{#if trigger}
 	<Dialog.Trigger>
 		{#snippet child({ props })}
 			<Button {...props} variant="outline"><Download />Export</Button>
 		{/snippet}
 	</Dialog.Trigger>
+	{/if}
 	<Dialog.Content class="max-h-dvh overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>Export photos</Dialog.Title>

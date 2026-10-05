@@ -7,11 +7,12 @@ import {
 	updatePhotoApiPhotosPhotoIdPatch
 } from '$lib/api/hub/sdk.gen';
 import type { BulkPatch, Decision, PhotoOut, PhotoPatch, PlanOut } from '$lib/api/hub/types.gen';
+import type { Sort } from '$lib/sort';
 
 export type { Decision, PhotoOut, PlanOut };
 
-export const listPhotos = (eventId: number) =>
-	listPhotosApiEventsEventIdPhotosGet({ path: { event_id: eventId }, throwOnError: true });
+export const listPhotos = (eventId: number, sort: Sort) =>
+	listPhotosApiEventsEventIdPhotosGet({ path: { event_id: eventId }, query: { sort }, throwOnError: true });
 export const updatePhoto = (id: number, patch: PhotoPatch) =>
 	updatePhotoApiPhotosPhotoIdPatch({ path: { photo_id: id }, body: patch, throwOnError: true });
 export const bulkUpdate = (patch: BulkPatch) => bulkUpdateApiPhotosBulkPost({ body: patch, throwOnError: true });

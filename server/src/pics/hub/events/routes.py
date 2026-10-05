@@ -15,7 +15,9 @@ from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
 from pics.hub.events.models import Event, new_address
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
+from pics.hub.photos.order import Sort
 from pics.hub.share.access import visible
+from pics.hub.share.notice import MAX_NOTICE
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Move, make_plan, trash_path
 
@@ -43,6 +45,8 @@ class EventPatch(BaseModel):
     watermark_instagram: bool | None = None
     hidden_mark: bool | None = None
     reduce_downloads: bool | None = None
+    notice: str | None = Field(None, max_length=MAX_NOTICE)  # "" clears it under the gallery title
+    sort: Sort | None = None  # the order a gallery opens in
 
 
 def _names_taken(db: Session, exclude: Event | None = None) -> set[str]:
@@ -78,6 +82,8 @@ class EventOut(BaseModel):
     watermark_instagram: bool
     hidden_mark: bool
     reduce_downloads: bool
+    notice: str  # the raw text you typed, for the editor; guests get it rendered (share/notice.py)
+    sort: Sort
     share_url: str  # {public_url}/e/{address}: the one link to hand out, name or random string
     photo_count: int
     undecided_count: int
@@ -116,6 +122,8 @@ def _out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         watermark_instagram=event.watermark_instagram,
         hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,
+        notice=event.notice,
+        sort=event.sort,
         share_url=f"{settings.public_url.rstrip('/')}/e/{event.address}",
         photo_count=sum(counts.values()),
         undecided_count=counts.get(Decision.undecided, 0),

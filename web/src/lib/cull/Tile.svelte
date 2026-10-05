@@ -21,8 +21,7 @@
 	 *  a plain click moves the cursor (or, in pick mode, toggles — which is what a touch screen gets). */
 	function onTileClick(e: MouseEvent) {
 		if (e.shiftKey) cull.extendTo(photo.id);
-		else if (e.metaKey || e.ctrlKey) cull.pick(photo.id);
-		else if (cull.picking) cull.pick(photo.id);
+		else if (e.metaKey || e.ctrlKey || cull.picking) cull.pickEntry(entry);
 		else {
 			cull.cursor = photo.id;
 			cull.anchor = photo.id;

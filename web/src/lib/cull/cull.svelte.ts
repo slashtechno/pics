@@ -4,6 +4,7 @@ import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
 import { buildEntries, entryPhoto, type Entry } from './entries';
 import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
+import type { Sort } from '$lib/sort';
 import { photoExportUrl } from '$lib/export/api';
 import { plural } from '$lib/format';
 
@@ -31,6 +32,11 @@ export class Cull {
 	onEventEdited: (() => void) | null = null;
 	columns = $state(1); // set by the grid, for ↑/↓
 	loaded = $state(false);
+	/** The event's own order, set by the page. The switch overrides it for this visit only: which order
+	 *  a gallery opens in is an event setting, not something culling here should quietly rewrite. */
+	defaultSort = $state<Sort>('best');
+	sortOrder = $state<Sort | null>(null);
+	sort = $derived(this.sortOrder ?? this.defaultSort);
 
 	constructor(public eventId: number) {}
 
@@ -47,12 +53,18 @@ export class Cull {
 
 	async load() {
 		try {
-			this.photos = await listPhotos(this.eventId);
+			this.photos = await listPhotos(this.eventId, this.sort);
 			this.loaded = true;
 			if (this.cursor === null || !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
 		} catch (e) {
 			this.fail(e);
 		}
+	}
+
+	/** Re-read the photos in the other order; the cursor stays on the photo it was on. */
+	setSort(sort: Sort) {
+		this.sortOrder = sort;
+		return this.load();
 	}
 
 	setFilter(id: FilterId) {
@@ -75,23 +87,36 @@ export class Cull {
 
 	startPicking() {
 		this.picking = true;
-		if (this.cursor !== null) this.selection.add(this.cursor);
+		const here = this.entries.find((e) => entryPhoto(e).id === this.cursor);
+		if (here) for (const p of Cull.photosOf(here)) this.selection.add(p.id);
 		this.anchor = this.cursor;
 	}
 
-	/** One photo in or out of the set, as a plain click in pick mode or cmd/ctrl-click anywhere. */
-	pick(id: number) {
+	/** A click on a tile, in the sense the tile has: in pick mode or with cmd/ctrl it takes the whole
+	 *  thing the tile stands for, so a collapsed burst brings all its frames — the same set a shift
+	 *  range or the decision keys act on. Already all in? All out. */
+	pickEntry(entry: Entry) {
 		this.picking = true;
-		if (this.selection.has(id)) this.selection.delete(id);
-		else this.selection.add(id);
-		this.anchor = id;
+		const photos = Cull.photosOf(entry);
+		const all = photos.every((p) => this.selection.has(p.id));
+		for (const p of photos) {
+			if (all) this.selection.delete(p.id);
+			else this.selection.add(p.id);
+		}
+		this.anchor = entryPhoto(entry).id;
 	}
 
 	/** Shift-click: everything between the anchor and `id` in the order on screen, added to the set. */
 	extendTo(id: number) {
 		const a = this.anchor === null ? -1 : this.order.indexOf(this.anchor);
 		const b = this.order.indexOf(id);
-		if (a < 0 || b < 0) return this.pick(id);
+		if (a < 0 || b < 0) {
+			// One end is off screen (the filter changed under us): take the tile we were given.
+			this.picking = true;
+			this.selection.add(id);
+			this.anchor = id;
+			return;
+		}
 		this.picking = true;
 		this.addRange(Math.min(a, b), Math.max(a, b));
 	}
@@ -172,20 +197,23 @@ export class Cull {
 		this.say('success', `Downloading ${p.stem} full-res`);
 	}
 
+	/** What a key acts on: the hand-picked set while picking, else the photo under the cursor — so
+	 *  "the current photo" means one thing here. A star is the exception: it is about the frame you are
+	 *  looking at, and rating a whole set from one keypress is not something you would see coming. */
+	private targets(): PhotoOut[] {
+		if (this.picking && this.selection.size) return this.selectedPhotos;
+		return this.current ? [this.current] : [];
+	}
+
 	decide(decision: Decision) {
-		// While picking, the decision keys act on the hand-picked set instead of the current photo.
-		if (this.picking && this.selection.size) {
-			const targets = this.selectedPhotos.filter((p) => !refusal(p, decision));
-			const refused = this.selection.size - targets.length;
-			if (targets.length) this.change(targets, { decision }, false);
-			if (refused) this.say('info', plural(refused, 'photo') + ` can't be “${DECISIONS[decision].short}”`);
-			return;
-		}
-		const p = this.current;
-		if (!p) return;
-		const why = refusal(p, decision);
-		if (why) return this.say('error', why);
-		this.change([p], { decision }, this.autoAdvance);
+		const targets = this.targets();
+		if (!targets.length) return;
+		const allowed = targets.filter((p) => !refusal(p, decision));
+		if (allowed.length) this.change(allowed, { decision }, !this.picking && this.autoAdvance);
+		if (allowed.length === targets.length) return;
+		// One photo says why it can't. A set just counts them: the bar lists which ones were left.
+		if (targets.length === 1) this.say('error', refusal(targets[0], decision)!);
+		else this.say('info', `${targets.length - allowed.length} of ${plural(targets.length, 'photo')} can't be “${DECISIONS[decision].short}”`);
 	}
 
 	rate(rating: number) {
@@ -197,12 +225,28 @@ export class Cull {
 	stagedSharedSummary = $derived([...this.stagedShared.entries()]);
 
 	stageShare() {
-		const p = this.current;
-		if (!p) return;
-		if (p.decision === 'reject') return this.say('error', "Rejected photos can't be shared");
-		const next = this.stagedShared.get(p.id) ?? !p.shared;
-		if (next === p.shared) this.stagedShared.delete(p.id);
-		else this.stagedShared.set(p.id, next);
+		if (!this.picking || !this.selection.size) {
+			// One photo toggles itself, and pressing again puts it back.
+			const p = this.current;
+			if (!p) return;
+			if (p.decision === 'reject') return this.say('error', "Rejected photos can't be shared");
+			const next = this.stagedShared.get(p.id) ?? !p.shared;
+			if (next === p.shared) this.stagedShared.delete(p.id);
+			else this.stagedShared.set(p.id, next);
+			return;
+		}
+		const picked = this.selectedPhotos;
+		const allowed = picked.filter((p) => p.decision !== 'reject');
+		if (!allowed.length) return this.say('error', "Rejected photos can't be shared");
+		if (allowed.length < picked.length)
+			this.say('info', `${plural(picked.length - allowed.length, 'rejected photo')} left alone`);
+		// A set gets one instruction, not a per-photo flip: toggling each one on its own would unshare
+		// half of a mixed pick without you asking. The bar above says which way it is going.
+		const share = !allowed.every((p) => p.shared);
+		for (const p of allowed) {
+			if (share === p.shared) this.stagedShared.delete(p.id);
+			else this.stagedShared.set(p.id, share);
+		}
 	}
 
 	discardShare() {

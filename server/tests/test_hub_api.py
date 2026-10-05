@@ -576,3 +576,92 @@ def test_the_forget_names_photos_it_would_delete_entirely(hub, event, copyparty,
     out = hub.delete(f"/api/events/{event2['id']}/pending").json()
     assert out == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "event_gone": True}
     assert hub.get(f"/api/events/{event2['id']}/pending").status_code == 404  # gone entirely, event with it
+
+
+def test_the_grid_leads_with_your_stars_and_can_be_asked_for_capture_order(hub, event):
+    """The order a gallery opens in is the event's setting (best first unless told otherwise) and the
+    grid may ask for the other one for the visit; unrated photos keep capture order either way."""
+    register(hub, event["id"], stem="DSC_1", sha="ord1")
+    second = register(hub, event["id"], stem="DSC_2", sha="ord2")
+    third = register(hub, event["id"], stem="DSC_3", sha="ord3")
+    hub.patch(f"/api/photos/{third}", json={"rating": 5})
+    hub.patch(f"/api/photos/{second}", json={"rating": 3})
+
+    def stems(**params):
+        listed = hub.get(f"/api/events/{event['id']}/photos", params=params).json()
+        return [p["stem"] for p in listed]
+
+    assert hub.get(f"/api/events/{event['id']}").json()["sort"] == "best"
+    assert stems() == ["DSC_3", "DSC_2", "DSC_1"]
+    assert stems(sort="time") == ["DSC_1", "DSC_2", "DSC_3"]
+
+    hub.patch(f"/api/events/{event['id']}", json={"sort": "time"})
+    assert stems() == ["DSC_1", "DSC_2", "DSC_3"]  # the event's own choice is the default
+    assert stems(sort="best") == ["DSC_3", "DSC_2", "DSC_1"]
+
+
+def test_a_sort_the_server_does_not_know_is_refused(hub, event):
+    assert hub.patch(f"/api/events/{event['id']}", json={"sort": "sharpest"}).status_code == 422
+    assert hub.patch(f"/api/events/{event['id']}", json={"sort": "time"}).status_code == 200
+
+
+_SEEDED_COLORS = {(220, 30, 30): "red", (30, 220, 30): "green", (30, 30, 220): "blue"}
+
+
+def _color_name(color):
+    """Which photo a guest thumbnail shows. JPEG shifts every channel by a point or two, so compare."""
+    return _SEEDED_COLORS[min(_SEEDED_COLORS, key=lambda c: sum((a - b) ** 2 for a, b in zip(c, color)))]
+
+
+def test_a_guest_gallery_is_in_the_events_order_whatever_they_ask_for(hub, anon, event, copyparty, tmp_path):
+    """The owner's setting is the order guests get. They are never told how it was sorted, and asking
+    for another order does nothing: a gallery arrives sorted, and the stars behind it stay yours."""
+    one = register(hub, event["id"], stem="DSC_1", sha="gal1", shared=True, preview=(220, 30, 30))
+    two = register(hub, event["id"], stem="DSC_2", sha="gal2", shared=True, preview=(30, 220, 30))
+    three = register(hub, event["id"], stem="DSC_3", sha="gal3", shared=True, preview=(30, 30, 220))
+    for pid in (one, two, three):
+        store(hub, copyparty, tmp_path, event, pid)
+    hub.patch(f"/api/photos/{three}", json={"rating": 5})
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
+
+    def order(**params):
+        listed = anon.get(f"/api/share/{address}/gallery", params=params).json()["photos"]
+        return [_color_name(_thumb_color(anon, address, p["token"])) for p in listed]
+
+    assert order() == ["blue", "red", "green"]  # the starred one leads, the rest in capture order
+    assert order(sort="time") == ["blue", "red", "green"]  # no parameter gets a guest another order
+    assert anon.get(f"/api/share/{address}").json() == {
+        "name": event["name"],
+        "date": event["date"],
+        "photo_count": 3,
+        "gallery": True,
+        "has_numbers": False,
+        "notice": "",
+    }  # nothing here says how it was sorted, or what you starred
+
+    hub.patch(f"/api/events/{event['id']}", json={"sort": "time"})
+    assert order() == ["red", "green", "blue"]  # what the owner chose is what everyone gets
+
+
+def test_the_notice_is_rendered_for_guests_and_nothing_tag_shaped_survives(hub, anon, event):
+    """The owner types markdown and gets it back untouched; guests get the subset — and no tag anyone
+    typed, whatever it was. This is the one piece of owner text a guest's page draws as markup."""
+    typed = "**Free to use** with credit\n<script>alert(1)</script> at instagram.com/you\n[me](javascript:alert(1))"
+    out = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "notice": typed}).json()
+    assert out["notice"] == typed  # the editor gets back exactly what was typed
+
+    rendered = anon.get(f"/api/share/{out['address']}").json()["notice"]
+    assert "<strong>Free to use</strong>" in rendered
+    assert "<br" in rendered  # a newline stays a line
+    assert '<a href="http://instagram.com/you"' in rendered  # a bare address is a link
+    assert "<script" not in rendered  # not a tag
+    assert "&lt;script&gt;" in rendered  # escaped: it reads as the text it is
+    assert 'href="javascript:' not in rendered  # a link that tried to be script isn't a link
+
+    hub.patch(f"/api/events/{event['id']}", json={"notice": ""})
+    assert anon.get(f"/api/share/{out['address']}").json()["notice"] == ""
+
+
+def test_a_notice_longer_than_the_limit_is_refused(hub, event):
+    assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 601}).status_code == 422
+    assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 600}).status_code == 200
