@@ -28,15 +28,13 @@ Misses are numbers half-hidden by a glove or arm, cut off by the frame edge, or 
 
 RapidOCR's detector missed white digits on some saturated colours given colour input, so it reads luma with stretched contrast. Jersey fonts are stylised, so a crop with one big number reads far better than a wide shot. A person detector would also find people facing away; it was left out to avoid another model to maintain.
 
-## Measuring photos again
+## Adding photos by hand and measuring again
 
-`uv run --project server pics reanalyze <event id or name> [--stem DSC_0001 ...]` measures an event's stored photos again, for example after changing a model or a threshold. Run it where `pics importer` runs (it needs the face model and the importer settings).
+To add photos without the importer, drop them into the event's folder in copyparty (subfolders work), then run `uv run --project server pics reanalyze <event id or name>`. Run it where `pics importer` runs: it needs the face model and the importer settings, but not a mounted volume.
 
-For each photo it fetches the picture from the NAS (the camera JPEG, else the JPEG embedded in the RAW), runs the same `analyze_photo` (`analysis/photo.py`) the importer uses, and replaces faces, numbers, exposure, sharpness and previews through `PUT /api/ingest/photos/{id}/analysis`. Decisions, ratings, sharing, covers and files stay as they are. Capture time, camera and camera stars aren't measured from the picture, so they stay too. Photos with no file on the NAS (still uploading, trashed or purged) are skipped, and a photo that fails doesn't stop the rest.
+Every run first registers files in the event's folder the hub has no path for. They are analysed like an import and registered where they already are, so nothing is uploaded again. A file the hub already has by checksum, such as a copy of an imported photo, is not registered a second time; the command prints its path so you can delete it. By default that is all it does, so it stays quick.
 
-## Files you add to the NAS by hand
-
-The hub only knows photos the importer registered, so a file dropped straight into copyparty stays invisible. To add it, set `nas_mount` to where the photos volume is mounted, then import the event's own folder on the import page and choose that event. Files the hub already has are skipped by checksum; each new one is analysed and registered where it already is, not uploaded again. `pics reindex` is for the other case: it creates events only for folders that aren't one yet.
+To measure photos the hub already has, for example after changing a model or a threshold, add `--stem DSC_0001` (repeatable) for named photos or `--all` for the whole event. The picture is fetched from the NAS (the camera JPEG, else the JPEG embedded in the RAW), run through the same `analyze_photo` (`analysis/photo.py`) the importer uses, and faces, numbers, exposure, sharpness and previews are replaced through `PUT /api/ingest/photos/{id}/analysis`. Decisions, ratings, sharing, covers and files stay as they are. Capture time, camera and camera stars aren't measured from the picture, so they stay too. Photos with no file on the NAS (still uploading, trashed or purged) are skipped, a photo that fails doesn't stop the rest, and a `--stem` that names no photo is reported. `pics reindex` is for the other case: it creates events only for folders that aren't one yet.
 
 ## Models
 
