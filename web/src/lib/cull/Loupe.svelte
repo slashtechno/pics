@@ -4,6 +4,7 @@
 	import PhotoImage from '$lib/components/PhotoImage.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { appear } from '$lib/motion';
+	import { notify } from '$lib/toast';
 	import { largeUrl, originalUrl } from './api';
 	import BurstCompare from './BurstCompare.svelte';
 	import type { Cull } from './cull.svelte';
@@ -57,7 +58,7 @@
 					alt={p.stem}
 					class="m-auto block max-w-none"
 					draggable="false"
-					onerror={() => ((zoomFailed = true), cull.say('info', 'No JPEG on the NAS yet; showing the preview'))}
+					onerror={() => ((zoomFailed = true), notify('info', 'No JPEG on the NAS yet; showing the preview'))}
 				/>
 				<div class="sticky bottom-0 mx-auto w-fit rounded-full bg-black/60 px-3 py-1 text-xs text-white/90">
 					100% — scroll or trackpad to pan, Z to leave

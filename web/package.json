@@ -9,7 +9,8 @@
 		"build": "bun run gen && vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "bun run gen && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+		"check": "bun run gen && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "bun test"
 	},
 	"devDependencies": {
 		"@hey-api/openapi-ts": "^0.99.0",

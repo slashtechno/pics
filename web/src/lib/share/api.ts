@@ -1,4 +1,5 @@
 import { ApiError } from '$lib/api/client';
+import { saveUrl } from '$lib/download';
 import {
 	discoverableEventsApiDiscoverableGet,
 	eventInfoApiShareAddressGet,
@@ -34,11 +35,9 @@ export async function savePhoto(token: string, photo: string): Promise<void> {
 		throw new ApiError(response.status, body?.detail ?? `That download didn't go through (${response.status}).`);
 	}
 	const named = /filename="?([^"]+)"?/.exec(response.headers.get('content-disposition') ?? '');
-	const link = document.createElement('a');
-	link.href = URL.createObjectURL(await response.blob());
-	link.download = named?.[1] ?? 'photo.jpg';
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	const blobUrl = URL.createObjectURL(await response.blob());
+	saveUrl(blobUrl, named?.[1] ?? 'photo.jpg');
+	setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
 /** The portfolio: events the owner made discoverable, no token needed. */

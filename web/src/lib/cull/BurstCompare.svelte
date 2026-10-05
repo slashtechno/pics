@@ -19,7 +19,7 @@
 	{#each frames as f (f.id)}
 		<button
 			class={cn(
-				'grid min-h-0 grid-rows-[1fr_auto] gap-1 rounded-lg border-2 border-transparent p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+				'grid min-h-0 grid-rows-[1fr_auto] gap-1 rounded-lg border-2 border-transparent p-1 focus-ring',
 				f.id === cull.cursor && 'border-primary'
 			)}
 			onclick={() => (cull.cursor = f.id)}

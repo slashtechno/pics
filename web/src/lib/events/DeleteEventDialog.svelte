@@ -1,11 +1,12 @@
 <script lang="ts">
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import { errorMessage } from '$lib/api/client';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { errorMessage } from '$lib/api/client';
-import { notify } from '$lib/toast';
-	import { deleteEvent, type EventOut, type DeletedEventOut } from './api';
+	import { plural } from '$lib/format';
+	import { notify } from '$lib/toast';
+	import { deleteEvent, type EventOut } from './api';
 
 	let { event, ondeleted }: { event: EventOut; ondeleted: () => void } = $props();
 	let open = $state(false);
@@ -41,29 +42,21 @@ import { notify } from '$lib/toast';
 	<Trash2 class="size-4 text-muted-foreground hover:text-destructive" />
 </Button>
 
-<AlertDialog.Root bind:open>
-	<AlertDialog.Content class="sm:max-w-md">
-		<AlertDialog.Header>
-			<AlertDialog.Title>Delete “{event.name}”?</AlertDialog.Title>
-		</AlertDialog.Header>
-		<AlertDialog.Description>
-			{#snippet child({ props })}
-				<div {...props} class="grid gap-2 text-sm text-muted-foreground">
-					<p>
-						The event's {event.photo_count} photo{event.photo_count === 1 ? '' : 's'} are removed from the NAS
-						<b class="text-foreground">for good</b> (moved to the trash, then deleted at once — the trash's grace
-						period doesn't protect them). Guests' links die with the event.
-					</p>
-					<p>This can't be undone. Type the event's name to confirm:</p>
-					<Input bind:value={typed} placeholder={event.name} onkeydown={(e) => e.key === 'Enter' && matches && del()} />
-				</div>
-			{/snippet}
-		</AlertDialog.Description>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={busy}>Cancel</AlertDialog.Cancel>
-			<Button variant="destructive" disabled={busy || !matches} onclick={del}>
-				{busy ? 'Deleting…' : 'Delete gallery'}
-			</Button>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open
+	title={`Delete “${event.name}”?`}
+	confirmLabel="Delete gallery"
+	busyLabel="Deleting…"
+	destructive
+	{busy}
+	confirmDisabled={!matches}
+	onconfirm={del}
+>
+	<p>
+		The event's {plural(event.photo_count, 'photo')} are removed from the NAS
+		<b class="text-foreground">for good</b> (moved to the trash, then deleted at once — the trash's grace
+		period doesn't protect them). Guests' links die with the event.
+	</p>
+	<p>This can't be undone. Type the event's name to confirm:</p>
+	<Input bind:value={typed} placeholder={event.name} onkeydown={(e) => e.key === 'Enter' && matches && del()} />
+</ConfirmDialog>

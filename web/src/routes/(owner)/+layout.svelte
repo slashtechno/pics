@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { ApiError, errorMessage } from '$lib/api/client';
 	import { me } from '$lib/auth/api';
 	import OwnerNav from '$lib/auth/OwnerNav.svelte';
+	import Callout from '$lib/components/Callout.svelte';
 	import LoadingList from '$lib/components/LoadingList.svelte';
 	import PageShell from '$lib/components/PageShell.svelte';
 	import Portfolio from '$lib/share/Portfolio.svelte';
@@ -11,11 +13,12 @@
 	let { children } = $props();
 	let ready = $state(false);
 	let publicSurface = $state(false);
+	let loadError = $state('');
 
 	// Owner pages: logged-in owner only. On the public/guest surface this app has no login at all, so
 	// that visitor gets the portfolio and any /login or /import URL goes home. The importer serves the
 	// same app but only /import works there.
-	async function guard() {
+	async function checkLogin() {
 		try {
 			const who = await me();
 			if (who.owner) {
@@ -26,13 +29,17 @@
 			} else {
 				await goto('/login'); // the owner's own app: log in; the portfolio lives on the public surface
 			}
-		} catch {
-			await info().then(() => goto('/import'), () => goto('/login'));
+		} catch (e) {
+			// The importer serves this app without /api/auth/me, so a failed `me` there is normal.
+			const onImporter = await info().then(() => true, () => false);
+			if (onImporter) await goto('/import');
+			else if (e instanceof ApiError && e.status === 401) await goto('/login');
+			else loadError = errorMessage(e);
 		}
 	}
 
 	$effect(() => {
-		guard();
+		checkLogin();
 	});
 </script>
 
@@ -41,6 +48,8 @@
 	{@render children()}
 {:else if publicSurface && page.url.pathname === '/'}
 	<Portfolio />
+{:else if loadError}
+	<PageShell><Callout tone="error" title="Couldn't reach the hub">{loadError}</Callout></PageShell>
 {:else}
 	<PageShell><LoadingList rows={2} /></PageShell>
 {/if}

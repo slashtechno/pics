@@ -31,7 +31,7 @@
 	type="button"
 	disabled={busy}
 	class={cn(
-		'grid w-full justify-items-center gap-1 rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50',
+		'grid w-full justify-items-center gap-1 rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground transition-colors hover:bg-muted/50 focus-ring disabled:opacity-50',
 		over && 'border-primary bg-muted/50'
 	)}
 	onclick={() => input.click()}

@@ -12,7 +12,7 @@
 	let grid = $state<HTMLElement>();
 	const sections = $derived(groupExpanded(cull.entries));
 
-	// ↑/↓ move by one row, so the cull state needs to know how many columns fit
+	// ↑/↓ move one row, so the cull state needs the column count.
 	$effect(() => {
 		if (!grid) return;
 		const el = grid;
@@ -34,7 +34,6 @@
 	<PhotoGrid bind:ref={grid}>
 		{#each sections as section (section.kind === 'group' ? `g${section.burstId}` : section.kind === 'burst' ? `b${section.burstId}` : section.photo.id)}
 			{#if section.kind === 'group'}
-				<!-- The expanded burst: one outlined box so the frames read as a group, with a single place to collapse. -->
 				<div class="col-span-full rounded-xl border border-primary/30 bg-primary/5 p-2">
 					<div class="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
 						<span class="font-mono">Burst · {section.frames.length} frames</span>

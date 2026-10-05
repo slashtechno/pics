@@ -6,6 +6,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { errorMessage } from '$lib/api/client';
+	import { saveUrl } from '$lib/download';
 	import { originalUrl } from '$lib/cull/api';
 	import { guard } from '$lib/guard.svelte';
 	import { notify } from '$lib/toast';
@@ -14,7 +15,7 @@
 	/** `files` are the photo's files that can still be downloaded as they are. */
 	let { id, stem, files }: { id: number; stem: string; files: { id: number; kind: string }[] } = $props();
 
-	// The camera JPEG is already a "full quality" download; the exported copy is only needed to get a JPEG out of a RAW-only photo.
+	// The camera JPEG is already a full-quality download; "full" export only matters for a RAW-only photo.
 	const hasJpeg = $derived(files.some((f) => f.kind === 'jpeg'));
 	const original = guard(); // a full-size original is the biggest thing this screen can ask for
 
@@ -34,15 +35,8 @@
 		file = null;
 	});
 
-	function download(target: ExportTarget) {
-		const a = document.createElement('a');
-		a.href = photoExportUrl(id, target);
-		a.download = '';
-		a.click();
-	}
-
 	async function prepare(target: ExportTarget) {
-		if (!canShareFiles) return download(target);
+		if (!canShareFiles) return saveUrl(photoExportUrl(id, target));
 		state = 'preparing';
 		const forId = id;
 		try {

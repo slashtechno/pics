@@ -36,8 +36,8 @@ export const DECISIONS: Record<Decision, { label: string; short: string; key: st
 
 export const hasJpeg = (p: PhotoOut) => p.files.some((f) => f.kind === 'jpeg' && f.state !== 'deleted');
 export const hasRaw = (p: PhotoOut) => p.files.some((f) => f.kind === 'raw' && f.state !== 'deleted');
-/** What a stranger can see: the server's rule in share/access.py, mirrored for counts. */
-export const isVisibleToStrangers = (p: PhotoOut) => p.shared && p.decision !== 'reject';
+/** What a guest can see: the server's rule in share/access.py, mirrored for counts. */
+export const isVisibleToGuests = (p: PhotoOut) => p.shared && p.decision !== 'reject';
 export const isKept = (p: PhotoOut) => ['keep_both', 'keep_jpeg', 'keep_raw'].includes(p.decision);
 /** The other side of that rule, for the Unshared filter: a photo a guest still can't see and you
  *  haven't rejected — rejecting already unshares, and those aren't candidates for sharing anymore. */
@@ -45,6 +45,9 @@ export const isUnshared = (p: PhotoOut) => !p.shared && p.decision !== 'reject';
 export const isInTrash = (p: PhotoOut) => p.files.some((f) => f.state === 'trashed');
 /** Every file was culled and the trash has since been emptied: only the preview is left. */
 export const isGone = (p: PhotoOut) => p.files.length > 0 && p.files.every((f) => f.state === 'deleted');
+
+export const exposureLabel = (p: PhotoOut) => (p.exposure === 'ok' ? null : p.exposure === 'under' ? 'Dark' : 'Bright');
+export const trashLabel = (p: PhotoOut) => (isGone(p) ? 'Deleted' : isInTrash(p) ? 'In trash' : null);
 
 /** Why the server would refuse this decision for this photo, or null if it's allowed. */
 export function refusal(p: PhotoOut, d: Decision): string | null {
@@ -75,7 +78,7 @@ export const FILTERS: { id: FilterId; label: string; test: (p: PhotoOut) => bool
 	{ id: 'keep_jpeg', label: 'JPEG only', test: (p) => p.decision === 'keep_jpeg' },
 	{ id: 'keep_raw', label: 'RAW only', test: (p) => p.decision === 'keep_raw' },
 	{ id: 'reject', label: 'Rejected', test: (p) => p.decision === 'reject' },
-	{ id: 'shared', label: 'Shared', test: isVisibleToStrangers },
+	{ id: 'shared', label: 'Shared', test: isVisibleToGuests },
 	{ id: 'unshared', label: 'Unshared', test: isUnshared },
 	{ id: 'bursts', label: 'Bursts only', test: (p) => p.burst_size > 1 }
 ];

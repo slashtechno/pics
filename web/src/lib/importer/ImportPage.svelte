@@ -1,27 +1,40 @@
 <script lang="ts">
-		import { errorMessage } from '$lib/api/client';
-	import { bytes } from '$lib/format';
+	import { errorMessage } from '$lib/api/client';
 	import Brand from '$lib/components/Brand.svelte';
 	import Callout from '$lib/components/Callout.svelte';
+	import FormField from '$lib/components/FormField.svelte';
 	import LoadingList from '$lib/components/LoadingList.svelte';
 	import PageShell from '$lib/components/PageShell.svelte';
+	import SettingSwitch from '$lib/components/SettingSwitch.svelte';
 	import StatCard from '$lib/components/StatCard.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Switch } from '$lib/components/ui/switch';
-	import FormField from '$lib/components/FormField.svelte';
-	import { hubEvents, info, scan, sources, start, status as getStatus, stopImport, type HubEvent, type ScanOut, type Source, type Status } from './api';
+	import { bytes } from '$lib/format';
+	import {
+		hubEvents,
+		info,
+		isRunning,
+		scan,
+		sources,
+		start,
+		status as getStatus,
+		stopImport,
+		type HubEvent,
+		type ScanOut,
+		type Source,
+		type Status
+	} from './api';
 	import EventPicker from './EventPicker.svelte';
 	import ImportProgress from './ImportProgress.svelte';
+	import { loadRecents, saveRecent } from './recents';
 	import SourcePicker from './SourcePicker.svelte';
 	import StepCard from './StepCard.svelte';
 
 	let hubUrl = $state('');
 	let cards = $state<Source[]>([]);
 	let events = $state<HubEvent[]>([]);
-	let recents = $state<string[]>(JSON.parse(localStorage.getItem('pics.recent-folders') ?? '[]') as string[]);
+	let recents = $state<string[]>(loadRecents());
 	let scanned = $state<ScanOut | null>(null);
 	let eventId = $state<number | null>(null);
 	let subfolder = $state('');
@@ -30,13 +43,14 @@
 	let error = $state('');
 	let ready = $state(false);
 
-	const running = $derived(['scanning', 'analyzing', 'uploading'].includes(status?.phase ?? ''));
+	const running = $derived(isRunning(status));
 
 	$effect(() => {
-		info().catch(() => {
+		const reachable = info();
+		reachable.catch(() => {
 			error = 'The import page runs on the computer with the memory card: start it there with `pics importer`.';
 		});
-		Promise.all([info(), sources(), hubEvents(), getStatus()])
+		Promise.all([reachable, sources(), hubEvents(), getStatus()])
 			.then(([i, s, e, st]) => {
 				hubUrl = i.hub_url;
 				cards = s;
@@ -63,8 +77,7 @@
 		error = '';
 		try {
 			scanned = await scan(path);
-			recents = [path, ...recents.filter((r) => r !== path)].slice(0, 5);
-			localStorage.setItem('pics.recent-folders', JSON.stringify(recents));
+			recents = saveRecent(recents, path);
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -137,12 +150,11 @@
 				<FormField label="Inside a sub-folder (optional)">
 					<Input placeholder="empty — straight into the event’s folder" bind:value={subfolder} />
 				</FormField>
-				<FormField label="Keep the card’s folder names (optional)">
-					<div class="flex items-center gap-2">
-						<Switch id="mirror" bind:checked={mirror} />
-						<Label for="mirror" class="font-normal">e.g. 100NIKON, inside the sub-folder above</Label>
-					</div>
-				</FormField>
+				<SettingSwitch
+					bind:checked={mirror}
+					label="Keep the card’s folder names (optional)"
+					hint="e.g. 100NIKON, inside the sub-folder above"
+				/>
 				<div><Button size="lg" disabled={eventId === null} onclick={go}>Start import</Button></div>
 			</StepCard>
 		{/if}

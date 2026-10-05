@@ -7,7 +7,7 @@
 	import { day, plural } from '$lib/format';
 	import ApplyPanel from './ApplyPanel.svelte';
 	import type { Cull } from './cull.svelte';
-	import { isVisibleToStrangers } from './labels';
+	import { isVisibleToGuests } from './labels';
 
 	let { event = $bindable(), cull }: { event: EventOut; cull: Cull } = $props();
 </script>
@@ -23,7 +23,7 @@
 	{/snippet}
 	{#snippet actions()}
 		<ExportDialog {event} {cull} />
-		<SharePanel bind:event sharedCount={cull.photos.filter(isVisibleToStrangers).length} total={cull.photos.length} />
+		<SharePanel bind:event sharedCount={cull.photos.filter(isVisibleToGuests).length} total={cull.photos.length} />
 		<ApplyPanel {cull} />
 	{/snippet}
 </PageHeader>

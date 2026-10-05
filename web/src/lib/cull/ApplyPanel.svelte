@@ -8,7 +8,7 @@
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
 	import { notify } from '$lib/toast';
-	import { dropPending, pendingForecast } from '$lib/events/api';
+	import { dropPending, pendingForecast, type PendingForecast } from '$lib/events/api';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
 	import { applyPlan, getPlan, type PlanOut } from './api';
 	import type { Cull } from './cull.svelte';
@@ -18,16 +18,23 @@
 	let plan = $state<PlanOut | null>(null);
 	let confirming = $state(false);
 	let forgetting = $state(false);
-	let forecast = $state<{ arrived: number; forgotten: number; doomed: string[] } | null>(null);
+	let forecast = $state<PendingForecast | null>(null);
+	let forecastError = $state('');
 
 	$effect(() => {
-		if (forgetting) pendingForecast(cull.eventId).then((f) => (forecast = f), () => (forecast = null));
+		if (!forgetting) return;
+		forecast = null;
+		forecastError = '';
+		pendingForecast(cull.eventId).then(
+			(f) => (forecast = f),
+			(e) => (forecastError = errorMessage(e))
+		);
 	});
 	let busy = $state(false);
 	let errors = $state<string[]>([]);
 	let applied = $state(0); // bumps the trash summary after each apply
 
-	const refresh = () => getPlan(cull.eventId).then((p) => (plan = p), (e) => cull.say('error', errorMessage(e)));
+	const refresh = () => getPlan(cull.eventId).then((p) => (plan = p), (e) => notify('error', errorMessage(e)));
 
 	// Re-plan whenever decisions change (debounced, so fast culling doesn't flood the server)
 	$effect(() => {
@@ -42,7 +49,7 @@
 		try {
 			const r = await dropPending(cull.eventId);
 			if (r.event_gone) notify('warn', 'Nothing was left in the event; it is gone.');
-			else notify('success', `Forgot ${r.dropped_files} unfinished upload${r.dropped_files === 1 ? '' : 's'}.`);
+			else notify('success', `Forgot ${plural(r.dropped_files, 'unfinished upload')}.`);
 			await cull.load();
 		} catch (e) {
 			notify('error', errorMessage(e));
@@ -55,12 +62,12 @@
 	const nothing = $derived(!plan || (plan.trash_count === 0 && plan.restore_count === 0));
 	const pending = $derived(plan ? plan.trash_count + plan.restore_count : 0);
 	const summary = $derived.by(() => {
-		if (!plan || nothing) return 'Nothing to move.';
+		if (!plan || nothing) return '';
 		const parts = [];
 		if (plan.trash_count) parts.push(`Move ${plural(plan.trash_count, 'file')} (${bytes(plan.trash_bytes)}) to trash`);
 		if (plan.restore_count) parts.push(`restore ${plural(plan.restore_count, 'file')} from trash`);
 		const text = parts.join(', ');
-		return text[0].toUpperCase() + text.slice(1) + '.';
+		return text[0].toUpperCase() + text.slice(1);
 	});
 
 	async function apply() {
@@ -110,7 +117,7 @@
 		<div class="grid content-start gap-4 overflow-y-auto px-4 pb-4">
 			{#if plan && plan.waiting}
 				<div class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
-					{plan.waiting} file{plan.waiting === 1 ? '' : 's'} still uploading. A stopped or crashed import
+					{plural(plan.waiting, 'file')} still uploading. A stopped or crashed import
 					waits here for its next run — or forget those uploads and they're re-imported like new files later.
 					<div class="mt-1.5">
 						<Button variant="outline" size="sm" onclick={() => (forgetting = true)}>
@@ -124,7 +131,7 @@
 					{#if !plan || nothing}
 						Nothing to move
 					{:else}
-						Apply — {summary.replace('.', '')}
+						Apply — {summary}
 					{/if}
 				</Button>
 			</div>
@@ -161,19 +168,19 @@
 	confirmLabel="Forget them"
 	destructive
 	{busy}
+	confirmDisabled={!forecast}
 	onconfirm={forget}
 >
-	{#if forecast}
+	{#if forecastError}
+		<p class="text-destructive">Couldn't check what's on the NAS: {forecastError}</p>
+	{:else if forecast}
 		{#if forecast.arrived}
-			<p>
-				{forecast.arrived} upload{forecast.arrived === 1 ? " is" : "s are"} already in the event's folder — kept, and
-				marked uploaded.
-			</p>
+			<p>{plural(forecast.arrived, 'upload')} already in the event's folder — kept, and marked uploaded.</p>
 		{/if}
 		{#if forecast.doomed.length}
 			<p class="font-medium text-destructive">
-				{forecast.doomed.length} photo{forecast.doomed.length === 1 ? "" : "s"} would be left with no file at all and go entirely:
-				<span class="font-mono text-xs">{forecast.doomed.join(", ")}</span>
+				{plural(forecast.doomed.length, 'photo')} would be left with no file at all and go entirely:
+				<span class="font-mono text-xs">{forecast.doomed.join(', ')}</span>
 			</p>
 		{/if}
 		<p>

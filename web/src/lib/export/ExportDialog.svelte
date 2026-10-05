@@ -1,43 +1,37 @@
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
-	import Camera from '@lucide/svelte/icons/camera';
-	import Images from '@lucide/svelte/icons/images';
+	import { untrack } from 'svelte';
 	import ChoiceCard from '$lib/components/ChoiceCard.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { guard } from '$lib/guard.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { RadioGroup } from '$lib/components/ui/radio-group';
 	import type { Cull } from '$lib/cull/cull.svelte';
 	import type { EventOut } from '$lib/events/api';
 	import { plural } from '$lib/format';
+	import { guard } from '$lib/guard.svelte';
 	import { canExport, zipUrl, type ExportTarget } from './api';
 
 	type Scope = 'current' | 'selected' | 'rated' | 'all';
 
 	let {
-	event,
-	cull,
-	open = $bindable(false),
-	defaultScope,
-	trigger = true // off where the caller has its own button: two Export buttons is one too many
-}: {
-	event: EventOut;
-	cull: Cull;
-	open?: boolean;
-	defaultScope?: Scope;
-	trigger?: boolean;
-} = $props();
-const download = guard();
+		event,
+		cull,
+		open = $bindable(false),
+		defaultScope,
+		trigger = true // off where the caller has its own button: two Export buttons is one too many
+	}: {
+		event: EventOut;
+		cull: Cull;
+		open?: boolean;
+		defaultScope?: Scope;
+		trigger?: boolean;
+	} = $props();
+	const download = guard();
 
 	let target = $state<ExportTarget>('full');
 	let scope = $state<Scope>('rated');
 	let minRating = $state(3);
-	// A first open defaults to the hand-picked photos, else the rating (the old default).
-	$effect(() => {
-		if (open) scope = defaultScope ?? (pickedIds.length ? 'selected' : 'rated');
-	});
-
 	const eligible = $derived(cull.photos.filter(canExport));
 	const pickedIds = $derived(cull.selectedPhotos.filter(canExport).map((p) => p.id));
 	const counts = $derived({
@@ -47,6 +41,11 @@ const download = guard();
 		all: eligible.length
 	});
 	const count = $derived(counts[scope]);
+
+	// Picks the scope once per opening: the photos reload every 5 s during an import, and that must not reset it.
+	$effect(() => {
+		if (open) scope = untrack(() => defaultScope ?? (pickedIds.length ? 'selected' : 'rated'));
+	});
 	const href = $derived(
 		scope === 'current' && cull.current
 			? zipUrl(event.id, target, { ids: [cull.current.id] })
@@ -58,11 +57,11 @@ const download = guard();
 
 <Dialog.Root bind:open>
 	{#if trigger}
-	<Dialog.Trigger>
-		{#snippet child({ props })}
-			<Button {...props} variant="outline"><Download />Export</Button>
-		{/snippet}
-	</Dialog.Trigger>
+		<Dialog.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="outline"><Download />Export</Button>
+			{/snippet}
+		</Dialog.Trigger>
 	{/if}
 	<Dialog.Content class="max-h-dvh overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
@@ -99,7 +98,7 @@ const download = guard();
 					<ChoiceCard value="selected" title="The picked photos" trailing={String(counts.selected)} />
 				{/if}
 				<ChoiceCard value="rated" title="Rated {minRating}+ stars" trailing={String(counts.rated)}>
-					<StarRating size="lg" value={minRating} onchange={(v) => ((minRating = Math.max(1, v)), (scope = 'rated'))} />
+					<StarRating size="lg" label="Minimum stars" value={minRating} onchange={(v) => ((minRating = Math.max(1, v)), (scope = 'rated'))} />
 				</ChoiceCard>
 				<ChoiceCard value="all" title="Everything not rejected" trailing={String(counts.all)} />
 			</RadioGroup>

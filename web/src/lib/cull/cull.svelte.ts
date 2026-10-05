@@ -7,6 +7,7 @@ import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './l
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
 import { photoExportUrl } from '$lib/export/api';
+import { saveUrl } from '$lib/download';
 import { plural } from '$lib/format';
 
 type Patch = { decision?: Decision; rating?: number; shared?: boolean };
@@ -45,6 +46,9 @@ export class Cull {
 	entries = $derived(buildEntries(this.filtered, this.expanded));
 	order = $derived(this.entries.map((e) => entryPhoto(e).id));
 	current = $derived(this.photos.find((p) => p.id === this.cursor) ?? null);
+	/** What the "mark undecided as JPEG only" and "share kept" bulk actions would change: the photos the filter shows. */
+	jpegCandidates = $derived(this.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)));
+	shareCandidates = $derived(this.filtered.filter((p) => isKept(p) && !p.shared));
 	counts = $derived(Object.fromEntries(FILTERS.map((f) => [f.id, this.photos.filter(f.test).length])));
 	pendingFiles = $derived(this.photos.reduce((n, p) => n + p.files.filter((f) => f.state === 'pending').length, 0));
 	/** Every frame of the current photo's burst, regardless of filter, for side-by-side comparison. */
@@ -180,7 +184,7 @@ export class Cull {
 	/** Space: expand or collapse the burst the cursor is on, wherever it sits (grid or loupe). */
 	toggleBurstOfCurrent() {
 		const b = this.current?.burst_id;
-		if (b == null) return this.say('info', 'This photo is not part of a burst');
+		if (b == null) return notify('info', 'This photo is not part of a burst');
 		this.toggleBurst(b);
 	}
 
@@ -192,14 +196,11 @@ export class Cull {
 		const p = this.current;
 		if (!p) return;
 		if (!this.exportGuard.press()) return;
-		if (p.decision === 'reject') return this.say('error', 'Rejected photos can\'t be exported');
+		if (p.decision === 'reject') return notify('error', 'Rejected photos can\'t be exported');
 		if (!p.files.some((f) => f.state === 'present'))
-			return this.say('error', 'Not on the NAS yet — wait for its upload (a RAW-only photo exports the RAW\'s built-in JPEG)');
-		const a = document.createElement('a');
-		a.href = photoExportUrl(p.id, 'full');
-		a.download = '';
-		a.click();
-		this.say('success', `Downloading ${p.stem} full-res`);
+			return notify('error', 'Not on the NAS yet — wait for its upload (a RAW-only photo exports the RAW\'s built-in JPEG)');
+		saveUrl(photoExportUrl(p.id, 'full'));
+		notify('success', `Downloading ${p.stem} full-res`);
 	}
 
 	/** What a key acts on: the hand-picked set while picking, else the photo under the cursor — so
@@ -217,8 +218,8 @@ export class Cull {
 		if (allowed.length) this.change(allowed, { decision }, !this.picking && this.autoAdvance);
 		if (allowed.length === targets.length) return;
 		// One photo says why it can't. A set just counts them: the bar lists which ones were left.
-		if (targets.length === 1) this.say('error', refusal(targets[0], decision)!);
-		else this.say('info', `${targets.length - allowed.length} of ${plural(targets.length, 'photo')} can't be “${DECISIONS[decision].short}”`);
+		if (targets.length === 1) notify('error', refusal(targets[0], decision)!);
+		else notify('info', `${targets.length - allowed.length} of ${plural(targets.length, 'photo')} can't be “${DECISIONS[decision].short}”`);
 	}
 
 	rate(rating: number) {
@@ -227,14 +228,13 @@ export class Cull {
 
 	/** Sharing is staged, never applied by a stray key: the bar applies it on purpose (A). */
 	stagedShared = new SvelteMap<number, boolean>(); // photo id -> target shared value
-	stagedSharedSummary = $derived([...this.stagedShared.entries()]);
 
 	stageShare() {
 		if (!this.picking || !this.selection.size) {
 			// One photo toggles itself, and pressing again puts it back.
 			const p = this.current;
 			if (!p) return;
-			if (p.decision === 'reject') return this.say('error', "Rejected photos can't be shared");
+			if (p.decision === 'reject') return notify('error', "Rejected photos can't be shared");
 			const next = this.stagedShared.get(p.id) ?? !p.shared;
 			if (next === p.shared) this.stagedShared.delete(p.id);
 			else this.stagedShared.set(p.id, next);
@@ -242,9 +242,9 @@ export class Cull {
 		}
 		const picked = this.selectedPhotos;
 		const allowed = picked.filter((p) => p.decision !== 'reject');
-		if (!allowed.length) return this.say('error', "Rejected photos can't be shared");
+		if (!allowed.length) return notify('error', "Rejected photos can't be shared");
 		if (allowed.length < picked.length)
-			this.say('info', `${plural(picked.length - allowed.length, 'rejected photo')} left alone`);
+			notify('info', `${plural(picked.length - allowed.length, 'rejected photo')} left alone`);
 		// A set gets one instruction, not a per-photo flip: toggling each one on its own would unshare
 		// half of a mixed pick without you asking. The bar above says which way it is going.
 		const share = !allowed.every((p) => p.shared);
@@ -259,42 +259,39 @@ export class Cull {
 	}
 
 	async applySharing() {
-		const entries = [...this.stagedShared];
+		const staged = [...this.stagedShared];
 		this.stagedShared.clear();
 		for (const value of [true, false]) {
-			const targets = entries
+			const targets = staged
 				.filter(([, v]) => v === value)
 				.map(([id]) => this.photos.find((p) => p.id === id))
 				.filter((p): p is PhotoOut => Boolean(p));
-			if (targets.length) await this.change(targets, { shared: value }, false);
+			// A failed request puts its photos back in the staged set, so a retry has them.
+			if (!(await this.change(targets, { shared: value }, false))) for (const p of targets) this.stagedShared.set(p.id, value);
 		}
 	}
 
 	/** K: keep the current frame, reject the rest of its burst. */
 	async keepOnlyThis() {
 		const p = this.current;
-		if (!p || this.burst.length < 2) return this.say('info', 'K works on bursts: this photo is on its own');
+		if (!p || this.burst.length < 2) return notify('info', 'K works on bursts: this photo is on its own');
 		const others = this.burst.filter((f) => f.id !== p.id);
 		await this.change([p], { decision: 'keep_both' }, false);
 		await this.change(others, { decision: 'reject' }, false);
-		this.say('success', `Kept ${p.stem}, rejected ${others.length} other frame${others.length === 1 ? '' : 's'}`);
+		notify('success', `Kept ${p.stem}, rejected ${plural(others.length, 'other frame')}`);
 	}
 
 	undecidedToJpeg() {
-		return this.change(
-			this.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)),
-			{ decision: 'keep_jpeg' },
-			false
-		);
+		return this.change(this.jpegCandidates, { decision: 'keep_jpeg' }, false);
 	}
 
 	shareAllKept() {
-		return this.change(this.filtered.filter((p) => isKept(p) && !p.shared), { shared: true }, false);
+		return this.change(this.shareCandidates, { shared: true }, false);
 	}
 
-	/** Optimistic: show the change now, put it back if the server refuses. */
-	private async change(targets: PhotoOut[], patch: Patch, advance: boolean) {
-		if (!targets.length) return;
+	/** Optimistic: show the change now, put it back if the server refuses. Returns whether it stuck. */
+	private async change(targets: PhotoOut[], patch: Patch, advance: boolean): Promise<boolean> {
+		if (!targets.length) return true;
 		const before = new Map(targets.map((p) => [p.id, { ...p }]));
 		const next = advance ? this.neighbour() : null;
 		for (const p of targets) {
@@ -314,9 +311,11 @@ export class Cull {
 			}
 			// Editing the cover itself can hand the event's choice back (unshare, reject): re-read it.
 			if (targets.some((p) => p.id === this.coverPhotoId)) this.onEventEdited?.();
+			return true;
 		} catch (e) {
 			for (const p of targets) Object.assign(p, before.get(p.id));
 			this.fail(e);
+			return false;
 		}
 	}
 
@@ -327,11 +326,7 @@ export class Cull {
 		return this.order[i + 1] ?? this.order[i - 1] ?? null;
 	}
 
-	say(tone: 'error' | 'success' | 'info', text: string) {
-		notify(tone, text);
-	}
-
 	private fail(e: unknown) {
-		this.say('error', errorMessage(e));
+		notify('error', errorMessage(e));
 	}
 }

@@ -4,7 +4,6 @@
 	import PhotoImage from '$lib/components/PhotoImage.svelte';
 	import { cn } from '$lib/utils';
 
-	// One photo in a grid. Slots: `badges` (bottom-left), `corner` (top-right), `footer` (below the photo).
 	let {
 		ref = $bindable(),
 		src,
@@ -45,7 +44,7 @@
 			{onclick}
 			{ondblclick}
 			class={cn(
-				'relative block aspect-3/2 w-full overflow-hidden rounded-lg bg-stage outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50',
+				'relative block aspect-3/2 w-full overflow-hidden rounded-lg bg-stage select-none focus-ring',
 				selected && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
 				stacked &&
 					'shadow-[3px_-3px_0_-1px_var(--background),3px_-3px_0_0_var(--border),6px_-6px_0_-1px_var(--background),6px_-6px_0_0_var(--border)]'
@@ -61,7 +60,7 @@
 				aria-label="Open {alt}"
 				onclick={onopen}
 				class={cn(
-					'absolute right-1.5 bottom-1.5 grid size-8 place-items-center rounded-md bg-black/65 text-white outline-none backdrop-blur-sm focus-visible:ring-3 focus-visible:ring-ring/50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/tile:opacity-100',
+					'absolute right-1.5 bottom-1.5 grid size-8 place-items-center rounded-md bg-black/65 text-white backdrop-blur-sm focus-ring [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/tile:opacity-100',
 					!selected && '[@media(hover:none)]:hidden',
 					selected && 'opacity-100'
 				)}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { day } from '$lib/format';
-	import { discoverable, profile, type DiscoverableEvent, type ProfileOut } from './api';
+	import { discoverable, photoUrl, profile, type DiscoverableEvent, type ProfileOut } from './api';
 
 	// The public home page: the owner's discoverable events, covers first. Minimal on purpose.
 	let events = $state<DiscoverableEvent[] | null>(null);
@@ -9,7 +9,8 @@
 
 	$effect(() => {
 		discoverable().then((e) => (events = e), () => (error = true));
-		profile().then((a) => (who = a), () => (who = null));
+		// The footer links are optional: without the profile the footer is just absent.
+		profile().then((a) => (who = a), () => {});
 	});
 </script>
 
@@ -23,7 +24,7 @@
 				>
 					{#if e.cover}
 						<img
-							src="/api/share/{e.address}/photos/{e.cover}/thumb"
+							src={photoUrl(e.address, e.cover, 'thumb')}
 							alt={e.name}
 							class="block w-full transition group-hover:scale-101"
 						/>

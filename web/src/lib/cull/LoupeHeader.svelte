@@ -7,17 +7,17 @@
 	import { Button } from '$lib/components/ui/button';
 	import ShareButton from '$lib/export/ShareButton.svelte';
 	import { time } from '$lib/format';
+	import { cn } from '$lib/utils';
 	import type { Cull } from './cull.svelte';
 	import { isInTrash } from './labels';
 	import PhotoBadges from './PhotoBadges.svelte';
-import { cn } from '$lib/utils';
 
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
 	const downloads = $derived(p.files.filter((f) => f.state === 'present' || f.state === 'trashed'));
 </script>
 
-<header class="flex items-center justify-between gap-3 border-b border-white/10 bg-black/40 px-3 py-2 sm:px-4">
+<header class="flex items-center justify-between gap-3 loupe-bar border-b px-3 py-2 sm:px-4">
 	<div class="grid min-w-0 flex-1 gap-1">
 		<div class="flex min-w-0 items-baseline gap-2">
 			<strong class="truncate font-mono text-sm">{p.stem}</strong>

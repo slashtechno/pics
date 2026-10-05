@@ -12,7 +12,7 @@
 	const p = $derived(cull.current!);
 </script>
 
-<div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-white/10 bg-black/40 px-3 py-2">
+<div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 loupe-bar border-t px-3 py-2">
 	<div class="grid w-full grid-cols-5 gap-1.5 sm:flex sm:w-auto">
 		{#each Object.entries(DECISIONS) as [value, d] (value)}
 			<Button

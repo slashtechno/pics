@@ -12,6 +12,7 @@
 		busyLabel,
 		destructive = false,
 		busy = false,
+		confirmDisabled = false,
 		onconfirm
 	}: {
 		open?: boolean;
@@ -21,6 +22,7 @@
 		busyLabel?: string;
 		destructive?: boolean;
 		busy?: boolean;
+		confirmDisabled?: boolean;
 		onconfirm: () => void;
 	} = $props();
 </script>
@@ -35,7 +37,7 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel disabled={busy}>Cancel</AlertDialog.Cancel>
-			<Button variant={destructive ? 'destructive' : 'default'} disabled={busy} onclick={onconfirm}>
+			<Button variant={destructive ? 'destructive' : 'default'} disabled={busy || confirmDisabled} onclick={onconfirm}>
 				{busy ? (busyLabel ?? confirmLabel) : confirmLabel}
 			</Button>
 		</AlertDialog.Footer>

@@ -14,6 +14,9 @@ import type { BrowseOut, HubEvent, ScanOut, Source, Status } from '$lib/api/impo
 
 export type { BrowseOut, HubEvent, ScanOut, Source, Status };
 
+/** Whether the import is still working (the page keeps polling, and "Stop" shows). */
+export const isRunning = (s: Status | null | undefined) => ['scanning', 'analyzing', 'uploading'].includes(s?.phase ?? '');
+
 export const info = () => infoApiImportInfoGet({ throwOnError: true });
 export const sources = () => sourcesApiImportSourcesGet({ throwOnError: true });
 export const browse = (path = '') => browseApiImportBrowseGet({ query: { path: path || undefined }, throwOnError: true });

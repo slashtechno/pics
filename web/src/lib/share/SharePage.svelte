@@ -8,11 +8,12 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import LoadingGrid from '$lib/components/LoadingGrid.svelte';
 	import LoadingList from '$lib/components/LoadingList.svelte';
+	import OrDivider from '$lib/components/OrDivider.svelte';
 	import PageShell from '$lib/components/PageShell.svelte';
-	import { Separator } from '$lib/components/ui/separator';
 	import * as Card from '$lib/components/ui/card';
 	import { day } from '$lib/format';
 	import { rise } from '$lib/motion';
+	import { cn } from '$lib/utils';
 	import { eventInfo, gallery, searchNumber, searchSelfie, type EventInfo, type SharePhoto } from './api';
 	import NumberSearch from './NumberSearch.svelte';
 	import PhotoViewer from './PhotoViewer.svelte';
@@ -28,6 +29,7 @@
 	let error = $state('');
 	let open = $state<SharePhoto | null>(null);
 	let all = $state<SharePhoto[] | null>(null);
+	let galleryError = $state('');
 	let searchOpen = $state(false);
 	let lastSearch = $state<'selfie' | 'number'>('selfie');
 
@@ -35,7 +37,7 @@
 		eventInfo(token).then(
 			(i) => {
 				info = i;
-				if (i.gallery) gallery(token).then((g) => (all = g.photos), () => (all = []));
+				if (i.gallery) gallery(token).then((g) => (all = g.photos), (e) => (galleryError = errorMessage(e)));
 			},
 			(e) => (broken = errorMessage(e))
 		);
@@ -78,23 +80,21 @@
 		{#if info.gallery}
 			<button
 				type="button"
-				class="mx-auto flex w-full max-w-md items-center justify-center gap-2 rounded-lg border py-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+				class="mx-auto flex w-full max-w-md items-center justify-center gap-2 rounded-lg border py-2 text-sm text-muted-foreground hover:text-foreground focus-ring"
 				aria-expanded={searchOpen}
 				onclick={() => (searchOpen = !searchOpen)}
 			>
-				<Search className="size-4" />Find photos of you
-				<span class="contents" class:rotate-180={searchOpen}><ChevronDown className="size-4 transition" /></span>
+				<Search class="size-4" />Find photos of you
+				<ChevronDown class={cn('size-4 transition', searchOpen && 'rotate-180')} />
 			</button>
 		{/if}
 		{#if searchOpen || !info.gallery}
-			<Card.Root class={info.gallery ? "mx-auto w-full max-w-md" : "mx-auto w-full max-w-md"}>
+			<Card.Root class="mx-auto w-full max-w-md">
 				{#if !info.gallery}<Card.Header><Card.Title class="text-center text-base">Find photos of you</Card.Title></Card.Header>{/if}
 				<Card.Content class="grid gap-4">
 					<SelfieSearch busy={searching} onsearch={(f) => search('selfie', () => searchSelfie(token, f))} />
 					{#if info.has_numbers}
-						<div class="flex items-center gap-3 text-sm text-muted-foreground">
-							<Separator class="flex-1" />or<Separator class="flex-1" />
-						</div>
+						<OrDivider />
 						<NumberSearch busy={searching} onsearch={(n) => search('number', () => searchNumber(token, n))} />
 					{/if}
 				</Card.Content>
@@ -122,6 +122,9 @@
 					</div>
 				{/if}
 			</section>
+		{/if}
+		{#if galleryError}
+			<div class="mx-auto w-full max-w-md"><Callout tone="error">Couldn't load the gallery: {galleryError}</Callout></div>
 		{/if}
 		{#if info.gallery && all?.length}
 			<section class="grid gap-3">

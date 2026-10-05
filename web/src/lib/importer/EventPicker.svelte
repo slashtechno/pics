@@ -1,7 +1,7 @@
 <script lang="ts">
 	import FormField from '$lib/components/FormField.svelte';
+	import OrDivider from '$lib/components/OrDivider.svelte';
 	import * as Select from '$lib/components/ui/select';
-	import { Separator } from '$lib/components/ui/separator';
 	import NewEventForm from '$lib/events/NewEventForm.svelte';
 	import { day } from '$lib/format';
 	import { createHubEvent, type HubEvent } from './api';
@@ -22,9 +22,7 @@
 				</Select.Content>
 			</Select.Root>
 		</FormField>
-		<div class="flex items-center gap-3 text-sm text-muted-foreground">
-			<Separator class="flex-1" />or make a new one<Separator class="flex-1" />
-		</div>
+		<OrDivider label="or make a new one" />
 	{/if}
 	<NewEventForm submitLabel="Create and select" create={(name, date) => createHubEvent(name, date).then(oncreated)} />
 </div>

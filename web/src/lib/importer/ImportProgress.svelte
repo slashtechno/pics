@@ -5,10 +5,10 @@
 	import ProgressRow from '$lib/components/ProgressRow.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { plural } from '$lib/format';
-	import type { Status } from './api';
+	import { isRunning, type Status } from './api';
 
 	let { status, hubUrl, onstop }: { status: Status; hubUrl: string; onstop?: () => void } = $props();
-	const running = $derived(['scanning', 'analyzing', 'uploading'].includes(status.phase ?? ''));
+	const running = $derived(isRunning(status));
 	const cullUrl = $derived(`${hubUrl.replace(/\/$/, '')}/events/${status.event_id}`);
 	const PHASES: Record<string, string> = {
 		scanning: 'Reading the card and checking for duplicates…',

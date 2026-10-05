@@ -6,7 +6,8 @@
 	import StatCard from '$lib/components/StatCard.svelte';
 	import { day } from '$lib/format';
 	import DeleteEventDialog from './DeleteEventDialog.svelte';
-	import { coverUrl, type EventOut } from './api';
+	import { thumbUrl } from '$lib/cull/api';
+	import type { EventOut } from './api';
 
 	let { event, ondeleted }: { event: EventOut; ondeleted?: () => void } = $props();
 </script>
@@ -15,7 +16,7 @@
 	<!-- The whole card is the link (a stretched one that sits behind the Action buttons). -->
 	<a
 		href="/events/{event.id}"
-		class="absolute inset-0 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+		class="absolute inset-0 rounded-xl focus-ring"
 		aria-label="Open {event.name}"
 	></a>
 	<Card.Header>
@@ -28,7 +29,7 @@
 	</Card.Header>
 	<Card.Content class="flex items-center gap-5">
 		{#if event.cover}
-			<img src={coverUrl(event.cover)} alt="" class="size-16 shrink-0 rounded-lg object-cover ring-1 ring-border" />
+			<img src={thumbUrl(event.cover)} alt="" class="size-16 shrink-0 rounded-lg object-cover ring-1 ring-border" />
 		{:else}
 			<div class="flex size-16 shrink-0 items-center justify-center rounded-lg border border-dashed text-muted-foreground">
 				<Images class="size-5" />

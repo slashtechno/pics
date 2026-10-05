@@ -4,6 +4,7 @@
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { errorMessage } from '$lib/api/client';
 	import FormField from '$lib/components/FormField.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -20,7 +21,7 @@
 				browsing = b;
 				error = '';
 			},
-			() => (error = `No folder at ${path}`)
+			(e) => (error = errorMessage(e))
 		);
 	};
 </script>
@@ -30,7 +31,7 @@
 		<div class="grid gap-3 sm:grid-cols-2">
 			{#each sources as s (s.path)}
 				<button
-					class="flex items-center gap-3 rounded-xl border p-4 text-left outline-none transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+					class="flex items-center gap-3 rounded-xl border p-4 text-left transition-colors hover:border-primary focus-ring"
 					onclick={() => onpick(s.path)}
 				>
 					<HardDrive class="size-8 shrink-0 text-muted-foreground" />
@@ -72,7 +73,7 @@
 					<div class="grid gap-1">
 						{#each b.dirs as d (d.path)}
 							<button
-								class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+								class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-ring"
 								onclick={() => open(d.path)}
 							>
 								<Folder class="size-4 shrink-0 text-muted-foreground" />

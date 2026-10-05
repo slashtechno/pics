@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Pill from '$lib/components/Pill.svelte';
-	import type { Decision } from '$lib/cull/api';
-	import { DECISIONS } from '$lib/cull/labels';
+	import type { Decision } from './api';
+	import { DECISIONS } from './labels';
 
 	let { decision, full = false, overlay = false }: { decision: Decision; full?: boolean; overlay?: boolean } = $props();
 	const d = $derived(DECISIONS[decision]);

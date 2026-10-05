@@ -9,7 +9,7 @@
 	import CullHeader from '$lib/cull/CullHeader.svelte';
 	import { handleKey } from '$lib/cull/keyboard';
 	import Loupe from '$lib/cull/Loupe.svelte';
-	import PhotoGrid from '$lib/cull/PhotoGrid.svelte';
+	import CullGrid from '$lib/cull/CullGrid.svelte';
 	import SelectionBar from '$lib/cull/SelectionBar.svelte';
 	import ShortcutsDialog from '$lib/cull/ShortcutsDialog.svelte';
 	import StagedShareBar from '$lib/cull/StagedShareBar.svelte';
@@ -75,7 +75,7 @@
 	<PageShell size="wide" class="gap-3">
 		<CullHeader bind:event {cull} />
 		<Toolbar {cull} onhelp={() => (help = true)} />
-		<PhotoGrid {cull} />
+		<CullGrid {cull} />
 	</PageShell>
 	{#if cull.loupe && cull.current}<Loupe {cull} />{/if}
 	<!-- One row per bottom bar, stacked, so they can't land on each other. Above the loupe (z-50): a

@@ -8,12 +8,12 @@
 	import QRCode from 'qrcode';
 	import Callout from '$lib/components/Callout.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
 	import SettingSwitch from '$lib/components/SettingSwitch.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Separator } from '$lib/components/ui/separator';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import * as Sheet from '$lib/components/ui/sheet';
@@ -41,9 +41,15 @@
 	$effect(() => {
 		editAddress = event.address;
 		notice = event.notice;
-		profile().then((a) => (who = a), () => (who = null));
 	});
 
+	// Only the watermark hints use this; without it they fall back to "set it on the settings page".
+	$effect(() => {
+		profile().then((a) => (who = a), () => {});
+	});
+
+	// The generated EventOut types `visibility` as a plain string.
+	type Visibility = NonNullable<EventPatch['visibility']>;
 	const VISIBILITIES = [
 		{ value: 'private', label: 'Private', hint: 'nothing is public' },
 		{ value: 'link', label: 'Link only', hint: 'with the link' },
@@ -55,7 +61,7 @@
 	});
 
 	/** Saves one setting. Returns false on failure so the switch flips back. */
-	async function save(patch: Partial<Pick<EventPatch, 'visibility' | 'watermark' | 'watermark_website' | 'watermark_instagram' | 'gallery' | 'reduce_downloads' | 'hidden_mark' | 'address' | 'aliases' | 'notice' | 'sort'>>) {
+	async function save(patch: Partial<EventPatch>) {
 		try {
 			event = await updateEvent(event.id, patch);
 			return true;
@@ -75,8 +81,20 @@
 		}
 	}
 
+	async function addAlias() {
+		const alias = newAlias.trim().toLowerCase();
+		if (!alias) return;
+		if (await save({ aliases: [...aliasList, alias].join(',') })) newAlias = '';
+	}
+
 	async function copy(url: string) {
-		await navigator.clipboard.writeText(url);
+		try {
+			await navigator.clipboard.writeText(url);
+		} catch {
+			// navigator.clipboard is missing on plain-http origins such as a LAN address.
+			notify('error', "Couldn't copy: select the link and copy it by hand");
+			return;
+		}
 		copied = url;
 		setTimeout(() => (copied = ''), 1500);
 	}
@@ -99,20 +117,12 @@
 			</Sheet.Description>
 		</Sheet.Header>
 		<div class="grid content-start gap-4 overflow-y-auto px-4 pb-4">
-			<div role="radiogroup" aria-label="Who can see this event" class="grid grid-cols-3 gap-1 rounded-lg border p-1">
-				{#each VISIBILITIES as vis (vis.value)}
-					<button
-						type="button"
-						role="radio"
-						aria-checked={event.visibility === vis.value}
-						class="flex cursor-pointer flex-col items-center gap-0.5 rounded-md px-2 py-2 text-center text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground/90 aria-checked:text-background"
-						onclick={() => save({ visibility: vis.value })}
-					>
-						<span class="font-medium">{vis.label}</span>
-						<span class="text-muted-foreground aria-checked:text-background/70">{vis.hint}</span>
-					</button>
-				{/each}
-			</div>
+			<SegmentedControl
+				label="Who can see this event"
+				options={VISIBILITIES}
+				value={event.visibility as Visibility}
+				onchange={(v) => save({ visibility: v })}
+			/>
 			{#if event.visibility !== 'private'}
 				<div class="grid gap-2">
 					<div class="flex items-center gap-1.5">
@@ -155,7 +165,7 @@
 							placeholder="an older link of this event…"
 							aria-label="Add an older link that keeps working"
 							class="h-7 w-40 font-mono text-xs"
-							onchange={() => (newAlias = newAlias.trim().toLowerCase()) || save({ aliases: [...aliasList, newAlias].join(',') })}
+							onchange={addAlias}
 						/>
 					</div>
 					{#if aliasList.length}
@@ -186,20 +196,13 @@
 				onchange={(v) => save({ gallery: v })}
 			/>
 			{#if event.gallery}
-				<div role="radiogroup" aria-label="Order guests see photos in" class="-mt-2 ml-6 grid grid-cols-2 gap-1 rounded-lg border p-1">
-					{#each SORTS as s (s.value)}
-						<button
-							type="button"
-							role="radio"
-							aria-checked={event.sort === s.value}
-							class="flex cursor-pointer flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground/90 aria-checked:text-background"
-							onclick={() => save({ sort: s.value })}
-						>
-							<span class="font-medium">{s.label}</span>
-							<span class="text-muted-foreground aria-checked:text-background/70">{s.hint}</span>
-						</button>
-					{/each}
-				</div>
+				<SegmentedControl
+					label="Order guests see photos in"
+					options={SORTS}
+					value={event.sort}
+					onchange={(v) => save({ sort: v })}
+					class="-mt-2 ml-6"
+				/>
 			{/if}
 			<SettingSwitch
 				bind:checked={event.reduce_downloads}
@@ -248,7 +251,7 @@
 			</div>
 			{#if qr}
 				<button
-					class="w-36 cursor-zoom-in rounded-lg bg-white p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+					class="w-36 cursor-zoom-in rounded-lg bg-white p-1 focus-ring"
 					onclick={() => (showQr = true)}
 					title="Show big, for people at the event"
 				>

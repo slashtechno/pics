@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { errorMessage } from '$lib/api/client';
 	import { Button } from '$lib/components/ui/button';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import FormField from '$lib/components/FormField.svelte';
+	import * as Card from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { plural } from '$lib/format';
 	import { notify } from '$lib/toast';
@@ -24,16 +24,16 @@
 	}
 </script>
 
-<Card>
-	<CardHeader>
-		<CardTitle>Settings</CardTitle>
-		<CardDescription>
+<Card.Root>
+	<Card.Header>
+		<Card.Title>Settings</Card.Title>
+		<Card.Description>
 			Saving takes over all four from the hub's config (the file or environment): from then on they live in the
 			hub's database and the config no longer controls them. Losing the database reverts to the config.
 			Passwords, URLs, alert webhooks and security behaviour stay in the config for good.
-		</CardDescription>
-	</CardHeader>
-	<CardContent class="grid gap-4">
+		</Card.Description>
+	</Card.Header>
+	<Card.Content class="grid gap-4">
 		<div class="grid gap-4 sm:grid-cols-2">
 			<FormField label="Website" hint="Watermarked on downloads as `example.com`, and linked from the home page.">
 				<Input bind:value={value.website} placeholder="example.com" maxlength={120} />
@@ -58,5 +58,5 @@
 			</FormField>
 		</div>
 		<div><Button disabled={busy} onclick={save}>{busy ? 'Saving…' : 'Save'}</Button></div>
-	</CardContent>
-</Card>
+	</Card.Content>
+</Card.Root>

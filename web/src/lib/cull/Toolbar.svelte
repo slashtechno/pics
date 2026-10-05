@@ -4,14 +4,14 @@
 	import SquareCheckBig from '@lucide/svelte/icons/square-check-big';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Kbd from '$lib/components/Kbd.svelte';
+	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
+	import SettingSwitch from '$lib/components/SettingSwitch.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Label } from '$lib/components/ui/label';
-	import { Switch } from '$lib/components/ui/switch';
+	import { plural } from '$lib/format';
+	import { SORTS } from '$lib/sort';
 	import type { Cull } from './cull.svelte';
 	import FilterMenu from './FilterMenu.svelte';
-	import { hasJpeg, isKept } from './labels';
-	import { SORTS } from '$lib/sort';
 
 	let { cull, onhelp }: { cull: Cull; onhelp: () => void } = $props();
 
@@ -19,8 +19,8 @@
 	type Bulk = 'jpeg' | 'share';
 	let confirming = $state<Bulk>('jpeg');
 	let open = $state(false);
-	const toJpeg = $derived(cull.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)).length);
-	const toShare = $derived(cull.filtered.filter((p) => isKept(p) && !p.shared).length);
+	const toJpeg = $derived(cull.jpegCandidates.length);
+	const toShare = $derived(cull.shareCandidates.length);
 
 	function ask(kind: Bulk) {
 		confirming = kind;
@@ -57,22 +57,10 @@
 				<DropdownMenu.Item disabled={!toShare} onSelect={() => ask('share')}>Share {toShare} kept</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
-		<div class="flex items-center gap-2">
-			<Switch id="advance" bind:checked={cull.autoAdvance} size="sm" />
-			<Label for="advance" class="font-normal">Advance<span class="max-sm:hidden"> after deciding</span></Label>
-		</div>
-		<div role="radiogroup" aria-label="Sort order" class="flex items-center gap-0.5 rounded-lg border p-0.5">
-			{#each SORTS as s (s.value)}
-				<button
-					type="button"
-					role="radio"
-					aria-checked={cull.sort === s.value}
-					title={s.hint}
-					class="cursor-pointer rounded-md px-2 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-foreground/90 aria-checked:text-background"
-					onclick={() => cull.setSort(s.value)}
-				>{s.label}</button>
-			{/each}
-		</div>
+		<SettingSwitch compact bind:checked={cull.autoAdvance}>
+			{#snippet label()}Advance<span class="max-sm:hidden"> after deciding</span>{/snippet}
+		</SettingSwitch>
+		<SegmentedControl compact label="Sort order" options={SORTS} value={cull.sort} onchange={(s) => cull.setSort(s)} />
 		<Button variant="ghost" size="sm" class="ml-auto max-md:hidden" onclick={onhelp}>
 			<Keyboard />Shortcuts <Kbd>?</Kbd>
 		</Button>
@@ -87,12 +75,12 @@
 >
 	{#if confirming === 'share'}
 		<p>
-			<b class="text-foreground">{toShare}</b> kept photo{toShare === 1 ? '' : 's'} in this view will become findable by
+			<b class="text-foreground">{plural(toShare, 'kept photo')}</b> in this view will become findable by
 			anyone with the event's share link (by selfie or jersey number).
 		</p>
 	{:else}
 		<p>
-			<b class="text-foreground">{toJpeg}</b> undecided photo{toJpeg === 1 ? '' : 's'} in this view will be marked JPEG
+			<b class="text-foreground">{plural(toJpeg, 'undecided photo')}</b> in this view will be marked JPEG
 			only. Their RAW files move to the trash the next time you apply.
 		</p>
 	{/if}

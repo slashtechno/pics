@@ -59,13 +59,7 @@
 	}
 }
 
-/*
- * The whole theme lives here. To change the look:
- *   accent colour -> --primary (and --ring) in :root and .dark
- *   corner radius -> --radius
- *   font          -> --font-sans (and swap the @fontsource import above)
- * Colours are oklch(lightness chroma hue); hue 265 is the blue accent.
- */
+/* The whole theme lives here; docs/web.md "Change the look" says which variable does what. */
 :root {
 	--radius: 0.625rem;
 	--background: oklch(0.985 0 0);
@@ -195,4 +189,13 @@
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
 	}
+}
+
+@utility focus-ring {
+	@apply outline-none focus-visible:ring-3 focus-visible:ring-ring/50;
+}
+
+/* The dark strips around the photo viewer (header, decision bar, filmstrip). */
+@utility loupe-bar {
+	@apply border-white/10 bg-black/40;
 }

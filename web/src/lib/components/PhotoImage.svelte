@@ -3,12 +3,8 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { cn } from '$lib/utils';
 
-	// An image that shows a skeleton until it has loaded, then fades in — and tries again if the first
-	// attempt failed. A refused request (a rate limit, a blip on a bad connection) must not leave a
-	// hole in someone's gallery, so two retries with a little backoff come first, and the "can't show
-	// this" icon last.
-	// Nothing here is rate-limited (see hub/ratelimit.py: reads are free), so this is for the flaky
-	// connection a guest is actually on — a phone on hotel wifi. Twice, then admit it.
+	// Shows a skeleton until loaded. A failed load retries twice with backoff, then shows the failure icon.
+	// Reads aren't rate-limited (hub/ratelimit.py), so the retries are for flaky guest connections.
 	const RETRY_MS = [800, 2500];
 	let {
 		src,
