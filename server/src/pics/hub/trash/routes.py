@@ -17,7 +17,7 @@ from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.previews import Previews
-from pics.hub.settings_runtime import effective
+from pics.hub.settings.effective import effective
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Plan, make_plan
 from pics.hub.trash.purge import purge, trashed

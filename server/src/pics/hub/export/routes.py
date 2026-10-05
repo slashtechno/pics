@@ -25,7 +25,7 @@ from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
 from pics.hub.photos.deps import get_live_photo
 from pics.hub.photos.models import Decision, FileState, Photo
-from pics.hub.settings_runtime import Runtime, effective
+from pics.hub.settings.effective import RuntimeOut, effective
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
 from pics.storage import Storage
 
@@ -52,7 +52,7 @@ def has_exportable_file(photo: Photo) -> bool:
     return bool((jpeg and jpeg.state == FileState.present) or (raw and raw.state == FileState.present))
 
 
-def export_jpeg(photo: Photo, target: Target, storage: Storage, runtime: Runtime, event: Event) -> bytes:
+def export_jpeg(photo: Photo, target: Target, storage: Storage, runtime: RuntimeOut, event: Event) -> bytes:
     data = _jpeg_bytes(photo, storage)
     if target == "full":
         return data  # untouched: the one copy that keeps the camera's own metadata
@@ -104,7 +104,7 @@ def _zip(
     target: Target,
     storage: Storage,
     event: Event,
-    runtime: Runtime,
+    runtime: RuntimeOut,
 ) -> Iterator[bytes]:
     sink, used = _Sink(), set()
     with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:  # JPEGs don't compress

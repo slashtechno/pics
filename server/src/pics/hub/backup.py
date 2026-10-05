@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 
 from pics.config import HubSettings
 from pics.hub.db import db_path
-from pics.hub.settings_runtime import effective
+from pics.hub.settings.effective import effective
 
 log = logging.getLogger(__name__)
 CHECK_EVERY_S = 3600

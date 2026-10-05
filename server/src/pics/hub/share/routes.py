@@ -28,7 +28,7 @@ from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.previews import Previews
 from pics.hub.ratelimit import client_ip
 from pics.hub.security.log import SecurityLog
-from pics.hub.settings_runtime import effective
+from pics.hub.settings.effective import effective
 from pics.hub.share import access
 from pics.hub.share.access import public_event, public_photo, visible
 from pics.hub.share.notice import notice_html

@@ -18,7 +18,7 @@ from pics.hub.events.deps import event_photos
 from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.previews import Previews
-from pics.hub.settings_runtime import effective
+from pics.hub.settings.effective import effective
 from pics.storage import Storage, StorageError, join
 
 log = logging.getLogger(__name__)

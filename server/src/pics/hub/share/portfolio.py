@@ -15,7 +15,7 @@ from pics.hub.deps import get_db, get_settings
 from pics.hub.events.models import Event
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Photo
-from pics.hub.settings_runtime import effective
+from pics.hub.settings.effective import effective
 from pics.hub.share import access, identity
 from pics.hub.share.access import visible
 

@@ -9,7 +9,7 @@ import io
 from PIL import Image
 
 from pics.hub.events.models import Event
-from pics.hub.settings_runtime import Runtime
+from pics.hub.settings.effective import RuntimeOut
 from pics.hub.share import hidden, identity
 from pics.hub.share.watermark import watermark
 
@@ -33,7 +33,7 @@ def render(img: Image.Image, mark: Image.Image | None, artist: str, reduced: boo
     return buf.getvalue()
 
 
-def render_for_event(img: Image.Image, event: Event, runtime: Runtime, reduced: bool, hidden_mark: bool) -> bytes:
+def render_for_event(img: Image.Image, event: Event, runtime: RuntimeOut, reduced: bool, hidden_mark: bool) -> bytes:
     """`render` with the event's watermark and identity lines, plus its hidden mark when `hidden_mark`."""
     lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram)
     mark = watermark(tuple(lines)) if event.watermark else None

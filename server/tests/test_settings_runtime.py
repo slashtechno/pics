@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import sessionmaker
 
-from pics.hub.settings_runtime import effective
+from pics.hub.settings.effective import effective
 
 
 def test_defaults_come_from_the_config(hub):

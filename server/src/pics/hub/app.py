@@ -28,7 +28,7 @@ from pics.hub.security.canary import ensure_canary
 from pics.hub.security.guards import SecurityHeaders
 from pics.hub.security.log import SecurityLog
 from pics.hub.security.routes import router as security_router
-from pics.hub.settings_runtime import router as settings_router
+from pics.hub.settings.routes import router as settings_router
 from pics.hub.share.portfolio import discoverable_router, profile_router
 from pics.hub.share.routes import router as share_router
 from pics.hub.trash.galleries import router as galleries_router
