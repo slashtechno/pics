@@ -71,7 +71,7 @@ One folder per feature, with its routes, models and logic together. Removing a f
 |---|---|
 | A setting | Edit `config.py`, then `uv run pics gen` (regenerates [config.md](config.md)) |
 | An API route | Put it on the right router in its feature folder, then `uv run pics gen` (regenerates `web/openapi/`); a test fails if you forget |
-| The schema | A new dbmate file in `server/db/migrations/` with up and down, plus the SQLAlchemy model; `test_migrations_match_the_models` checks they agree |
+| The schema | A new dbmate file in `server/db/migrations/` with up and down, plus the SQLAlchemy model; `test_migrations_match_the_models` checks they agree. The `events.share_token` column holds the event's address; SQLite can't rename it in place |
 | Where photos are stored | A new backend: [storage.md](storage.md#adding-a-backend) |
 | A screen | [web.md](web.md#add-things) |
 
