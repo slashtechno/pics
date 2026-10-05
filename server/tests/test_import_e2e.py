@@ -76,7 +76,7 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
     assert photos["DSC_0004"]["exposure"] == "under"
     assert all(f["state"] == "present" for p in photos.values() for f in p["files"])
 
-    names = {f["name"] for f in storage.list_files(event["folder"])}
+    names = {f.name for f in storage.list_files(event["folder"])}
     assert {"DSC_0001.JPG", "DSC_0001.NEF", "DSC_0005.JPG"} <= names
     assert any(n.startswith("DSC_0005-") for n in names)  # the clash kept both, under a new name
     assert storage.list_files(f"{storage.root}/_incoming") == []  # everything verified and moved
@@ -95,7 +95,7 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
     )
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2, "restore_count": 0}).json()
     assert result == {"trashed": 2, "restored": 0, "errors": []}
-    names = {f["name"] for f in storage.list_files(event["folder"])}
+    names = {f.name for f in storage.list_files(event["folder"])}
     assert "DSC_0001.NEF" not in names and "DSC_0001.JPG" in names
     trash_folder = f"{storage.trash_root}/{event['folder'].rsplit('/', 1)[1]}"
     assert len(storage.list_files(trash_folder)) == 2
@@ -104,7 +104,7 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
     owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_both"})
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 0, "restore_count": 1}).json()
     assert result["restored"] == 1
-    assert "DSC_0001.NEF" in {f["name"] for f in storage.list_files(event["folder"])}
+    assert "DSC_0001.NEF" in {f.name for f in storage.list_files(event["folder"])}
 
     # Empty the trash: the dark frame goes for good; it must not come back on a re-import
     trash = owner.get("/api/trash").json()
@@ -163,7 +163,7 @@ def test_a_jpeg_added_later_joins_the_photo_its_raw_registered(card, live_hub, o
     assert (late.skipped, late.uploaded) == (6, 1)
     [pair] = [p for p in owner.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "DSC_0001"]
     assert {f["kind"]: f["state"] for f in pair["files"]} == {"raw": "present", "jpeg": "present"}
-    assert sorted(f["name"] for f in storage.list_files(event["folder"]))[0] == "DSC_0001.JPG"
+    assert sorted(f.name for f in storage.list_files(event["folder"]))[0] == "DSC_0001.JPG"
 
     # And the same card once more: everything known, nothing to do
     assert do_import(card, event["id"], live_hub, storage).skipped == 6
@@ -204,11 +204,11 @@ def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, 
         first = Status()
         run_import(card, event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, first)
     assert len(first.errors) == 7
-    stored = sorted(f["name"] for f in storage.list_files(event["folder"]))
+    stored = sorted(f.name for f in storage.list_files(event["folder"]))
 
     resumed = do_import(card, event["id"], live_hub, storage)
     assert resumed.errors == []
-    assert sorted(f["name"] for f in storage.list_files(event["folder"])) == stored
+    assert sorted(f.name for f in storage.list_files(event["folder"])) == stored
     assert all(
         f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
     )

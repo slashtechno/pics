@@ -8,8 +8,8 @@ import tomllib
 
 from pics import config
 from pics.config import CopypartySettings, ImporterSettings
-from pics.copyparty import Copyparty
 from pics.importer.hub_client import HubClient, HubError
+from pics.storage.copyparty import Copyparty
 
 SECRET_NAMES = {"password", "hub_password"}
 

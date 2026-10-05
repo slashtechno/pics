@@ -12,15 +12,13 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import httpx
-
 from pics.analysis import faces, numbers, quality
 from pics.analysis.files import PhotoPair, find_pairs
 from pics.analysis.metadata import Metadata, read_metadata
 from pics.analysis.preview import THUMB_EDGE, encode_jpeg, load_working_image
-from pics.copyparty import Copyparty, CopypartyError, join
 from pics.hub.ingest.schemas import FaceIn, FileIn, KnownFile, PhotoIn
 from pics.importer.hub_client import AlreadyImported, HubClient, HubError
+from pics.storage import Storage, StorageError, join
 
 INCOMING = "_incoming"  # uploads land here, are verified, then moved into place
 log = logging.getLogger("pics.importer")  # the terminal shows the whole traceback, the page the one-line reason
@@ -49,9 +47,8 @@ class _Job:
     """What every photo of one import shares."""
 
     hub: HubClient
-    storage: Copyparty
+    storage: Storage
     models_dir: Path
-    nas_mount: Path | None
     uploads: "queue.Queue[_Upload | None]"
     status: Status
 
@@ -60,29 +57,28 @@ class _Job:
 class _Upload:
     file_id: int
     local: Path
-    sha512_prefix: str
+    checksum: str  # in the storage backend's format, from `Storage.new_checksum`
     dest_dir: str = ""  # NAS folder this file lands in: the event folder, maybe under a sub-folder
     resumed: bool = False  # an earlier run may have stored it without telling the hub
 
 
-def hash_file(path: Path) -> tuple[str, str]:
-    """sha256 (our duplicate check) and the sha512 prefix copyparty reports, in one read."""
-    h256, h512 = hashlib.sha256(), hashlib.sha512()
+def hash_file(path: Path, storage: Storage) -> tuple[str, str]:
+    """sha256 (our duplicate check) and the storage backend's own checksum (upload verification), in one read."""
+    h256, stored = hashlib.sha256(), storage.new_checksum()
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h256.update(chunk)
-            h512.update(chunk)
-    return h256.hexdigest(), h512.hexdigest()[:56]
+            stored.update(chunk)
+    return h256.hexdigest(), stored.hexdigest()
 
 
 def run_import(
     folder: Path,
     event_id: int,
     hub: HubClient,
-    storage: Copyparty,
+    storage: Storage,
     models_dir: Path,
     status: Status,
-    nas_mount: Path | None = None,
     subfolder: str = "",
     mirror: bool = False,
 ) -> None:
@@ -92,7 +88,7 @@ def run_import(
         pairs = find_pairs(folder)
         status.total = len(pairs)
         meta = read_metadata([p for pair in pairs for _, p in pair.files])
-        hashes = {p: hash_file(p) for pair in pairs for _, p in pair.files}
+        hashes = {p: hash_file(p, storage) for pair in pairs for _, p in pair.files}
         known = hub.known([h[0] for h in hashes.values()])
 
         def nas_dest(local: Path) -> str:
@@ -100,7 +96,7 @@ def run_import(
             return dest_dir(event["folder"], subfolder, folder, local, mirror)
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
-        job = _Job(hub, storage, models_dir, nas_mount, uploads, status)
+        job = _Job(hub, storage, models_dir, uploads, status)
         uploaders = [
             threading.Thread(target=_upload_worker, args=(uploads, hub, storage, status)) for _ in range(UPLOAD_WORKERS)
         ]
@@ -151,7 +147,7 @@ def _resume_known(
     register a file the pair gained later (an edited or re-shot JPEG for a RAW imported before),
     which would otherwise be skipped as "known"."""
     for k, (_, local) in zip(seen, pair.files, strict=True):
-        if k and not k.uploaded and not _nas_path(local, job.nas_mount, job.storage.root):
+        if k and not k.uploaded and not job.storage.stored_path(local):
             job.uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
             job.status.to_upload += 1
     fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k]
@@ -164,7 +160,7 @@ def _resume_known(
                 name=f.name,
                 size=f.stat().st_size,
                 sha256=hashes[f][0],
-                path=_nas_path(f, job.nas_mount, job.storage.root),
+                path=job.storage.stored_path(f),
             )
             for kind, f in fresh
         ]
@@ -204,7 +200,7 @@ def _analyze_one(
             name=p.name,
             size=p.stat().st_size,
             sha256=hashes[p][0],
-            path=_nas_path(p, job.nas_mount, job.storage.root),
+            path=job.storage.stored_path(p),
         )
         for kind, p in pair.files
     ]
@@ -236,13 +232,6 @@ def _analyze_one(
             job.status.to_upload += 1
 
 
-def _nas_path(local: Path, nas_mount: Path | None, root: str) -> str | None:
-    """A file inside the mounted photos volume is already on the NAS: index it where it is."""
-    if nas_mount and local.resolve().is_relative_to(nas_mount.resolve()):
-        return join(root, local.resolve().relative_to(nas_mount.resolve()).as_posix())
-    return None
-
-
 def safe_dir(name: str, what: str = "sub-folder") -> str:
     """Validate a typed folder path for the NAS: no traversal, no hidden or system names; a/b allowed."""
     name = name.strip("/ ").replace("\\", "/")
@@ -269,7 +258,7 @@ def dest_dir(event_folder: str, subfolder: str, source_root: Path, local: Path, 
     return join(event_folder, subfolder, rel)
 
 
-def _upload_worker(uploads: queue.Queue, hub: HubClient, storage: Copyparty, status: Status):
+def _upload_worker(uploads: queue.Queue, hub: HubClient, storage: Storage, status: Status):
     while (item := uploads.get()) is not None:
         if status.aborted:
             continue  # skip the rest queued behind the stop: their files stay pending and resume next run
@@ -284,19 +273,19 @@ def _upload_worker(uploads: queue.Queue, hub: HubClient, storage: Copyparty, sta
             status.errors.append(f"upload {item.local.name}: {e}")
 
 
-def _stored_copy(item: _Upload, dest_dir: str, storage: Copyparty) -> str | None:
+def _stored_copy(item: _Upload, dest_dir: str, storage: Storage) -> str | None:
     """Where this file already sits in its destination folder, if a run died after the move but before telling
     the hub. Uploading it again would leave a second copy."""
     names = {item.local.name, f"{item.local.stem}-{item.file_id}{item.local.suffix}"}
     size = item.local.stat().st_size
     for f in storage.list_files(dest_dir):
-        path = join(dest_dir, f["name"])
-        if f["name"] in names and f["size"] == size and storage.sha512_of(path) == item.sha512_prefix:
+        path = join(dest_dir, f.name)
+        if f.name in names and f.size == size and storage.stored_checksum(path) == item.checksum:
             return path
     return None
 
 
-def _upload_verified(item: _Upload, dest_dir: str, storage: Copyparty, attempts: int = UPLOAD_ATTEMPTS) -> str:
+def _upload_verified(item: _Upload, dest_dir: str, storage: Storage, attempts: int = UPLOAD_ATTEMPTS) -> str:
     # An interrupted PUT leaves a truncated file under the requested name, and this account can't
     # delete it. So upload to _incoming under a unique name, check the hash, and only then move
     # the file into place. A final name can then only ever hold a complete, verified file.
@@ -304,17 +293,17 @@ def _upload_verified(item: _Upload, dest_dir: str, storage: Copyparty, attempts:
         tmp = join(storage.root, INCOMING, f"{item.file_id}-{int(time.time())}-{item.local.name}")
         try:
             up = storage.upload(item.local, tmp)
-        except (httpx.TransportError, CopypartyError, ConnectionError):  # the link or NAS, not a missing local file
+        except (StorageError, ConnectionError):  # the link or the storage, not a missing local file
             if attempt == attempts:
                 raise
             time.sleep(RETRY_PAUSE_SECONDS * attempt)
             continue
-        if up.sha512_prefix != item.sha512_prefix:
-            raise CopypartyError(f"checksum mismatch after upload; bad copy left at {up.path}")
+        if up.checksum != item.checksum:
+            raise StorageError(f"checksum mismatch after upload; bad copy left at {up.path}")
         dest = join(dest_dir, item.local.name)
         try:
             storage.move(up.path, dest)
-        except CopypartyError:
+        except StorageError:
             # Same name already there (a second camera, or a counter that wrapped): keep both.
             dest = join(dest_dir, f"{item.local.stem}-{item.file_id}{item.local.suffix}")
             storage.move(up.path, dest)

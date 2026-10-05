@@ -121,15 +121,15 @@ def _run_importer() -> None:
 
 def _reindex() -> None:
     from pics.config import copyparty_settings, importer_settings
-    from pics.copyparty import Copyparty
     from pics.importer.hub_client import HubClient
     from pics.importer.reindex import reindex
+    from pics.storage import open_storage
 
     settings = importer_settings()
     if not settings.nas_mount:
         raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
     hub = HubClient(settings.hub_url, settings.hub_password)
-    reindex(settings.nas_mount, hub, Copyparty(copyparty_settings()), models_dir())
+    reindex(settings.nas_mount, hub, open_storage(copyparty_settings(), settings.nas_mount), models_dir())
 
 
 def _gen(check: bool) -> int:

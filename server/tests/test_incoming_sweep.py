@@ -6,8 +6,8 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from pics.copyparty import join
 from pics.hub.trash.purge import purge_incoming_junk, sweep_incoming
+from pics.storage import join
 
 
 def junk() -> Path:
@@ -24,7 +24,7 @@ def test_junk_sweeps_to_the_trash_after_a_day_and_purges_after_the_grace_days(st
     assert sweep_incoming(storage) == 0  # an hour later, but only a day counts
     assert sweep_incoming(storage, now=datetime.now() + timedelta(days=2)) == 1
     assert storage.list_files(incoming) == []
-    assert [f["name"] for f in storage.list_files(trash_incoming)] == ["123-1-DSC_0001.JPG"]
+    assert [f.name for f in storage.list_files(trash_incoming)] == ["123-1-DSC_0001.JPG"]
 
     deleted, errors = purge_incoming_junk(storage, days=14)
     assert (deleted, errors) == (0, [])  # the same hour as the sweep: still inside the grace
@@ -38,7 +38,7 @@ def test_a_name_collision_gets_a_suffix(storage):
     storage.upload(junk(), join(storage.trash_root, "_incoming/555-DSC_0002.JPG"))
     storage.upload(junk(), join(storage.root, "_incoming/555-DSC_0002.JPG"))
     assert sweep_incoming(storage, now=datetime.now() + timedelta(days=2)) == 1
-    assert sorted(f["name"] for f in storage.list_files(join(storage.trash_root, "_incoming"))) == [
+    assert sorted(f.name for f in storage.list_files(join(storage.trash_root, "_incoming"))) == [
         "555-DSC_0002-1.JPG",
         "555-DSC_0002.JPG",
     ]

@@ -9,14 +9,14 @@ from datetime import date
 from pathlib import Path
 
 from pics.analysis.files import find_pairs
-from pics.copyparty import Copyparty, join
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
+from pics.storage import Storage, join
 
 FOLDER = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+)$")  # "2026-10-03 Championship game", as the hub names them
 
 
-def reindex(mount: Path, hub: HubClient, storage: Copyparty, models_dir: Path) -> None:
+def reindex(mount: Path, hub: HubClient, storage: Storage, models_dir: Path) -> None:
     known = {e["folder"] for e in hub.events()}
     for folder in sorted(p for p in mount.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
         if join(storage.root, folder.name) in known:
@@ -29,7 +29,7 @@ def reindex(mount: Path, hub: HubClient, storage: Copyparty, models_dir: Path) -
         event_date, name = (date.fromisoformat(m[1]), m[2]) if m else (date.today(), folder.name)
         event = hub.create_event(name, event_date.isoformat(), folder=folder.name)
         status = Status()
-        run_import(folder, event["id"], hub, storage, models_dir, status, nas_mount=mount)
+        run_import(folder, event["id"], hub, storage, models_dir, status)
         print(f"{folder.name}: {status.analyzed} photos, {status.skipped} already known, {len(status.errors)} errors")
         for error in status.errors:
             print(f"  {error}")

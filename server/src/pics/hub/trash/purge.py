@@ -14,12 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from pics.config import HubSettings
-from pics.copyparty import Copyparty, CopypartyError, join
 from pics.hub.deps import Previews
 from pics.hub.events.models import Event
 from pics.hub.events.routes import event_photos
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.settings_runtime import effective
+from pics.storage import Storage, StorageError, join
 
 log = logging.getLogger(__name__)
 CHECK_EVERY_S = 3600
@@ -34,12 +34,12 @@ def trashed(db: Session, older_than: datetime | None = None) -> list[PhotoFile]:
     return list(db.scalars(query))
 
 
-def purge(db: Session, storage: Copyparty, previews: Previews, files: list[PhotoFile]) -> tuple[int, list[str]]:
+def purge(db: Session, storage: Storage, previews: Previews, files: list[PhotoFile]) -> tuple[int, list[str]]:
     deleted, errors = 0, []
     for f in files:
         try:
             storage.delete(f.trash_path)
-        except CopypartyError as e:
+        except StorageError as e:
             errors.append(f"{f.name}: {e}")
             continue
         f.state, f.trash_path, f.path = FileState.deleted, None, None
@@ -54,7 +54,7 @@ def _drop_previews_of_gone_photos(db: Session, previews: Previews, photo_ids: se
     previews.delete([p.id for p in photos if all(f.state == FileState.deleted for f in p.files)])
 
 
-def sweep_incoming(storage: Copyparty, now: datetime | None = None, older_than: timedelta = JUNK_AFTER) -> int:
+def sweep_incoming(storage: Storage, now: datetime | None = None, older_than: timedelta = JUNK_AFTER) -> int:
     """Move `_incoming` files older than `older_than` to the trash volume's `_incoming`. The service
     account may not delete on the photos volume, so the move is the only way out; the files are junk
     (every finished upload is moved away within seconds), but moving is cheap and idempotent. A name
@@ -63,10 +63,10 @@ def sweep_incoming(storage: Copyparty, now: datetime | None = None, older_than: 
     folder = join(storage.root, INCOMING)
     moved = 0
     for f in storage.list_files(folder):
-        if f["ts"] >= cut:
+        if f.mtime >= cut:
             continue
-        src = join(folder, f["name"])
-        original = Path(f["name"])
+        src = join(folder, f.name)
+        original = Path(f.name)
         for attempt in range(20):
             name = original.name if not attempt else f"{original.stem}-{attempt}{original.suffix}"
             dest = join(storage.trash_root, INCOMING, name)
@@ -74,7 +74,7 @@ def sweep_incoming(storage: Copyparty, now: datetime | None = None, older_than: 
                 storage.move(src, dest)
                 moved += 1
                 break
-            except CopypartyError as e:
+            except StorageError as e:
                 if storage.exists(dest):
                     continue  # that destination name is taken; next suffix
                 log.warning("sweep: could not move %s: %s; leaving it for the next sweep", src, e)
@@ -84,17 +84,17 @@ def sweep_incoming(storage: Copyparty, now: datetime | None = None, older_than: 
     return moved
 
 
-def purge_incoming_junk(storage: Copyparty, now: datetime | None = None, days: int = 0) -> tuple[int, list[str]]:
+def purge_incoming_junk(storage: Storage, now: datetime | None = None, days: int = 0) -> tuple[int, list[str]]:
     """Delete junk the sweep moved into `<trash root>/_incoming`, after the trash's own grace period."""
     cut = (now or datetime.now()).timestamp() - days * 86400
     deleted, errors = 0, []
     folder = join(storage.trash_root, INCOMING)
     for f in storage.list_files(folder):
-        if f["ts"] < cut:
+        if f.mtime < cut:
             try:
-                storage.delete(join(folder, f["name"]))
+                storage.delete(join(folder, f.name))
                 deleted += 1
-            except CopypartyError as e:
+            except StorageError as e:
                 errors.append(f"{f['name']}: {e}")
     return deleted, errors
 
@@ -113,7 +113,7 @@ def forget_finished_galleries(db: Session, previews: Previews) -> None:
         db.commit()
 
 
-def purge_cycle(sessions: sessionmaker, storage: Copyparty, previews: Previews, settings: HubSettings) -> None:
+def purge_cycle(sessions: sessionmaker, storage: Storage, previews: Previews, settings: HubSettings) -> None:
     """One hourly pass; files that couldn't be deleted are logged and retried on the next pass."""
     with sessions() as db:
         days = effective(db, settings).trash_days
@@ -127,7 +127,7 @@ def purge_cycle(sessions: sessionmaker, storage: Copyparty, previews: Previews, 
     sweep_incoming(storage)
 
 
-def start_purger(sessions: sessionmaker, storage: Copyparty, previews: Previews, settings: HubSettings) -> None:
+def start_purger(sessions: sessionmaker, storage: Storage, previews: Previews, settings: HubSettings) -> None:
     """Hourly: purge files that have been in the trash longer than `trash_days` (the runtime override,
     else the config; 0 disables the purge), then sweep `_incoming` junk into the trash and delete what
     the earlier sweeps left there, then finish off deleted galleries that are fully purged."""

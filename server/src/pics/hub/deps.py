@@ -6,8 +6,8 @@ from pathlib import Path
 from fastapi import Request
 
 from pics.config import HubSettings
-from pics.copyparty import Copyparty
 from pics.hub.security.log import SecurityLog
+from pics.storage import Storage
 
 
 class Previews:
@@ -36,7 +36,7 @@ def get_settings(request: Request) -> HubSettings:
     return request.app.state.settings
 
 
-def get_storage(request: Request) -> Copyparty:
+def get_storage(request: Request) -> Storage:
     return request.app.state.storage
 
 

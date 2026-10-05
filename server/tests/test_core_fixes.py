@@ -7,10 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 import pics
-from pics.copyparty import Copyparty, CopypartyError
 from pics.hub import ratelimit
 from pics.hub.ratelimit import RateLimit, client_ip, reset_limits
 from pics.net import first_reachable
+from pics.storage import StorageError, open_storage
 
 LOGIN = "/api/auth/login"
 WRONG = {"password": "not-the-password"}
@@ -60,10 +60,10 @@ def test_an_idle_address_is_forgotten(monkeypatch):
 
 
 def test_delete_refuses_a_dotdot_path_and_sends_nothing(cp_settings, monkeypatch):
-    cp = Copyparty(cp_settings)
+    cp = open_storage(cp_settings)
     sent = []
     monkeypatch.setattr(cp._http, "post", lambda *a, **k: sent.append(a))
-    with pytest.raises(CopypartyError):
+    with pytest.raises(StorageError):
         cp.delete(f"{cp_settings.trash_root}/../../photos/a.jpg")
     assert sent == []
 
@@ -118,4 +118,4 @@ def test_an_empty_url_setting_says_so(cp_settings):
     with pytest.raises(ValueError, match="no URL"):
         first_reachable([])
     with pytest.raises(ValueError, match="no URL"):
-        Copyparty(cp_settings.model_copy(update={"url": "  "}))
+        open_storage(cp_settings.model_copy(update={"url": "  "}))

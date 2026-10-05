@@ -20,7 +20,6 @@ from sqlalchemy.orm import Session, selectinload
 from pics.analysis.metadata import extract_preview, read_metadata_bytes
 from pics.analysis.preview import open_jpeg
 from pics.config import HubSettings
-from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import get_settings, get_storage
 from pics.hub.events.models import Event
@@ -29,6 +28,7 @@ from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.photos.routes import get_live_photo
 from pics.hub.settings_runtime import Runtime, effective
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
+from pics.storage import Storage
 
 router = APIRouter(tags=["export"])
 
@@ -36,7 +36,7 @@ Target = Literal["full", "small"]
 MAX_EXPORT_IDS = 5000
 
 
-def _jpeg_bytes(photo: Photo, storage: Copyparty) -> bytes:
+def _jpeg_bytes(photo: Photo, storage: Storage) -> bytes:
     jpeg, raw = photo.file("jpeg"), photo.file("raw")
     if jpeg and jpeg.state == FileState.present:
         return storage.read(jpeg.path)
@@ -53,7 +53,7 @@ def has_exportable_file(photo: Photo) -> bool:
     return bool((jpeg and jpeg.state == FileState.present) or (raw and raw.state == FileState.present))
 
 
-def export_jpeg(photo: Photo, target: Target, storage: Copyparty, runtime: Runtime, event: Event) -> bytes:
+def export_jpeg(photo: Photo, target: Target, storage: Storage, runtime: Runtime, event: Event) -> bytes:
     data = _jpeg_bytes(photo, storage)
     if target == "full":
         return data  # untouched: the one copy that keeps the camera's own metadata
@@ -65,7 +65,7 @@ def export_one(
     target: Target,
     photo: Photo = Depends(get_live_photo),
     db: Session = Depends(get_db),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ):
     if photo.decision == Decision.reject:
@@ -103,7 +103,7 @@ class _Sink(io.RawIOBase):
 def _zip(
     photos: list[Photo],
     target: Target,
-    storage: Copyparty,
+    storage: Storage,
     event: Event,
     runtime: Runtime,
 ) -> Iterator[bytes]:
@@ -129,7 +129,7 @@ def export_many(
     ids: str = "",
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ):
     """A zip of the event's photos rated at least `min_rating`, or of the comma-separated `ids`."""

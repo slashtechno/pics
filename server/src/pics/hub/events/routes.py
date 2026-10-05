@@ -9,7 +9,6 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from pics.config import HubSettings
-from pics.copyparty import Copyparty, join
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_previews, get_settings, get_storage
 from pics.hub.events.models import Event, new_address
@@ -20,6 +19,7 @@ from pics.hub.share.access import visible
 from pics.hub.share.notice import MAX_NOTICE
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Move, make_plan, trash_path
+from pics.storage import Storage, join
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -246,7 +246,7 @@ class DeletedEventOut(BaseModel):
 def delete_event(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
     confirmed: str = "",
 ) -> DeletedEventOut:
     """Delete a whole event gallery: its files move to the trash volume now, restorably, and the
@@ -302,7 +302,7 @@ class DroppedPending(BaseModel):
 
 
 def _pending_by_arrival(
-    event: Event, photos: list[Photo], storage: Copyparty
+    event: Event, photos: list[Photo], storage: Storage
 ) -> tuple[list[PhotoFile], dict[int, str]]:
     """The event's pending files, split by whether their bytes are in the event's folders. "Pending"
     means only "not yet marked": a crash between an upload and its mark leaves a file both present
@@ -333,7 +333,7 @@ def _left_with_files(p: Photo, arrived: dict[int, str]) -> bool:
 def forecast_pending(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
 ) -> PendingForecast:
     """What Forget the unfinished uploads will do: `arrived` files are adopted, `forgotten` are
     dropped, and `doomed` lists the photos that would be left with no files at all (names, so the
@@ -351,7 +351,7 @@ def drop_pending_uploads(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
     previews: Previews = Depends(get_previews),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
 ) -> DroppedPending:
     """Forget an import that was stopped or crashed and won't be resumed. First, pending files whose
     bytes DID reach the NAS are adopted as present (a crash can land between an upload and its
@@ -395,7 +395,7 @@ class RestoredEventOut(EventOut):
 def restore_event(
     event_id: int,
     db: Session = Depends(get_db),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ) -> RestoredEventOut:
     """Undelete a gallery while its files still wait in the trash: the files its decisions say to

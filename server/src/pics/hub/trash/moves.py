@@ -10,19 +10,19 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from pics.copyparty import Copyparty, CopypartyError
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.trash.plan import Move
+from pics.storage import Storage, StorageError
 
 
-def execute_moves(moves: list[Move], db: Session, storage: Copyparty) -> tuple[int, int, list[str]]:
+def execute_moves(moves: list[Move], db: Session, storage: Storage) -> tuple[int, int, list[str]]:
     """Run the moves for real. Returns (trashed, restored, errors); each file's new state is committed
     as soon as its move is observed, so any crash point re-runs."""
     trashed_n, restored_n, errors = 0, 0, []
     for move in moves:
         try:
             storage.move(move.src, move.dest)
-        except CopypartyError as e:
+        except StorageError as e:
             # A crash after the move but before the commit leaves the file at its destination already
             if not (storage.exists(move.dest) and not storage.exists(move.src)):
                 errors.append(f"{move.name}: {e}")

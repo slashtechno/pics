@@ -8,7 +8,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from pics.analysis.bursts import Frame, group
-from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_previews, get_storage
 from pics.hub.events.models import Event
@@ -16,6 +15,7 @@ from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.share.access import may_a_guest_see
+from pics.storage import Storage
 
 router = APIRouter(tags=["photos"])
 
@@ -178,7 +178,7 @@ def preview(
 
 @router.get("/photos/{photo_id}/original/{kind}", response_class=StreamingResponse)
 def original(
-    kind: Literal["jpeg", "raw"], photo: Photo = Depends(get_photo), storage: Copyparty = Depends(get_storage)
+    kind: Literal["jpeg", "raw"], photo: Photo = Depends(get_photo), storage: Storage = Depends(get_storage)
 ):
     """The untouched file from the NAS, for zooming to 100% or editing."""
     f = photo.file(kind)
@@ -187,8 +187,8 @@ def original(
         raise HTTPException(404, f"No {kind} file on the NAS for this photo")
 
     def body():
-        with storage.stream(path) as r:
-            yield from r.iter_bytes(1 << 20)
+        with storage.stream(path) as chunks:
+            yield from chunks
 
     return StreamingResponse(
         body(),

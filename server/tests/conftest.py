@@ -22,8 +22,8 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from pics.config import CopypartySettings, HubSettings
-from pics.copyparty import Copyparty
 from pics.hub.app import create_app
+from pics.storage import Storage, open_storage
 
 ADMIN_PW, APP_PW, OWNER_PW = "admin-pw", "app-pw", "owner-password-for-tests"
 
@@ -111,8 +111,8 @@ def cp_settings(copyparty_server, request) -> CopypartySettings:
 
 
 @pytest.fixture
-def storage(cp_settings) -> Copyparty:
-    return Copyparty(cp_settings)
+def storage(cp_settings) -> Storage:
+    return open_storage(cp_settings)
 
 
 @pytest.fixture

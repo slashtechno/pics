@@ -12,7 +12,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
-from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_previews, get_settings, get_storage
 from pics.hub.events.models import Event
@@ -22,6 +21,7 @@ from pics.hub.settings_runtime import effective
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Plan, make_plan
 from pics.hub.trash.purge import purge, trashed
+from pics.storage import Storage
 
 router = APIRouter(tags=["trash"])
 
@@ -62,13 +62,13 @@ class EmptyOut(BaseModel):
     errors: list[str]
 
 
-def _plan(event: Event, db: Session, storage: Copyparty) -> Plan:
+def _plan(event: Event, db: Session, storage: Storage) -> Plan:
     return make_plan(event_photos(db, event), storage.root, storage.trash_root)
 
 
 @router.get("/events/{event_id}/plan")
 def show_plan(
-    event: Event = Depends(get_event), db: Session = Depends(get_db), storage: Copyparty = Depends(get_storage)
+    event: Event = Depends(get_event), db: Session = Depends(get_db), storage: Storage = Depends(get_storage)
 ) -> PlanOut:
     plan = _plan(event, db, storage)
     return PlanOut(
@@ -84,7 +84,7 @@ def apply_plan(
     body: Confirmed,
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
 ) -> ApplyOut:
     plan = _plan(event, db, storage)
     if (plan.trash_count, plan.restore_count) != (body.trash_count, body.restore_count):
@@ -109,7 +109,7 @@ def trash_summary(db: Session = Depends(get_db), settings: HubSettings = Depends
 def empty_trash(
     body: EmptyIn,
     db: Session = Depends(get_db),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
     previews: Previews = Depends(get_previews),
 ) -> EmptyOut:
     files = trashed(db)

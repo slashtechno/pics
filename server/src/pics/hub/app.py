@@ -15,7 +15,6 @@ from sqlalchemy.orm import sessionmaker
 
 from pics.analysis import faces
 from pics.config import APP_NAME, CopypartySettings, HubSettings, models_dir
-from pics.copyparty import Copyparty
 from pics.hub import auth
 from pics.hub.backup import start_backups
 from pics.hub.db import make_engine, migrate
@@ -34,6 +33,7 @@ from pics.hub.share.routes import discoverable_router, profile_router
 from pics.hub.share.routes import router as share_router
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
+from pics.storage import open_storage
 from pics.web import mount_spa
 
 # Every API path a stranger may reach, on either surface. Declared once, here, next to the split it
@@ -61,7 +61,7 @@ def create_app(
     sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.settings = settings
     app.state.sessions = sessions
-    app.state.storage = Copyparty(copyparty_settings)
+    app.state.storage = open_storage(copyparty_settings)
     app.state.previews = Previews(settings.data_dir)
     app.state.security = SecurityLog(sessions, settings.alert_urls.split())
     app.state.security.prune()

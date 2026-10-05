@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from pics.copyparty import join
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
+from pics.storage import join
 
 # Which file kinds each decision sends to the trash
 DROPS: dict[Decision, set[str]] = {

@@ -13,9 +13,9 @@ from pydantic import BaseModel
 
 from pics.analysis.files import JPEG_EXTS, RAW_EXTS, find_pairs
 from pics.config import APP_NAME, CopypartySettings, ImporterSettings
-from pics.copyparty import Copyparty
 from pics.importer.hub_client import HubClient, HubError
 from pics.importer.pipeline import Status, run_import, safe_dir
+from pics.storage import open_storage
 from pics.web import mount_spa
 
 
@@ -77,7 +77,7 @@ def memory_cards() -> list[Source]:
 
 def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings, models_dir: Path) -> FastAPI:
     hub = HubClient(settings.hub_url, settings.hub_password)
-    storage = Copyparty(copyparty_settings)
+    storage = open_storage(copyparty_settings, settings.nas_mount)
     status = Status()
     api = APIRouter(prefix="/api/import", tags=["import"])
 
@@ -147,7 +147,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
                 models_dir,
                 status,
             ),
-            kwargs={"nas_mount": settings.nas_mount, "subfolder": subfolder, "mirror": body.mirror},
+            kwargs={"subfolder": subfolder, "mirror": body.mirror},
             daemon=True,
         ).start()
         return status

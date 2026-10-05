@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from pics.copyparty import CopypartyError
 from pics.hub.db import make_engine
 from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.trash.purge import sweep_incoming
+from pics.storage import StorageError, StoredFile
 from tests.test_hub_api import jpeg_bytes, register, store
 
 
@@ -174,27 +174,27 @@ def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, storage, tmp_
     assert "refusing to delete outside the trash volume" in caplog.text
 
 
-class _FailingCopyparty:
+class _FailingStorage:
     root, trash_root = "/photos/t", "/photos-trash/t"
 
     def __init__(self, taken: bool):
         self.taken, self.moves = taken, 0
 
     def list_files(self, folder):
-        return [{"name": "a.jpg", "ts": 0}]
+        return [StoredFile("a.jpg", 0, 0)]
 
     def move(self, src, dest):
         self.moves += 1
-        raise CopypartyError("boom")
+        raise StorageError("boom")
 
     def exists(self, path):
         return self.taken
 
 
 def test_the_sweep_retries_only_when_the_destination_name_is_taken():
-    broken = _FailingCopyparty(taken=False)
+    broken = _FailingStorage(taken=False)
     assert sweep_incoming(broken) == 0 and broken.moves == 1  # a real failure: not 20 more tries
-    crowded = _FailingCopyparty(taken=True)
+    crowded = _FailingStorage(taken=True)
     assert sweep_incoming(crowded) == 0 and crowded.moves == 20
 
 

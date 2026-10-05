@@ -1,10 +1,12 @@
-"""The photos account must be unable to destroy anything. If one of these fails, stop and fix
-the copyparty config before running the app against real photos."""
+"""The copyparty account must be unable to destroy anything. If one of these fails, stop and fix the
+copyparty config before running the app against real photos. Guarantees every backend shares are in
+test_storage_contract.py; these are copyparty's own permission checks."""
 
 import httpx
 import pytest
 
-from pics.copyparty import CopypartyError, join
+from pics.storage import StorageError, join
+from pics.storage.copyparty import Copyparty
 
 
 @pytest.fixture
@@ -24,14 +26,6 @@ def test_cannot_delete(storage, photo, cp_settings):
     assert storage.read(photo) == b"original"
 
 
-def test_upload_never_overwrites(storage, photo, tmp_path):
-    other = tmp_path / "other"
-    other.write_bytes(b"replacement")
-    up = storage.upload(other, photo)
-    assert up.path != photo
-    assert storage.read(photo) == b"original"
-
-
 def test_replace_flag_does_not_overwrite(storage, photo, cp_settings):
     folder = photo.rsplit("/", 1)[0]
     httpx.post(
@@ -43,33 +37,14 @@ def test_replace_flag_does_not_overwrite(storage, photo, cp_settings):
     assert storage.read(photo) == b"original"
 
 
-def test_move_refuses_existing_target_and_raises(storage, photo, tmp_path):
-    other = tmp_path / "x"
-    other.write_bytes(b"x")
-    up = storage.upload(other, join(storage.root, "ev", "x"))
-    with pytest.raises(CopypartyError):
-        storage.move(up.path, photo)
-    assert storage.read(photo) == b"original"
-
-
-def test_move_to_trash_volume_creates_folders_and_round_trips(storage, photo):
-    trash = join(storage.trash_root, "ev", "1-DSC_0001.JPG")
-    storage.move(photo, trash)
-    assert storage.read(trash) == b"original"
-    storage.move(trash, photo)
-    assert storage.read(photo) == b"original"
-
-
-def test_delete_only_works_in_the_trash_volume(storage, photo):
-    with pytest.raises(CopypartyError, match="refusing"):
-        storage.delete(photo)  # refused by our code before it reaches copyparty
-    trash = join(storage.trash_root, "ev", "1-DSC_0001.JPG")
-    storage.move(photo, trash)
-    storage.delete(trash)
-    assert storage.list_files(join(storage.trash_root, "ev")) == []
-    storage.delete(trash)  # already gone (say, deleted by hand): not an error
-
-
 def test_cannot_write_outside_its_volume(storage, photo):
-    with pytest.raises(CopypartyError):
+    with pytest.raises(StorageError):
         storage.move(photo, "/escaped.JPG")
+
+
+def test_a_dead_link_is_a_storage_error_not_an_http_library_error(cp_settings):
+    storage = Copyparty(cp_settings)
+    storage._http.close()
+    storage._http = httpx.Client(base_url="http://127.0.0.1:1", timeout=1)
+    with pytest.raises(StorageError):
+        storage.list_files(cp_settings.root)

@@ -6,11 +6,11 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from pics.copyparty import join
 from pics.hub.app import PUBLIC_API_PREFIXES as PUBLIC_PREFIXES
 from pics.hub.app import create_guest_app
 from pics.hub.ingest.schemas import FileIn, PhotoIn
 from pics.hub.trash.plan import trash_path
+from pics.storage import join
 from tests.conftest import OWNER_PW, textured_jpeg
 
 

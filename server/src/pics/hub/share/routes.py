@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session
 from pics.analysis import faces as face_model
 from pics.analysis.preview import open_embedded, open_jpeg
 from pics.config import HubSettings
-from pics.copyparty import Copyparty
 from pics.hub.db import get_db
 from pics.hub.deps import Previews, get_previews, get_security_log, get_settings, get_storage
 from pics.hub.events.models import Event
@@ -35,6 +34,7 @@ from pics.hub.share import access, identity
 from pics.hub.share.access import public_event, public_photo, visible
 from pics.hub.share.notice import notice_html
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
+from pics.storage import Storage
 
 router = APIRouter(prefix="/share/{address}", tags=["share"])
 
@@ -178,7 +178,7 @@ def search_number(
     return _result(list(photos), settings.secret_key)
 
 
-def _share_source(photo: Photo, variant: str, storage: Copyparty, previews: Previews, reduced: bool) -> Image.Image:
+def _share_source(photo: Photo, variant: str, storage: Storage, previews: Previews, reduced: bool) -> Image.Image:
     """Best source for what a stranger gets: the camera JPEG, else the JPEG embedded in the RAW
     (photos kept as RAW only), else the stored preview. The on-screen view always uses the preview."""
     jpeg, raw = photo.file("jpeg"), photo.file("raw")
@@ -199,7 +199,7 @@ def photo_image(
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
     previews: Previews = Depends(get_previews),
-    storage: Copyparty = Depends(get_storage),
+    storage: Storage = Depends(get_storage),
     security: SecurityLog = Depends(get_security_log),
 ):
     ip = client_ip(request)  # the download variant is rate-limited by hub/ratelimit.py
