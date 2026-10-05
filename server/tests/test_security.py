@@ -1,6 +1,7 @@
 """Security boundaries and alerts. Alerts go through a real Apprise json:// webhook to a local listener."""
 
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -173,3 +174,28 @@ def test_every_route_on_the_guest_surface_is_a_public_one(guest):
     assert "/api/share/{address}/gallery" in paths and "/api/discoverable" in paths
     leaked = [route for route in paths if not route.startswith(PUBLIC_API_PREFIXES)]
     assert leaked == []
+
+
+def test_every_non_public_route_requires_login(anon):
+    checked = 0
+    for route, methods in anon.app.openapi()["paths"].items():
+        if route.startswith(PUBLIC_API_PREFIXES):
+            continue
+        path = re.sub(r"\{[^}]+\}", "1", route)
+        for method in methods:
+            assert anon.request(method, path).status_code == 401, f"{method} {route} is open"
+            checked += 1
+    assert checked > 10
+
+
+def test_login_cookie_grants_owner(anon):
+    assert anon.post("/api/auth/login", json={"password": "nope"}).status_code == 401
+    assert anon.post("/api/auth/login", json={"password": OWNER_PW}).status_code == 200
+    assert anon.get("/api/events").status_code == 200
+
+
+def test_the_profile_endpoint_tells_guests_who_to_credit(guest):
+    """On the public surface, where the home page lives."""
+    body = guest.get("/api/profile").json()
+    assert body["website"]["display"] == "example.com" and body["website"]["url"].startswith("https://")
+    assert body["instagram"]["display"] == "@tester" and "instagram.com/" in body["instagram"]["url"]
