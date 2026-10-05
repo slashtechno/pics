@@ -41,6 +41,7 @@
 			if (r.event_gone) notify('warn', 'Nothing was left in the event; it is gone.');
 			else notify('success', `Forgot ${plural(r.dropped_files, 'unfinished upload')}.`);
 			await reload();
+			open = false;
 		} catch (e) {
 			notify('error', errorMessage(e));
 		} finally {
