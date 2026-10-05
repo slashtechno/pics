@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from pics.config import HubSettings
 from pics.copyparty import Copyparty
 from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
+from pics.hub.deps import Previews, get_previews, get_settings, get_storage
 from pics.hub.events.models import Event
 from pics.hub.events.routes import event_photos, get_event
 from pics.hub.photos.models import FileState, PhotoFile
@@ -62,15 +62,15 @@ class EmptyOut(BaseModel):
     errors: list[str]
 
 
-def _plan(event: Event, db: Session, copyparty: Copyparty) -> Plan:
-    return make_plan(event_photos(db, event), copyparty.root, copyparty.trash_root)
+def _plan(event: Event, db: Session, storage: Copyparty) -> Plan:
+    return make_plan(event_photos(db, event), storage.root, storage.trash_root)
 
 
 @router.get("/events/{event_id}/plan")
 def show_plan(
-    event: Event = Depends(get_event), db: Session = Depends(get_db), copyparty: Copyparty = Depends(get_copyparty)
+    event: Event = Depends(get_event), db: Session = Depends(get_db), storage: Copyparty = Depends(get_storage)
 ) -> PlanOut:
-    plan = _plan(event, db, copyparty)
+    plan = _plan(event, db, storage)
     return PlanOut(
         trash_count=plan.trash_count,
         restore_count=plan.restore_count,
@@ -84,12 +84,12 @@ def apply_plan(
     body: Confirmed,
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
 ) -> ApplyOut:
-    plan = _plan(event, db, copyparty)
+    plan = _plan(event, db, storage)
     if (plan.trash_count, plan.restore_count) != (body.trash_count, body.restore_count):
         raise HTTPException(409, "The plan changed since you reviewed it. Review it again.")
-    trashed_n, restored, errors = execute_moves(plan.moves, db, copyparty)
+    trashed_n, restored, errors = execute_moves(plan.moves, db, storage)
     return ApplyOut(trashed=trashed_n, restored=restored, errors=errors)
 
 
@@ -109,11 +109,11 @@ def trash_summary(db: Session = Depends(get_db), settings: HubSettings = Depends
 def empty_trash(
     body: EmptyIn,
     db: Session = Depends(get_db),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
     previews: Previews = Depends(get_previews),
 ) -> EmptyOut:
     files = trashed(db)
     if len(files) != body.file_count:
         raise HTTPException(409, "The trash changed since you looked. Check it again.")
-    deleted, errors = purge(db, copyparty, previews, files)
+    deleted, errors = purge(db, storage, previews, files)
     return EmptyOut(deleted=deleted, errors=errors)

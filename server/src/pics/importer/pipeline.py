@@ -49,7 +49,7 @@ class _Job:
     """What every photo of one import shares."""
 
     hub: HubClient
-    copyparty: Copyparty
+    storage: Copyparty
     models_dir: Path
     nas_mount: Path | None
     uploads: "queue.Queue[_Upload | None]"
@@ -79,7 +79,7 @@ def run_import(
     folder: Path,
     event_id: int,
     hub: HubClient,
-    copyparty: Copyparty,
+    storage: Copyparty,
     models_dir: Path,
     status: Status,
     nas_mount: Path | None = None,
@@ -100,9 +100,9 @@ def run_import(
             return dest_dir(event["folder"], subfolder, folder, local, mirror)
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
-        job = _Job(hub, copyparty, models_dir, nas_mount, uploads, status)
+        job = _Job(hub, storage, models_dir, nas_mount, uploads, status)
         uploaders = [
-            threading.Thread(target=_upload_worker, args=(uploads, hub, copyparty, status)) for _ in range(UPLOAD_WORKERS)
+            threading.Thread(target=_upload_worker, args=(uploads, hub, storage, status)) for _ in range(UPLOAD_WORKERS)
         ]
         for t in uploaders:
             t.start()
@@ -151,7 +151,7 @@ def _resume_known(
     register a file the pair gained later (an edited or re-shot JPEG for a RAW imported before),
     which would otherwise be skipped as "known"."""
     for k, (_, local) in zip(seen, pair.files, strict=True):
-        if k and not k.uploaded and not _nas_path(local, job.nas_mount, job.copyparty.root):
+        if k and not k.uploaded and not _nas_path(local, job.nas_mount, job.storage.root):
             job.uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
             job.status.to_upload += 1
     fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k]
@@ -164,7 +164,7 @@ def _resume_known(
                 name=f.name,
                 size=f.stat().st_size,
                 sha256=hashes[f][0],
-                path=_nas_path(f, job.nas_mount, job.copyparty.root),
+                path=_nas_path(f, job.nas_mount, job.storage.root),
             )
             for kind, f in fresh
         ]
@@ -204,7 +204,7 @@ def _analyze_one(
             name=p.name,
             size=p.stat().st_size,
             sha256=hashes[p][0],
-            path=_nas_path(p, job.nas_mount, job.copyparty.root),
+            path=_nas_path(p, job.nas_mount, job.storage.root),
         )
         for kind, p in pair.files
     ]
@@ -269,13 +269,13 @@ def dest_dir(event_folder: str, subfolder: str, source_root: Path, local: Path, 
     return join(event_folder, subfolder, rel)
 
 
-def _upload_worker(uploads: queue.Queue, hub: HubClient, copyparty: Copyparty, status: Status):
+def _upload_worker(uploads: queue.Queue, hub: HubClient, storage: Copyparty, status: Status):
     while (item := uploads.get()) is not None:
         if status.aborted:
             continue  # skip the rest queued behind the stop: their files stay pending and resume next run
         try:
-            path = (item.resumed and _stored_copy(item, item.dest_dir, copyparty)) or _upload_verified(
-                item, item.dest_dir, copyparty
+            path = (item.resumed and _stored_copy(item, item.dest_dir, storage)) or _upload_verified(
+                item, item.dest_dir, storage
             )
             hub.mark_uploaded(item.file_id, path)
             with _status_lock:  # `+=` isn't atomic across the upload threads
@@ -284,26 +284,26 @@ def _upload_worker(uploads: queue.Queue, hub: HubClient, copyparty: Copyparty, s
             status.errors.append(f"upload {item.local.name}: {e}")
 
 
-def _stored_copy(item: _Upload, dest_dir: str, copyparty: Copyparty) -> str | None:
+def _stored_copy(item: _Upload, dest_dir: str, storage: Copyparty) -> str | None:
     """Where this file already sits in its destination folder, if a run died after the move but before telling
     the hub. Uploading it again would leave a second copy."""
     names = {item.local.name, f"{item.local.stem}-{item.file_id}{item.local.suffix}"}
     size = item.local.stat().st_size
-    for f in copyparty.list_files(dest_dir):
+    for f in storage.list_files(dest_dir):
         path = join(dest_dir, f["name"])
-        if f["name"] in names and f["size"] == size and copyparty.sha512_of(path) == item.sha512_prefix:
+        if f["name"] in names and f["size"] == size and storage.sha512_of(path) == item.sha512_prefix:
             return path
     return None
 
 
-def _upload_verified(item: _Upload, dest_dir: str, copyparty: Copyparty, attempts: int = UPLOAD_ATTEMPTS) -> str:
+def _upload_verified(item: _Upload, dest_dir: str, storage: Copyparty, attempts: int = UPLOAD_ATTEMPTS) -> str:
     # An interrupted PUT leaves a truncated file under the requested name, and this account can't
     # delete it. So upload to _incoming under a unique name, check the hash, and only then move
     # the file into place. A final name can then only ever hold a complete, verified file.
     for attempt in range(1, attempts + 1):
-        tmp = join(copyparty.root, INCOMING, f"{item.file_id}-{int(time.time())}-{item.local.name}")
+        tmp = join(storage.root, INCOMING, f"{item.file_id}-{int(time.time())}-{item.local.name}")
         try:
-            up = copyparty.upload(item.local, tmp)
+            up = storage.upload(item.local, tmp)
         except (httpx.TransportError, CopypartyError, ConnectionError):  # the link or NAS, not a missing local file
             if attempt == attempts:
                 raise
@@ -313,10 +313,10 @@ def _upload_verified(item: _Upload, dest_dir: str, copyparty: Copyparty, attempt
             raise CopypartyError(f"checksum mismatch after upload; bad copy left at {up.path}")
         dest = join(dest_dir, item.local.name)
         try:
-            copyparty.move(up.path, dest)
+            storage.move(up.path, dest)
         except CopypartyError:
             # Same name already there (a second camera, or a counter that wrapped): keep both.
             dest = join(dest_dir, f"{item.local.stem}-{item.file_id}{item.local.suffix}")
-            copyparty.move(up.path, dest)
+            storage.move(up.path, dest)
         return dest
     raise AssertionError("unreachable")

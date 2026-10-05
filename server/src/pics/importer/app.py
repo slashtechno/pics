@@ -77,7 +77,7 @@ def memory_cards() -> list[Source]:
 
 def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings, models_dir: Path) -> FastAPI:
     hub = HubClient(settings.hub_url, settings.hub_password)
-    copyparty = Copyparty(copyparty_settings)
+    storage = Copyparty(copyparty_settings)
     status = Status()
     api = APIRouter(prefix="/api/import", tags=["import"])
 
@@ -143,7 +143,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
                 Path(body.path).expanduser(),
                 body.event_id,
                 hub,
-                copyparty,
+                storage,
                 models_dir,
                 status,
             ),

@@ -23,7 +23,7 @@ from pics.analysis.preview import open_embedded, open_jpeg
 from pics.config import HubSettings
 from pics.copyparty import Copyparty
 from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_copyparty, get_previews, get_security_log, get_settings
+from pics.hub.deps import Previews, get_previews, get_security_log, get_settings, get_storage
 from pics.hub.events.models import Event
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
@@ -178,15 +178,15 @@ def search_number(
     return _result(list(photos), settings.secret_key)
 
 
-def _share_source(photo: Photo, variant: str, copyparty: Copyparty, previews: Previews, reduced: bool) -> Image.Image:
+def _share_source(photo: Photo, variant: str, storage: Copyparty, previews: Previews, reduced: bool) -> Image.Image:
     """Best source for what a stranger gets: the camera JPEG, else the JPEG embedded in the RAW
     (photos kept as RAW only), else the stored preview. The on-screen view always uses the preview."""
     jpeg, raw = photo.file("jpeg"), photo.file("raw")
     edge = REDUCED_EDGE if reduced else None
     if variant == "download" and jpeg and jpeg.state == FileState.present:
-        return open_jpeg(copyparty.read(jpeg.path), edge)
+        return open_jpeg(storage.read(jpeg.path), edge)
     if variant == "download" and raw and raw.state == FileState.present:
-        return open_embedded(copyparty.read(raw.path), edge)
+        return open_embedded(storage.read(raw.path), edge)
     return open_jpeg(previews.path(photo.id, "large").read_bytes(), REDUCED_EDGE)
 
 
@@ -199,7 +199,7 @@ def photo_image(
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
     previews: Previews = Depends(get_previews),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
     security: SecurityLog = Depends(get_security_log),
 ):
     ip = client_ip(request)  # the download variant is rate-limited by hub/ratelimit.py
@@ -210,7 +210,7 @@ def photo_image(
     reduced = variant != "download" or event.reduce_downloads
     runtime = effective(db, settings)
     body = render_for_event(
-        _share_source(photo, variant, copyparty, previews, reduced),
+        _share_source(photo, variant, storage, previews, reduced),
         event,
         runtime,
         reduced,

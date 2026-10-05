@@ -36,8 +36,8 @@ def get_settings(request: Request) -> HubSettings:
     return request.app.state.settings
 
 
-def get_copyparty(request: Request) -> Copyparty:
-    return request.app.state.copyparty
+def get_storage(request: Request) -> Copyparty:
+    return request.app.state.storage
 
 
 def get_previews(request: Request) -> Previews:

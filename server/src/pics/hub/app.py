@@ -61,14 +61,14 @@ def create_app(
     sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.settings = settings
     app.state.sessions = sessions
-    app.state.copyparty = Copyparty(copyparty_settings)
+    app.state.storage = Copyparty(copyparty_settings)
     app.state.previews = Previews(settings.data_dir)
     app.state.security = SecurityLog(sessions, settings.alert_urls.split())
     app.state.security.prune()
     with sessions() as db:
         ensure_canary(db, copyparty_settings.root)
     if start_background:
-        start_purger(sessions, app.state.copyparty, app.state.previews, settings)
+        start_purger(sessions, app.state.storage, app.state.previews, settings)
         start_backups(sessions, settings.data_dir, settings)
 
     # Two routers so auth can't be forgotten: anything on `owner` requires login.
@@ -101,7 +101,7 @@ def create_app(
 
 def create_guest_app(owner_app: FastAPI) -> FastAPI:
     """The guest surface: share pages and the portfolio only, over the owner app's state (sessions,
-    copyparty, previews, security log). Mount no owner or auth route here, ever: everything on this
+    storage, previews, security log). Mount no owner or auth route here, ever: everything on this
     port must be safe for the whole internet, because a tunnel forwards it in full."""
     guest = _bare_app(f"{APP_NAME} hub (guests)")
     guest.state = owner_app.state

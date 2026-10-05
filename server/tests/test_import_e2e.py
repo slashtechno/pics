@@ -48,9 +48,9 @@ def owner(live_hub) -> TestClient:
     return Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
 
 
-def do_import(card, event_id, live_hub, copyparty) -> Status:
+def do_import(card, event_id, live_hub, storage) -> Status:
     status = Status()
-    run_import(card, event_id, HubClient(live_hub, OWNER_PW), copyparty, MODELS, status)
+    run_import(card, event_id, HubClient(live_hub, OWNER_PW), storage, MODELS, status)
     assert status.errors == [] and status.phase == "done", status
     return status
 
@@ -62,9 +62,9 @@ def by_stem(owner, event_id) -> dict:
     }
 
 
-def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings):
+def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
     event = owner.post("/api/events", json={"name": "Final", "date": "2026-10-03"}).json()
-    status = do_import(card, event["id"], live_hub, copyparty)
+    status = do_import(card, event["id"], live_hub, storage)
     assert (status.total, status.uploaded, status.skipped) == (6, 7, 0)
 
     photos = by_stem(owner, event["id"])
@@ -76,13 +76,13 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     assert photos["DSC_0004"]["exposure"] == "under"
     assert all(f["state"] == "present" for p in photos.values() for f in p["files"])
 
-    names = {f["name"] for f in copyparty.list_files(event["folder"])}
+    names = {f["name"] for f in storage.list_files(event["folder"])}
     assert {"DSC_0001.JPG", "DSC_0001.NEF", "DSC_0005.JPG"} <= names
     assert any(n.startswith("DSC_0005-") for n in names)  # the clash kept both, under a new name
-    assert copyparty.list_files(f"{copyparty.root}/_incoming") == []  # everything verified and moved
+    assert storage.list_files(f"{storage.root}/_incoming") == []  # everything verified and moved
 
     # Importing the same card again changes nothing
-    again = do_import(card, event["id"], live_hub, copyparty)
+    again = do_import(card, event["id"], live_hub, storage)
     assert (again.skipped, again.uploaded) == (6, 0)
 
     # Cull: drop the RAW of a keeper, reject a dark frame, then review and apply
@@ -95,24 +95,24 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     )
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2, "restore_count": 0}).json()
     assert result == {"trashed": 2, "restored": 0, "errors": []}
-    names = {f["name"] for f in copyparty.list_files(event["folder"])}
+    names = {f["name"] for f in storage.list_files(event["folder"])}
     assert "DSC_0001.NEF" not in names and "DSC_0001.JPG" in names
-    trash_folder = f"{copyparty.trash_root}/{event['folder'].rsplit('/', 1)[1]}"
-    assert len(copyparty.list_files(trash_folder)) == 2
+    trash_folder = f"{storage.trash_root}/{event['folder'].rsplit('/', 1)[1]}"
+    assert len(storage.list_files(trash_folder)) == 2
 
     # Change of mind: back from the trash
     owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_both"})
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 0, "restore_count": 1}).json()
     assert result["restored"] == 1
-    assert "DSC_0001.NEF" in {f["name"] for f in copyparty.list_files(event["folder"])}
+    assert "DSC_0001.NEF" in {f["name"] for f in storage.list_files(event["folder"])}
 
     # Empty the trash: the dark frame goes for good; it must not come back on a re-import
     trash = owner.get("/api/trash").json()
     assert trash["file_count"] == 1 and trash["grace_days"] == 14
     assert owner.post("/api/trash/empty", json={"file_count": 5}).status_code == 409
     assert owner.post("/api/trash/empty", json={"file_count": 1}).json() == {"deleted": 1, "errors": []}
-    assert copyparty.list_files(trash_folder) == []
-    assert do_import(card, event["id"], live_hub, copyparty).skipped == 6
+    assert storage.list_files(trash_folder) == []
+    assert do_import(card, event["id"], live_hub, storage).skipped == 6
 
     # A stranger finds themselves by selfie and downloads, but only once the photo is shared
     owner.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
@@ -146,54 +146,54 @@ def test_import_cull_apply_share(card, live_hub, owner, copyparty, hub_settings)
     assert max(img.size) == 480  # the stand-in RAW's embedded JPEG, not the camera JPEG
 
 
-def test_a_jpeg_added_later_joins_the_photo_its_raw_registered(card, live_hub, owner, copyparty):
+def test_a_jpeg_added_later_joins_the_photo_its_raw_registered(card, live_hub, owner, storage):
     event = owner.post("/api/events", json={"name": "Late JPEG", "date": "2026-10-03"}).json()
 
     # The first import happens without the JPEG on the card (it appeared only later)
     (card / "100NIKON/DSC_0001.JPG").unlink()
     status = Status()
-    run_import(card, event["id"], HubClient(live_hub, OWNER_PW), copyparty, MODELS, status)
+    run_import(card, event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, status)
     assert status.errors == [] and status.phase == "done" and status.uploaded == 6
     [raw_only] = [p for p in owner.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "DSC_0001"]
     assert [f["kind"] for f in raw_only["files"]] == ["raw"]
 
     # The JPEG is on the card now. The re-import must not skip it as "known": it joins that photo.
     make_photo(card / "100NIKON/DSC_0001.JPG", when=T0, rating=3)
-    late = do_import(card, event["id"], live_hub, copyparty)
+    late = do_import(card, event["id"], live_hub, storage)
     assert (late.skipped, late.uploaded) == (6, 1)
     [pair] = [p for p in owner.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "DSC_0001"]
     assert {f["kind"]: f["state"] for f in pair["files"]} == {"raw": "present", "jpeg": "present"}
-    assert sorted(f["name"] for f in copyparty.list_files(event["folder"]))[0] == "DSC_0001.JPG"
+    assert sorted(f["name"] for f in storage.list_files(event["folder"]))[0] == "DSC_0001.JPG"
 
     # And the same card once more: everything known, nothing to do
-    assert do_import(card, event["id"], live_hub, copyparty).skipped == 6
+    assert do_import(card, event["id"], live_hub, storage).skipped == 6
 
 
-def test_interrupted_upload_resumes(card, live_hub, owner, copyparty, monkeypatch):
+def test_interrupted_upload_resumes(card, live_hub, owner, storage, monkeypatch):
     event = owner.post("/api/events", json={"name": "Flaky", "date": "2026-10-03"}).json()
-    real_upload = copyparty.upload
+    real_upload = storage.upload
 
     def wifi_down(*args, **kwargs):
         raise ConnectionError("wifi dropped")
 
-    monkeypatch.setattr(copyparty, "upload", wifi_down)
+    monkeypatch.setattr(storage, "upload", wifi_down)
     monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
     status = Status()
-    run_import(card, event["id"], HubClient(live_hub, OWNER_PW), copyparty, MODELS, status)
+    run_import(card, event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, status)
     assert status.uploaded == 0 and len(status.errors) == 7
     assert all(
         f["state"] == "pending" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
     )
 
-    monkeypatch.setattr(copyparty, "upload", real_upload)
-    resumed = do_import(card, event["id"], live_hub, copyparty)
+    monkeypatch.setattr(storage, "upload", real_upload)
+    resumed = do_import(card, event["id"], live_hub, storage)
     assert (resumed.skipped, resumed.uploaded) == (6, 7)
     assert all(
         f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
     )
 
 
-def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, owner, copyparty, monkeypatch):
+def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, owner, storage, monkeypatch):
     event = owner.post("/api/events", json={"name": "Hub died", "date": "2026-10-03"}).json()
 
     def hub_unreachable(self, file_id, path):
@@ -202,13 +202,13 @@ def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, 
     with monkeypatch.context() as m:
         m.setattr(HubClient, "mark_uploaded", hub_unreachable)
         first = Status()
-        run_import(card, event["id"], HubClient(live_hub, OWNER_PW), copyparty, MODELS, first)
+        run_import(card, event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, first)
     assert len(first.errors) == 7
-    stored = sorted(f["name"] for f in copyparty.list_files(event["folder"]))
+    stored = sorted(f["name"] for f in storage.list_files(event["folder"]))
 
-    resumed = do_import(card, event["id"], live_hub, copyparty)
+    resumed = do_import(card, event["id"], live_hub, storage)
     assert resumed.errors == []
-    assert sorted(f["name"] for f in copyparty.list_files(event["folder"])) == stored
+    assert sorted(f["name"] for f in storage.list_files(event["folder"])) == stored
     assert all(
         f["state"] == "present" for p in owner.get(f"/api/events/{event['id']}/photos").json() for f in p["files"]
     )
@@ -243,13 +243,13 @@ def test_a_wrong_hub_password_is_explained_not_a_500(live_hub, cp_settings, tmp_
 
 
 def test_check_names_the_source_of_each_setting_and_never_prints_a_secret(
-    live_hub, cp_settings, copyparty, tmp_path, monkeypatch
+    live_hub, cp_settings, storage, tmp_path, monkeypatch
 ):
     from pics.check import run_check
     from pics.config import ImporterSettings
 
     (tmp_path / "x.txt").write_text("x")
-    copyparty.upload(
+    storage.upload(
         tmp_path / "x.txt", f"{cp_settings.root}/x.txt"
     )  # the test's root folder exists once it holds a file
 
@@ -268,7 +268,7 @@ def test_check_names_the_source_of_each_setting_and_never_prints_a_secret(
     assert "can't see /photos" in "\n".join(run_check(good, wrong_cp))
 
 
-def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, copyparty, monkeypatch):
+def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, storage, monkeypatch):
     import httpx
 
     from pics.importer.hub_client import HubClient as HC
@@ -290,7 +290,7 @@ def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, cop
         return result
 
     monkeypatch.setattr(pipeline, "_analyze_one", analyze_then_abort)
-    run_import(card, event["id"], hub, copyparty, MODELS, status)
+    run_import(card, event["id"], hub, storage, MODELS, status)
     assert status.phase == "stopped" and status.aborted
     photos = client_owner.get(f"/api/events/{event['id']}/photos").json()
     assert len(photos) >= 1 and len(photos) <= 6

@@ -39,9 +39,9 @@ def test_a_forged_lookalike_payload_cannot_steal_the_match():
     assert hidden.match(marked, far) == ("ev", "2048x1365", 0)
 
 
-def test_a_below_download_copy_holds_no_mark(hub, anon, event, copyparty, tmp_path):
+def test_a_below_download_copy_holds_no_mark(hub, anon, event, storage, tmp_path):
     pid = register(hub, event["id"], shared=True)
-    store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
+    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True, "hidden_mark": True})
     token = event["share_url"].rsplit("/", 1)[1]
     photos = anon.get(f"/api/share/{token}/gallery").json()["photos"]

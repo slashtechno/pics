@@ -22,7 +22,7 @@ from pics.analysis.preview import open_jpeg
 from pics.config import HubSettings
 from pics.copyparty import Copyparty
 from pics.hub.db import get_db
-from pics.hub.deps import get_copyparty, get_settings
+from pics.hub.deps import get_settings, get_storage
 from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
@@ -36,12 +36,12 @@ Target = Literal["full", "small"]
 MAX_EXPORT_IDS = 5000
 
 
-def _jpeg_bytes(photo: Photo, copyparty: Copyparty) -> bytes:
+def _jpeg_bytes(photo: Photo, storage: Copyparty) -> bytes:
     jpeg, raw = photo.file("jpeg"), photo.file("raw")
     if jpeg and jpeg.state == FileState.present:
-        return copyparty.read(jpeg.path)
+        return storage.read(jpeg.path)
     if raw and raw.state == FileState.present:
-        data = copyparty.read(raw.path)
+        data = storage.read(raw.path)
         return extract_preview(data, read_metadata_bytes(data).preview_tag)
     raise HTTPException(404, f"{photo.stem} has no file on the NAS to export")
 
@@ -53,8 +53,8 @@ def has_exportable_file(photo: Photo) -> bool:
     return bool((jpeg and jpeg.state == FileState.present) or (raw and raw.state == FileState.present))
 
 
-def export_jpeg(photo: Photo, target: Target, copyparty: Copyparty, runtime: Runtime, event: Event) -> bytes:
-    data = _jpeg_bytes(photo, copyparty)
+def export_jpeg(photo: Photo, target: Target, storage: Copyparty, runtime: Runtime, event: Event) -> bytes:
+    data = _jpeg_bytes(photo, storage)
     if target == "full":
         return data  # untouched: the one copy that keeps the camera's own metadata
     return render_for_event(open_jpeg(data, REDUCED_EDGE), event, runtime, reduced=True, hidden_mark=event.hidden_mark)
@@ -65,12 +65,12 @@ def export_one(
     target: Target,
     photo: Photo = Depends(get_live_photo),
     db: Session = Depends(get_db),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ):
     if photo.decision == Decision.reject:
         raise HTTPException(404, "No such photo")
-    body = export_jpeg(photo, target, copyparty, effective(db, settings), photo.event)
+    body = export_jpeg(photo, target, storage, effective(db, settings), photo.event)
     return Response(
         body, media_type="image/jpeg", headers={"Content-Disposition": f'attachment; filename="{photo.stem}.jpg"'}
     )
@@ -103,7 +103,7 @@ class _Sink(io.RawIOBase):
 def _zip(
     photos: list[Photo],
     target: Target,
-    copyparty: Copyparty,
+    storage: Copyparty,
     event: Event,
     runtime: Runtime,
 ) -> Iterator[bytes]:
@@ -114,10 +114,10 @@ def _zip(
                 continue  # still uploading (rare: the route pre-filtered); a dead photo must not kill the zip
             name = f"{photo.stem}.jpg" if f"{photo.stem}.jpg" not in used else f"{photo.stem}-{photo.id}.jpg"
             used.add(name)
-            zf.writestr(name, export_jpeg(photo, target, copyparty, runtime, event))
+            zf.writestr(name, export_jpeg(photo, target, storage, runtime, event))
             raw = photo.file("raw")
             if target == "full" and raw and raw.state == FileState.present:
-                zf.writestr(f"raw/{raw.name}", copyparty.read(raw.path))  # full-quality zips archive the RAWs
+                zf.writestr(f"raw/{raw.name}", storage.read(raw.path))  # full-quality zips archive the RAWs
             yield sink.drain()
     yield sink.drain()
 
@@ -129,7 +129,7 @@ def export_many(
     ids: str = "",
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ):
     """A zip of the event's photos rated at least `min_rating`, or of the comma-separated `ids`."""
@@ -151,7 +151,7 @@ def export_many(
         raise HTTPException(404, "None of those photos are on the NAS yet — wait for the upload")
     filename = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{event.name}-{target}").strip("-") + ".zip"
     return StreamingResponse(
-        _zip(photos, target, copyparty, event, effective(db, settings)),
+        _zip(photos, target, storage, event, effective(db, settings)),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

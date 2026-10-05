@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from pics.copyparty import join
-from pics.hub.app import create_guest_app
 from pics.hub.app import PUBLIC_API_PREFIXES as PUBLIC_PREFIXES
+from pics.hub.app import create_guest_app
 from pics.hub.ingest.schemas import FileIn, PhotoIn
 from pics.hub.trash.plan import trash_path
 from tests.conftest import OWNER_PW, textured_jpeg
@@ -194,9 +194,9 @@ def test_a_new_random_address_keeps_the_old_one_as_an_alias(hub, anon, event):
     assert anon.get(f"/api/share/{second['address']}").status_code == 200
 
 
-def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, copyparty, tmp_path, hub_settings):
+def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, storage, tmp_path, hub_settings):
     pid = register(hub, event["id"])
-    store(hub, copyparty, tmp_path, event, pid)  # both files land on the photos volume
+    store(hub, storage, tmp_path, event, pid)  # both files land on the photos volume
     preview_dir = hub_settings.data_dir / "previews" / str(pid)
     assert preview_dir.exists()
 
@@ -206,7 +206,7 @@ def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, c
     r = hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
     assert r.status_code == 200, r.text
     assert r.json() == {"moved": 2, "left": 0, "errors": []}
-    assert copyparty.list_files(event["folder"]) == []  # gone from the photos volume
+    assert storage.list_files(event["folder"]) == []  # gone from the photos volume
     assert hub.get("/api/trash").json()["file_count"] == 2  # waiting in the trash, with its grace
     assert preview_dir.exists()  # previews live until the purge finishes the gallery off
     assert hub.get(f"/api/events/{event['id']}/photos").status_code == 404  # hidden from the owner
@@ -214,10 +214,10 @@ def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, c
     assert hub.post("/api/ingest/known", json={"sha256": ["a-jpeg", "a-raw"]}).json()  # rows wait, not cascaded
 
 
-def test_restoring_a_deleted_gallery_brings_its_kept_files_back(hub, event, copyparty, tmp_path):
+def test_restoring_a_deleted_gallery_brings_its_kept_files_back(hub, event, storage, tmp_path):
 
     pid = register(hub, event["id"], decision="keep_jpeg")  # the RAW would be trashed by the decision
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
 
     out = hub.post(f"/api/events/{event['id']}/restore").json()
@@ -227,7 +227,7 @@ def test_restoring_a_deleted_gallery_brings_its_kept_files_back(hub, event, copy
     assert [e["id"] for e in hub.get("/api/events").json()] == [event["id"]]  # visible again
 
 
-def test_the_purge_finishes_a_deleted_gallery(hub, event, copyparty, tmp_path, hub_settings):
+def test_the_purge_finishes_a_deleted_gallery(hub, event, storage, tmp_path, hub_settings):
 
     from sqlalchemy import func, select
     from sqlalchemy.orm import Session
@@ -239,7 +239,7 @@ def test_the_purge_finishes_a_deleted_gallery(hub, event, copyparty, tmp_path, h
     from pics.hub.trash.purge import forget_finished_galleries, purge, trashed
 
     pid = register(hub, event["id"])
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
 
@@ -248,7 +248,7 @@ def test_the_purge_finishes_a_deleted_gallery(hub, event, copyparty, tmp_path, h
     assert event_row.deleted  # the flag is what keeps strangers out (plus visibility=private now)
 
     # grace ends: the purge takes the files, then forget_finished_galleries drops the rows
-    purge(db, copyparty, Previews(hub_settings.data_dir), trashed(db))
+    purge(db, storage, Previews(hub_settings.data_dir), trashed(db))
     forget_finished_galleries(db, Previews(hub_settings.data_dir))
     assert db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event["id"])) == 0
     db.commit()
@@ -263,24 +263,24 @@ def test_deleting_while_still_uploading_is_refused(hub, event):
     assert r.status_code == 409 and "still uploading" in r.json()["detail"]
 
 
-def store(hub, copyparty, tmp_path, event, pid, color=(90, 90, 90), jpeg=None):
+def store(hub, storage, tmp_path, event, pid, color=(90, 90, 90), jpeg=None):
     """Put each of the photo's files on the NAS and report it uploaded, like the importer does."""
     photo = next(p for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid)
     paths = {}
     for f in photo["files"]:
         local = tmp_path / f["name"]
         local.write_bytes(jpeg or (jpeg_bytes(color)))
-        paths[f["kind"]] = copyparty.upload(local, join(event["folder"], f["name"])).path
+        paths[f["kind"]] = storage.upload(local, join(event["folder"], f["name"])).path
         assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": paths[f["kind"]]}).status_code == 204
     return paths
 
 
-def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, copyparty, tmp_path, cp_settings):
+def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, storage, tmp_path, cp_settings):
     pid = register(hub, event["id"], decision="keep_jpeg")
-    paths = store(hub, copyparty, tmp_path, event, pid)
+    paths = store(hub, storage, tmp_path, event, pid)
     raw = next(f for f in hub.get(f"/api/events/{event['id']}/photos").json()[0]["files"] if f["kind"] == "raw")
     # The NAS move happened, then the hub died before recording it
-    copyparty.move(
+    storage.move(
         paths["raw"],
         trash_path(cp_settings.root, cp_settings.trash_root, SimpleNamespace(id=raw["id"], path=paths["raw"])),
     )
@@ -290,12 +290,12 @@ def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, copypa
     assert hub.get("/api/trash").json()["file_count"] == 1
 
 
-def test_export_one_and_many(hub, event, copyparty, tmp_path):
+def test_export_one_and_many(hub, event, storage, tmp_path):
     good = register(hub, event["id"], stem="GOOD", sha="g", kinds=("jpeg",))
     meh = register(hub, event["id"], stem="MEH", sha="m", kinds=("jpeg",))
     bad = register(hub, event["id"], stem="BAD", sha="b", kinds=("jpeg",), decision="reject")
     for pid in (good, meh, bad):
-        store(hub, copyparty, tmp_path, event, pid)
+        store(hub, storage, tmp_path, event, pid)
     hub.patch(f"/api/photos/{good}", json={"rating": 5})
     hub.patch(f"/api/photos/{meh}", json={"rating": 1})
 
@@ -317,7 +317,7 @@ def test_export_one_and_many(hub, event, copyparty, tmp_path):
     )
 
 
-def test_dropping_pending_uploads(hub, event, copyparty, tmp_path):
+def test_dropping_pending_uploads(hub, event, storage, tmp_path):
     register(hub, event["id"])  # registered, never uploaded: the crashed-and-not-resuming case
     r = hub.delete(f"/api/events/{event['id']}/pending")
     assert r.status_code == 200, r.text
@@ -326,9 +326,9 @@ def test_dropping_pending_uploads(hub, event, copyparty, tmp_path):
     assert hub.delete(f"/api/events/{event['id']}/pending").status_code == 404
 
 
-def test_dropping_pending_keeps_photos_that_have_files(hub, event, copyparty, tmp_path):
+def test_dropping_pending_keeps_photos_that_have_files(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], decision="keep_both", kinds=("jpeg",))
-    store(hub, copyparty, tmp_path, event, pid)  # the JPEG arrived
+    store(hub, storage, tmp_path, event, pid)  # the JPEG arrived
     # the late-file seam: a RAW the pair gained later, waiting for its upload
     r = hub.post(
         f"/api/ingest/photos/{pid}/files",
@@ -341,10 +341,10 @@ def test_dropping_pending_keeps_photos_that_have_files(hub, event, copyparty, tm
     assert names == {"DSC_1.jpeg"}  # the photo keeps what arrived
 
 
-def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, copyparty, tmp_path):
+def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, storage, tmp_path):
     register(hub, event["id"], stem="WAIT", sha="w", kinds=("jpeg",))  # never reported uploaded
     on_nas = register(hub, event["id"], stem="HERE", sha="h", kinds=("jpeg",))
-    store(hub, copyparty, tmp_path, event, on_nas)
+    store(hub, storage, tmp_path, event, on_nas)
     z = hub.get(f"/api/events/{event['id']}/export", params={"target": "full"})
     assert z.status_code == 200
     names = zipfile.ZipFile(io.BytesIO(z.content)).namelist()
@@ -352,7 +352,7 @@ def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, copyparty, t
     assert "WAIT.jpg" not in names
 
 
-def test_mark_uploaded_is_idempotent_and_cleans_trash_fields(hub, event, copyparty, tmp_path):
+def test_mark_uploaded_is_idempotent_and_cleans_trash_fields(hub, event, storage, tmp_path):
     register(hub, event["id"], stem="IDEM", sha="i", decision="keep_both")
     pid = [p["id"] for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["stem"] == "IDEM"][0]
     files = [f for p in hub.get(f"/api/events/{event['id']}/photos").json() if p["id"] == pid for f in p["files"]]
@@ -361,11 +361,11 @@ def test_mark_uploaded_is_idempotent_and_cleans_trash_fields(hub, event, copypar
     assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/IDEM.jpg"}).status_code == 204
 
 
-def test_small_export_carries_the_hidden_mark(hub, event, copyparty, tmp_path):
+def test_small_export_carries_the_hidden_mark(hub, event, storage, tmp_path):
     from pics.hub.share import hidden
 
     pid = register(hub, event["id"], stem="MARKED", sha="mk", shared=False)
-    store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
+    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
     hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": True})
     payload = hidden.payload_for(event["id"], event["folder"])
     expected = [(payload, "event"), (hidden.payload_for(999, "elsewhere"), "other")]
@@ -380,9 +380,9 @@ def test_small_export_carries_the_hidden_mark(hub, event, copyparty, tmp_path):
     assert hidden.match(hub.get(f"/api/photos/{pid}/export/small").content, expected) is None  # off again
 
 
-def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, copyparty, tmp_path):
+def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, storage, tmp_path):
     register(hub, event["id"], stem="PAIR", sha="pf")  # jpeg + raw
-    store(hub, copyparty, tmp_path, event, pid := next(p["id"] for p in hub.get(
+    store(hub, storage, tmp_path, event, pid := next(p["id"] for p in hub.get(
         f"/api/events/{event['id']}/photos").json()))
     ids = str(pid)
     full = zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params={"target": "full", "ids": ids}).content))
@@ -391,12 +391,12 @@ def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, copyparty, tmp_
     assert small.namelist() == ["PAIR.jpg"]
 
 
-def test_visibility_law_private_link_discoverable(hub, anon, event, copyparty, tmp_path):
+def test_visibility_law_private_link_discoverable(hub, anon, event, storage, tmp_path):
     """The whole access model, state by state: one address, plus every address it used to have; only
     the home page listing cares about `discoverable`."""
     token = event["address"]
     pid = register(hub, event["id"], stem="ST", sha="st", shared=True)
-    store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
+    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
 
     # private: even a valid address and a shared photo show nothing
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "private"})
@@ -455,14 +455,14 @@ def _is_red(color):
     return color[0] > color[1] + 40
 
 
-def test_the_cover_is_a_photo_guests_may_see(hub, anon, event, copyparty, tmp_path):
+def test_the_cover_is_a_photo_guests_may_see(hub, anon, event, storage, tmp_path):
     """One rule, one picture, the same for the dashboard and for the home page: the photo the owner
     picked if guests may see it, else the event's newest one they may see."""
     first = register(hub, event["id"], stem="FIRST", sha="cover1", shared=True, preview=(220, 30, 30))
     second = register(hub, event["id"], stem="SECOND", sha="cover2", shared=True, preview=(30, 220, 30))
     newest = register(hub, event["id"], stem="NEWEST", sha="cover3", preview=(30, 30, 220))
     for pid in (first, second, newest):
-        store(hub, copyparty, tmp_path, event, pid)
+        store(hub, storage, tmp_path, event, pid)
     address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"}).json()["address"]
 
     def cover_color():
@@ -501,12 +501,12 @@ def test_the_cover_is_a_photo_guests_may_see(hub, anon, event, copyparty, tmp_pa
     assert out["cover_photo_id"] is None and out["cover"] == second
 
 
-def test_an_event_with_nothing_to_show_is_not_listed(hub, anon, event, copyparty, tmp_path):
+def test_an_event_with_nothing_to_show_is_not_listed(hub, anon, event, storage, tmp_path):
     """Nothing shared is nothing to show: no cover, and no entry on the home page — a stranger would
     land on an empty event. It appears the moment a photo is shared, and goes again if that photo is
     rejected."""
     pid = register(hub, event["id"], stem="ALONE", sha="alone", shared=False)
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     out = hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"}).json()
     assert out["cover"] is None and out["cover_photo_id"] is None
     assert anon.get("/api/discoverable").json() == []
@@ -545,7 +545,7 @@ def test_the_profile_endpoint_tells_guests_who_to_credit(hub):
     assert body["instagram"]["display"] == "@tester" and "instagram.com/" in body["instagram"]["url"]
 
 
-def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, copyparty, tmp_path):
+def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp_path):
     """The owner's report: 'pending' was never proof of absence. A RAW uploaded but never marked —
     because the importer crashed between the upload and the mark — must be adopted, not forgotten."""
 
@@ -556,10 +556,10 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, copyparty, t
     # upload and mark the JPEG properly; upload the RAW but crash before the mark
     local = tmp_path / "HALF.jpg"
     local.write_bytes(jpeg_bytes())
-    jpeg_path = copyparty.upload(local, join(event["folder"], jpeg["name"])).path
+    jpeg_path = storage.upload(local, join(event["folder"], jpeg["name"])).path
     local2 = tmp_path / "HALF.raw"
     local2.write_bytes(b".")  # the row was registered as 1 byte, and size is part of the match
-    copyparty.upload(local2, join(event["folder"], raw["name"]))
+    storage.upload(local2, join(event["folder"], raw["name"]))
     hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": jpeg_path})
 
     forecast = hub.get(f"/api/events/{event['id']}/pending").json()
@@ -572,7 +572,7 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, copyparty, t
     assert rawf["state"] == "present"  # on the NAS, and now the hub knows it
 
 
-def test_the_forget_names_photos_it_would_delete_entirely(hub, event, copyparty, tmp_path):
+def test_the_forget_names_photos_it_would_delete_entirely(hub, event, storage, tmp_path):
     event2 = hub.post("/api/events", json={"name": "Doomed", "date": "2026-10-03"}).json()
     register(hub, event2["id"], stem="GONE", sha="gz")  # nothing ever arrived
     out = hub.delete(f"/api/events/{event2['id']}/pending").json()
@@ -615,14 +615,14 @@ def _color_name(color):
     return _SEEDED_COLORS[min(_SEEDED_COLORS, key=lambda c: sum((a - b) ** 2 for a, b in zip(c, color)))]
 
 
-def test_a_guest_gallery_is_in_the_events_order_whatever_they_ask_for(hub, anon, event, copyparty, tmp_path):
+def test_a_guest_gallery_is_in_the_events_order_whatever_they_ask_for(hub, anon, event, storage, tmp_path):
     """The owner's setting is the order guests get. They are never told how it was sorted, and asking
     for another order does nothing: a gallery arrives sorted, and the stars behind it stay yours."""
     one = register(hub, event["id"], stem="DSC_1", sha="gal1", shared=True, preview=(220, 30, 30))
     two = register(hub, event["id"], stem="DSC_2", sha="gal2", shared=True, preview=(30, 220, 30))
     three = register(hub, event["id"], stem="DSC_3", sha="gal3", shared=True, preview=(30, 30, 220))
     for pid in (one, two, three):
-        store(hub, copyparty, tmp_path, event, pid)
+        store(hub, storage, tmp_path, event, pid)
     hub.patch(f"/api/photos/{three}", json={"rating": 5})
     address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
 
@@ -669,12 +669,12 @@ def test_a_notice_longer_than_the_limit_is_refused(hub, event):
     assert hub.patch(f"/api/events/{event['id']}", json={"notice": "x" * 600}).status_code == 200
 
 
-def test_a_whole_wifi_can_read_a_gallery_but_not_scrape_downloads(hub, anon, event, copyparty, tmp_path):
+def test_a_whole_wifi_can_read_a_gallery_but_not_scrape_downloads(hub, anon, event, storage, tmp_path):
     """One public IP is a whole room. Reading is free — hundreds of thumbnails in a row are fine — and
     the one thing that costs a render per call is the thing that is limited, with a wait in the
     refusal so a guest knows what to do."""
     pid = register(hub, event["id"], stem="DSC_9", sha="limits", shared=True)
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
     token = anon.get(f"/api/share/{address}/gallery").json()["photos"][0]["token"]
     url = f"/api/share/{address}/photos/{token}"

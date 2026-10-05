@@ -38,9 +38,9 @@ def first_file(hub, event, kind="jpeg") -> dict:
 # --- restore_event ---------------------------------------------------------------------------------
 
 
-def test_restore_stays_deleted_until_every_kept_file_is_back(hub, event, copyparty, tmp_path, copyparty_server):
+def test_restore_stays_deleted_until_every_kept_file_is_back(hub, event, storage, tmp_path, copyparty_server):
     pid = register(hub, event["id"], kinds=("jpeg",))
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
     for f in (copyparty_server["disk"].parent / "photos-trash").rglob("*-DSC_1.jpeg"):
         f.unlink()  # the trashed copy is gone, so the move back fails
@@ -51,9 +51,9 @@ def test_restore_stays_deleted_until_every_kept_file_is_back(hub, event, copypar
     assert [e["id"] for e in hub.get("/api/events", params={"include_deleted": True}).json()] == [event["id"]]
 
 
-def test_a_clean_restore_reports_no_errors(hub, event, copyparty, tmp_path):
+def test_a_clean_restore_reports_no_errors(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], kinds=("jpeg",))
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
     out = hub.post(f"/api/events/{event['id']}/restore").json()
     assert out["errors"] == [] and out["deleted"] is False
@@ -63,10 +63,10 @@ def test_a_clean_restore_reports_no_errors(hub, event, copyparty, tmp_path):
 
 
 def test_a_stale_mark_uploaded_does_not_revive_a_trashed_or_purged_file(
-    hub, event, copyparty, tmp_path, hub_settings
+    hub, event, storage, tmp_path, hub_settings
 ):
     pid = register(hub, event["id"], decision="keep_jpeg")
-    paths = store(hub, copyparty, tmp_path, event, pid)
+    paths = store(hub, storage, tmp_path, event, pid)
     hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1})
     raw = first_file(hub, event, "raw")
     assert raw["state"] == "trashed"
@@ -82,9 +82,9 @@ def test_a_stale_mark_uploaded_does_not_revive_a_trashed_or_purged_file(
     assert file_state(hub_settings, raw["id"]) == FileState.deleted
 
 
-def test_mark_uploaded_is_idempotent_for_a_present_file(hub, event, copyparty, tmp_path):
+def test_mark_uploaded_is_idempotent_for_a_present_file(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], kinds=("jpeg",))
-    paths = store(hub, copyparty, tmp_path, event, pid)
+    paths = store(hub, storage, tmp_path, event, pid)
     jpeg = first_file(hub, event)
     assert hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": paths["jpeg"]}).status_code == 204
     assert first_file(hub, event)["state"] == "present"
@@ -93,11 +93,11 @@ def test_mark_uploaded_is_idempotent_for_a_present_file(hub, event, copyparty, t
 # --- deleted and canary galleries are read-only ------------------------------------------------------
 
 
-def test_photos_of_a_deleted_gallery_cannot_be_edited_but_can_be_read(hub, event, copyparty, tmp_path):
+def test_photos_of_a_deleted_gallery_cannot_be_edited_but_can_be_read(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], kinds=("jpeg",))
     other = hub.post("/api/events", json={"name": "Live", "date": "2026-10-04"}).json()
     live = register(hub, other["id"], stem="LIVE", sha="live", kinds=("jpeg",))
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
 
     r = hub.patch(f"/api/photos/{pid}", json={"rating": 5})
@@ -143,9 +143,9 @@ def test_an_event_name_cannot_be_blank(hub, event, hub_settings):
     assert hub.delete(f"/api/events/{event['id']}").status_code == 400
 
 
-def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, copyparty, tmp_path):
+def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], kinds=("jpeg",))
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     url = f"/api/events/{event['id']}/export"
     assert hub.get(url, params={"target": "small", "ids": f"²,{pid}"}).status_code == 200
     assert hub.get(url, params={"target": "small", "ids": "²"}).status_code == 404
@@ -156,12 +156,12 @@ def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, cop
 # --- purge loop and sweep --------------------------------------------------------------------------
 
 
-def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, copyparty, tmp_path, hub_settings, caplog):
+def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, storage, tmp_path, hub_settings, caplog):
     from pics.hub.deps import Previews
     from pics.hub.trash.purge import purge_cycle
 
     pid = register(hub, event["id"], kinds=("jpeg",))
-    store(hub, copyparty, tmp_path, event, pid)
+    store(hub, storage, tmp_path, event, pid)
     jpeg = first_file(hub, event)
     with db_of(hub_settings) as db:
         f = db.get(PhotoFile, jpeg["id"])
@@ -170,7 +170,7 @@ def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, copyparty, tm
 
     sessions = lambda: db_of(hub_settings)  # noqa: E731 - the cycle only calls it as a context manager
     with caplog.at_level(logging.WARNING):
-        purge_cycle(sessions, copyparty, Previews(hub_settings.data_dir), hub_settings.model_copy(update={"trash_days": 1}))
+        purge_cycle(sessions, storage, Previews(hub_settings.data_dir), hub_settings.model_copy(update={"trash_days": 1}))
     assert "refusing to delete outside the trash volume" in caplog.text
 
 

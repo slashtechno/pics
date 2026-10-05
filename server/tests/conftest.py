@@ -111,7 +111,7 @@ def cp_settings(copyparty_server, request) -> CopypartySettings:
 
 
 @pytest.fixture
-def copyparty(cp_settings) -> Copyparty:
+def storage(cp_settings) -> Copyparty:
     return Copyparty(cp_settings)
 
 

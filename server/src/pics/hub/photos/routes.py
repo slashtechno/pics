@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from pics.analysis.bursts import Frame, group
 from pics.copyparty import Copyparty
 from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_copyparty, get_previews
+from pics.hub.deps import Previews, get_previews, get_storage
 from pics.hub.events.models import Event
 from pics.hub.events.routes import get_event
 from pics.hub.photos.models import Decision, FileState, Photo
@@ -178,7 +178,7 @@ def preview(
 
 @router.get("/photos/{photo_id}/original/{kind}", response_class=StreamingResponse)
 def original(
-    kind: Literal["jpeg", "raw"], photo: Photo = Depends(get_photo), copyparty: Copyparty = Depends(get_copyparty)
+    kind: Literal["jpeg", "raw"], photo: Photo = Depends(get_photo), storage: Copyparty = Depends(get_storage)
 ):
     """The untouched file from the NAS, for zooming to 100% or editing."""
     f = photo.file(kind)
@@ -187,7 +187,7 @@ def original(
         raise HTTPException(404, f"No {kind} file on the NAS for this photo")
 
     def body():
-        with copyparty.stream(path) as r:
+        with storage.stream(path) as r:
             yield from r.iter_bytes(1 << 20)
 
     return StreamingResponse(

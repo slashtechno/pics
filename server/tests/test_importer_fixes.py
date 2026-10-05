@@ -43,13 +43,13 @@ def test_scan_counts_what_the_import_would_take(live_hub, cp_settings, tmp_path)
     assert r["bytes"] == (card / "100NIKON" / "DSC_0001.JPG").stat().st_size
 
 
-def test_reindex_rebuilds_events_from_folders_and_leaves_photos_private(live_hub, cp_settings, copyparty, tmp_path):
+def test_reindex_rebuilds_events_from_folders_and_leaves_photos_private(live_hub, cp_settings, storage, tmp_path):
     mount = tmp_path / "mount"
     make_photo(mount / "2026-10-03 Championship game" / "DSC_0001.JPG")
     make_photo(mount / "Misc shots" / "DSC_0002.JPG", color=(20, 90, 200))
     (mount / "Emptied").mkdir()
     # A trailing slash on the volume root must not stop an existing event being recognised
-    slashed = copyparty.__class__(cp_settings.model_copy(update={"root": cp_settings.root + "/"}))
+    slashed = storage.__class__(cp_settings.model_copy(update={"root": cp_settings.root + "/"}))
     hub = HubClient(live_hub, OWNER_PW)
 
     reindex(mount, hub, slashed, MODELS)

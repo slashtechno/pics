@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from pics.config import HubSettings
 from pics.copyparty import Copyparty, join
 from pics.hub.db import get_db
-from pics.hub.deps import Previews, get_copyparty, get_previews, get_settings
+from pics.hub.deps import Previews, get_previews, get_settings, get_storage
 from pics.hub.events.models import Event, new_address
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
@@ -149,18 +149,18 @@ def create_event(
     body: EventIn,
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
-    copyparty=Depends(get_copyparty),
+    storage=Depends(get_storage),
 ) -> EventOut:
     if body.folder:
-        folder = join(copyparty.root, body.folder)
+        folder = join(storage.root, body.folder)
         if db.scalar(select(Event).where(Event.folder == folder)):
             raise HTTPException(409, "An event already uses that folder")
     else:
         # Folder names stay readable in copyparty: "2026-10-03 Championship game"
         base = f"{body.date.isoformat()} {re.sub(r'[^\w\- ]+', '', body.name).strip() or 'event'}"
-        folder, n = join(copyparty.root, base), 2
+        folder, n = join(storage.root, base), 2
         while db.scalar(select(Event).where(Event.folder == folder)):
-            folder, n = join(copyparty.root, f"{base} {n}"), n + 1
+            folder, n = join(storage.root, f"{base} {n}"), n + 1
     event = Event(name=body.name.strip(), date=body.date, folder=folder)
     db.add(event)
     db.commit()
@@ -246,7 +246,7 @@ class DeletedEventOut(BaseModel):
 def delete_event(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
     confirmed: str = "",
 ) -> DeletedEventOut:
     """Delete a whole event gallery: its files move to the trash volume now, restorably, and the
@@ -260,12 +260,12 @@ def delete_event(
     if pending:
         raise HTTPException(409, f"{pending} files are still uploading; let the import finish, then try again")
     moves = [
-        Move(f.id, f.name, f.size, f.path, trash_path(copyparty.root, copyparty.trash_root, f), True)
+        Move(f.id, f.name, f.size, f.path, trash_path(storage.root, storage.trash_root, f), True)
         for p in photos
         for f in p.files
         if f.state == FileState.present
     ]
-    moved, _, errors = execute_moves(moves, db, copyparty)
+    moved, _, errors = execute_moves(moves, db, storage)
     # Fresh counts, not the snapshot: a concurrent upload could have flipped a pending file to present
     # after the census above. Only when every file now rests in the trash is the gallery "deleted".
     counts = {
@@ -302,7 +302,7 @@ class DroppedPending(BaseModel):
 
 
 def _pending_by_arrival(
-    event: Event, photos: list[Photo], copyparty: Copyparty
+    event: Event, photos: list[Photo], storage: Copyparty
 ) -> tuple[list[PhotoFile], dict[int, str]]:
     """The event's pending files, split by whether their bytes are in the event's folders. "Pending"
     means only "not yet marked": a crash between an upload and its mark leaves a file both present
@@ -311,7 +311,7 @@ def _pending_by_arrival(
     the importer owns it (it will finish the move and the mark) or the sweep takes it as junk."""
     pending = [f for p in photos for f in p.files if f.state == FileState.pending]
     on_nas = {}
-    for path, size in copyparty.walk(event.folder):
+    for path, size in storage.walk(event.folder):
         on_nas.setdefault((Path(path).name, size), path)
     arrived = {}
     for f in pending:
@@ -333,13 +333,13 @@ def _left_with_files(p: Photo, arrived: dict[int, str]) -> bool:
 def forecast_pending(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
 ) -> PendingForecast:
     """What Forget the unfinished uploads will do: `arrived` files are adopted, `forgotten` are
     dropped, and `doomed` lists the photos that would be left with no files at all (names, so the
     owner consents knowingly)."""
     photos = event_photos(db, event)
-    pending, arrived = _pending_by_arrival(event, photos, copyparty)
+    pending, arrived = _pending_by_arrival(event, photos, storage)
     if not pending:
         raise HTTPException(404, "No unfinished uploads in this event")
     doomed = [p.stem for p in photos if not _left_with_files(p, arrived)]
@@ -351,7 +351,7 @@ def drop_pending_uploads(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
     previews: Previews = Depends(get_previews),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
 ) -> DroppedPending:
     """Forget an import that was stopped or crashed and won't be resumed. First, pending files whose
     bytes DID reach the NAS are adopted as present (a crash can land between an upload and its
@@ -360,7 +360,7 @@ def drop_pending_uploads(
     uploading: in-flight files are either already on the NAS (adopted) or genuinely absent (and if
     one lands later, the importer reports its mark landing in a gone row)."""
     photos = event_photos(db, event)
-    pending, arrived = _pending_by_arrival(event, photos, copyparty)
+    pending, arrived = _pending_by_arrival(event, photos, storage)
     if not pending:
         raise HTTPException(404, "No unfinished uploads in this event")
     out = DroppedPending(adopted=len(arrived), dropped_files=0, dropped_photos=0, event_gone=False)
@@ -395,7 +395,7 @@ class RestoredEventOut(EventOut):
 def restore_event(
     event_id: int,
     db: Session = Depends(get_db),
-    copyparty: Copyparty = Depends(get_copyparty),
+    storage: Copyparty = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ) -> RestoredEventOut:
     """Undelete a gallery while its files still wait in the trash: the files its decisions say to
@@ -407,9 +407,9 @@ def restore_event(
     photos = event_photos(db, event)
 
     def to_restore():
-        return [m for m in make_plan(photos, copyparty.root, copyparty.trash_root).moves if not m.to_trash]
+        return [m for m in make_plan(photos, storage.root, storage.trash_root).moves if not m.to_trash]
 
-    _, _, errors = execute_moves(to_restore(), db, copyparty)
+    _, _, errors = execute_moves(to_restore(), db, storage)
     if not to_restore():
         event.deleted = False
         db.commit()

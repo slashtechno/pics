@@ -134,7 +134,7 @@ def test_ai_crawlers_are_refused_and_not_just_robots_txted(hub):
     assert head == 200
 
 
-def test_the_guest_surface_has_no_owner_routes(hub, anon, event, copyparty, tmp_path):
+def test_the_guest_surface_has_no_owner_routes(hub, anon, event, storage, tmp_path):
     """The tunnel points at this app: everything on it is public by construction."""
     from fastapi.testclient import TestClient
 
@@ -144,7 +144,7 @@ def test_the_guest_surface_has_no_owner_routes(hub, anon, event, copyparty, tmp_
 
     guest = TestClient(create_guest_app(hub.app))
     pid = register(hub, event["id"], stem="G", sha="g", shared=True)
-    store(hub, copyparty, tmp_path, event, pid, jpeg=textured_jpeg())
+    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
     hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True})
     token = event["share_url"].rsplit("/", 1)[1]
 

@@ -34,11 +34,11 @@ def trashed(db: Session, older_than: datetime | None = None) -> list[PhotoFile]:
     return list(db.scalars(query))
 
 
-def purge(db: Session, copyparty: Copyparty, previews: Previews, files: list[PhotoFile]) -> tuple[int, list[str]]:
+def purge(db: Session, storage: Copyparty, previews: Previews, files: list[PhotoFile]) -> tuple[int, list[str]]:
     deleted, errors = 0, []
     for f in files:
         try:
-            copyparty.delete(f.trash_path)
+            storage.delete(f.trash_path)
         except CopypartyError as e:
             errors.append(f"{f.name}: {e}")
             continue
@@ -54,28 +54,28 @@ def _drop_previews_of_gone_photos(db: Session, previews: Previews, photo_ids: se
     previews.delete([p.id for p in photos if all(f.state == FileState.deleted for f in p.files)])
 
 
-def sweep_incoming(copyparty: Copyparty, now: datetime | None = None, older_than: timedelta = JUNK_AFTER) -> int:
+def sweep_incoming(storage: Copyparty, now: datetime | None = None, older_than: timedelta = JUNK_AFTER) -> int:
     """Move `_incoming` files older than `older_than` to the trash volume's `_incoming`. The service
     account may not delete on the photos volume, so the move is the only way out; the files are junk
     (every finished upload is moved away within seconds), but moving is cheap and idempotent. A name
     collision on the destination (another sweep crashed mid-move) gets a numbered suffix."""
     cut = (now or datetime.now()).timestamp() - older_than.total_seconds()
-    folder = join(copyparty.root, INCOMING)
+    folder = join(storage.root, INCOMING)
     moved = 0
-    for f in copyparty.list_files(folder):
+    for f in storage.list_files(folder):
         if f["ts"] >= cut:
             continue
         src = join(folder, f["name"])
         original = Path(f["name"])
         for attempt in range(20):
             name = original.name if not attempt else f"{original.stem}-{attempt}{original.suffix}"
-            dest = join(copyparty.trash_root, INCOMING, name)
+            dest = join(storage.trash_root, INCOMING, name)
             try:
-                copyparty.move(src, dest)
+                storage.move(src, dest)
                 moved += 1
                 break
             except CopypartyError as e:
-                if copyparty.exists(dest):
+                if storage.exists(dest):
                     continue  # that destination name is taken; next suffix
                 log.warning("sweep: could not move %s: %s; leaving it for the next sweep", src, e)
                 break
@@ -84,15 +84,15 @@ def sweep_incoming(copyparty: Copyparty, now: datetime | None = None, older_than
     return moved
 
 
-def purge_incoming_junk(copyparty: Copyparty, now: datetime | None = None, days: int = 0) -> tuple[int, list[str]]:
+def purge_incoming_junk(storage: Copyparty, now: datetime | None = None, days: int = 0) -> tuple[int, list[str]]:
     """Delete junk the sweep moved into `<trash root>/_incoming`, after the trash's own grace period."""
     cut = (now or datetime.now()).timestamp() - days * 86400
     deleted, errors = 0, []
-    folder = join(copyparty.trash_root, INCOMING)
-    for f in copyparty.list_files(folder):
+    folder = join(storage.trash_root, INCOMING)
+    for f in storage.list_files(folder):
         if f["ts"] < cut:
             try:
-                copyparty.delete(join(folder, f["name"]))
+                storage.delete(join(folder, f["name"]))
                 deleted += 1
             except CopypartyError as e:
                 errors.append(f"{f['name']}: {e}")
@@ -113,21 +113,21 @@ def forget_finished_galleries(db: Session, previews: Previews) -> None:
         db.commit()
 
 
-def purge_cycle(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, settings: HubSettings) -> None:
+def purge_cycle(sessions: sessionmaker, storage: Copyparty, previews: Previews, settings: HubSettings) -> None:
     """One hourly pass; files that couldn't be deleted are logged and retried on the next pass."""
     with sessions() as db:
         days = effective(db, settings).trash_days
         if days > 0:
-            _, errors = purge(db, copyparty, previews, trashed(db, datetime.now() - timedelta(days=days)))
-            _, junk_errors = purge_incoming_junk(copyparty, days=days)
+            _, errors = purge(db, storage, previews, trashed(db, datetime.now() - timedelta(days=days)))
+            _, junk_errors = purge_incoming_junk(storage, days=days)
             for error in errors + junk_errors:
                 log.warning("purge: %s", error)
         # Runs even with the purge off: a hand-emptied trash still needs its deleted galleries finished.
         forget_finished_galleries(db, previews)
-    sweep_incoming(copyparty)
+    sweep_incoming(storage)
 
 
-def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Previews, settings: HubSettings) -> None:
+def start_purger(sessions: sessionmaker, storage: Copyparty, previews: Previews, settings: HubSettings) -> None:
     """Hourly: purge files that have been in the trash longer than `trash_days` (the runtime override,
     else the config; 0 disables the purge), then sweep `_incoming` junk into the trash and delete what
     the earlier sweeps left there, then finish off deleted galleries that are fully purged."""
@@ -135,7 +135,7 @@ def start_purger(sessions: sessionmaker, copyparty: Copyparty, previews: Preview
     def loop():
         while True:
             try:
-                purge_cycle(sessions, copyparty, previews, settings)
+                purge_cycle(sessions, storage, previews, settings)
             except Exception:  # the NAS being briefly down must not kill the purger for good
                 log.exception("trash purge failed; retrying in an hour")
             time.sleep(CHECK_EVERY_S)
