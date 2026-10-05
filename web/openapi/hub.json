@@ -301,6 +301,7 @@
             "title": "Folder"
           },
           "name": {
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           }
@@ -548,6 +549,7 @@
           "name": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -1100,6 +1102,151 @@
           "sha256"
         ],
         "title": "RegisteredFile",
+        "type": "object"
+      },
+      "RestoredEventOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "aliases": {
+            "title": "Aliases",
+            "type": "string"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover"
+          },
+          "cover_photo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Photo Id"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "gallery": {
+            "title": "Gallery",
+            "type": "boolean"
+          },
+          "hidden_mark": {
+            "title": "Hidden Mark",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
+          "photo_count": {
+            "title": "Photo Count",
+            "type": "integer"
+          },
+          "reduce_downloads": {
+            "title": "Reduce Downloads",
+            "type": "boolean"
+          },
+          "share_url": {
+            "title": "Share Url",
+            "type": "string"
+          },
+          "shared_count": {
+            "title": "Shared Count",
+            "type": "integer"
+          },
+          "sort": {
+            "enum": [
+              "best",
+              "time"
+            ],
+            "title": "Sort",
+            "type": "string"
+          },
+          "undecided_count": {
+            "title": "Undecided Count",
+            "type": "integer"
+          },
+          "visibility": {
+            "title": "Visibility",
+            "type": "string"
+          },
+          "watermark": {
+            "title": "Watermark",
+            "type": "boolean"
+          },
+          "watermark_instagram": {
+            "title": "Watermark Instagram",
+            "type": "boolean"
+          },
+          "watermark_website": {
+            "title": "Watermark Website",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "date",
+          "folder",
+          "visibility",
+          "address",
+          "aliases",
+          "gallery",
+          "cover_photo_id",
+          "cover",
+          "watermark",
+          "watermark_website",
+          "watermark_instagram",
+          "hidden_mark",
+          "reduce_downloads",
+          "notice",
+          "sort",
+          "share_url",
+          "photo_count",
+          "undecided_count",
+          "shared_count",
+          "deleted",
+          "errors"
+        ],
+        "title": "RestoredEventOut",
         "type": "object"
       },
       "RuntimeOut": {
@@ -2009,7 +2156,7 @@
     },
     "/api/events/{event_id}/restore": {
       "post": {
-        "description": "Undelete a gallery while its files still wait in the trash: the files its decisions say to\nkeep come back out; rejected photos stay trashed on their own schedule.",
+        "description": "Undelete a gallery while its files still wait in the trash: the files its decisions say to\nkeep come back out; rejected photos stay trashed on their own schedule. The gallery stays deleted\nuntil every kept file is back.",
         "operationId": "restore_event_api_events__event_id__restore_post",
         "parameters": [
           {
@@ -2027,7 +2174,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventOut"
+                  "$ref": "#/components/schemas/RestoredEventOut"
                 }
               }
             },
@@ -2505,6 +2652,8 @@
             "required": false,
             "schema": {
               "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
