@@ -3,6 +3,7 @@
 	import LinkIcon from '@lucide/svelte/icons/link-2-off';
 	import Search from '@lucide/svelte/icons/search';
 	import SearchX from '@lucide/svelte/icons/search-x';
+	import { page } from '$app/state';
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import Callout from '$lib/components/Callout.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -38,11 +39,18 @@
 		eventInfo(address).then(
 			(i) => {
 				info = i;
-				if (i.gallery) gallery(address).then((g) => (all = g.photos), (e) => (galleryError = errorMessage(e)));
+				if (i.gallery) gallery(address).then(showGallery, (e) => (galleryError = errorMessage(e)));
 			},
 			(e) => (broken = errorMessage(e))
 		);
 	});
+
+	/** A link to one photo (`?photo=78`) opens it from the gallery list, so it only works where there is a gallery. */
+	function showGallery(g: { photos: SharePhoto[] }) {
+		all = g.photos;
+		const wanted = Number(page.url.searchParams.get('photo'));
+		open = g.photos.find((p) => p.id === wanted) ?? open; // not found: leave whatever the guest already opened
+	}
 
 	async function search(kind: 'selfie' | 'number', run: () => Promise<{ photos: SharePhoto[] }>) {
 		lastSearch = kind;
@@ -137,4 +145,4 @@
 </PageShell>
 <ProfileFooter />
 
-<PhotoViewer {address} bind:photo={open} />
+<PhotoViewer {address} bind:photo={open} linkable={info?.gallery ?? false} />

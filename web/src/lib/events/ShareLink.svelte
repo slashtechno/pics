@@ -4,10 +4,10 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import QRCode from 'qrcode';
 	import Callout from '$lib/components/Callout.svelte';
+	import { copyText } from '$lib/clipboard';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
-	import { notify } from '$lib/toast';
 	import type { EventOut } from './api';
 
 	/** The share link with its copy button and QR code (small, and full-size in a dialog). */
@@ -22,13 +22,7 @@
 	});
 
 	async function copy(url: string) {
-		try {
-			await navigator.clipboard.writeText(url);
-		} catch {
-			// navigator.clipboard is missing on plain-http origins such as a LAN address.
-			notify('error', "Couldn't copy: select the link and copy it by hand");
-			return;
-		}
+		if (!(await copyText(url))) return;
 		copied = url;
 		setTimeout(() => (copied = ''), 1500);
 	}

@@ -12,7 +12,7 @@ Each event has a visibility. The one place these rules live is `hub/share/access
 
 An event has one address (`/e/…`). Every address it had before stays as an alias, so renaming an event or replacing its address never breaks a link you already handed out. An address you type is readable and therefore guessable; that is the trade for something you can say out loud. Removing an alias revokes that link immediately, and so does making the event private.
 
-Within a visible event, a guest sees a photo only if you marked it Shared (rejecting unshares it). Photos are addressed only by signed links valid for 7 days, and photo ids never appear in public URLs, so nobody can page through an event.
+Within a visible event, a guest sees a photo only if you marked it Shared (rejecting unshares it). Photos are addressed only by signed links valid for 7 days, so without a gallery nobody can page through an event: the only photos a stranger gets links to are the ones their search matched. A gallery event lists every shared photo to anyone with its link anyway, so its guests get a permalink (`?photo=78`, the Copy link button) that names a photo by its plain id. It opens only what the gallery list shows, so it stops working when you unshare the photo, turn the gallery off or roll a new event link.
 
 | Rule | Where it lives |
 |---|---|

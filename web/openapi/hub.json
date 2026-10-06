@@ -1542,6 +1542,10 @@
       },
       "SharePhoto": {
         "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
           "score": {
             "anyOf": [
               {
@@ -1559,6 +1563,7 @@
           }
         },
         "required": [
+          "id",
           "token",
           "score"
         ],

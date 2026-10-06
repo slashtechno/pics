@@ -44,7 +44,9 @@ def test_gallery_lists_only_shared_photos_and_only_when_on(hub, anon, event):
     token = event["address"]
     assert anon.get(f"/api/share/{token}/gallery").status_code == 404
     hub.patch(f"/api/events/{event['id']}", json={"gallery": True})
-    assert len(anon.get(f"/api/share/{token}/gallery").json()["photos"]) == 1
+    listed = anon.get(f"/api/share/{token}/gallery").json()["photos"]
+    assert len(listed) == 1
+    assert hub.get(f"/api/events/{event['id']}/photos").json()[0]["id"] == listed[0]["id"]  # what a permalink names
 
 
 def test_downloads_are_reduced_unless_turned_off(hub, anon, event, storage, tmp_path):
