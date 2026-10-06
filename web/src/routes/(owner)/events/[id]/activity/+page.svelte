@@ -33,7 +33,7 @@
 <PageShell>
 	<PageHeader
 		title="Activity{event ? ` · ${event.name}` : ''}"
-		description="Anonymous counts from guests: no addresses, cookies or devices are stored, only totals per day."
+		description="Anonymous counts from the share link, yours included: no addresses, cookies or devices are stored, only totals per day."
 	>
 		{#snippet actions()}
 			<div class="flex gap-1">

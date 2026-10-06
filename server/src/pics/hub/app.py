@@ -31,6 +31,7 @@ from pics.hub.security.routes import router as security_router
 from pics.hub.settings.routes import router as settings_router
 from pics.hub.share.portfolio import discoverable_router, profile_router
 from pics.hub.share.routes import router as share_router
+from pics.hub.stats import geo
 from pics.hub.stats.log import Stats
 from pics.hub.stats.routes import router as stats_router
 from pics.hub.trash.galleries import router as galleries_router
@@ -103,6 +104,7 @@ def create_app(
         # Load (and on first run download) the face model now, not during a stranger's first search.
         blank = Image.new("RGB", (64, 64))
         threading.Thread(target=faces.detect, args=(blank, models_dir(settings.data_dir)), daemon=True).start()
+        threading.Thread(target=geo.preload, daemon=True).start()
     return app
 
 

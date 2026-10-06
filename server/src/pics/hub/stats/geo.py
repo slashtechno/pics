@@ -21,6 +21,11 @@ def _database() -> geoip2fast.GeoIP2Fast:
         return geoip2fast.GeoIP2Fast(geoip2fast_data_file=str(data), verbose=False)
 
 
+def preload() -> None:
+    """Load the data now, so no visitor waits for it and two first visits don't both load it."""
+    _database()
+
+
 def country(address: str) -> str:
     """The ISO country code ("US"), or "" for a private, reserved or unknown address."""
     code = _database().lookup(address).country_code

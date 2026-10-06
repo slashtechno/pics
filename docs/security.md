@@ -81,9 +81,10 @@ The canary is one decoy event with a live-looking share link that is never shown
 
 Each event's Activity page shows visits, searches, photo views, downloads, the most popular photos, and visitors' countries, systems and browsers. It stores counts, never visitors: one row per event, photo, day and kind (`hub/stats/`), with no address, cookie, device id or raw user agent, so there is nothing to ask consent for. That is the usual reasoning for banner-free analytics, not legal advice; check it for where your guests live.
 
-- The country comes from a data file inside the `geoip2fast` package, looked up from the address and then dropped; nothing leaves the machine and no proxy header is involved. The data derives from MaxMind's GeoLite2: this product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.
+- The country comes from a data file inside the `geoip2fast` package, looked up from the address and then dropped; nothing leaves the machine and no country header from a proxy is needed. The data derives from MaxMind's GeoLite2: this product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.
 - The system and browser are family names from `ua-parser` ("iOS", "Instagram"); the user-agent string itself is not kept.
 - A visit is counted when the page loads its event data, so link previews and crawlers that don't run the page are not. Thumbnails are not counted (a grid loads them all); a photo opened large is a view. Prefetching and bots that do run the page still inflate the numbers: read them as roughly how popular, not exactly.
+- Anyone opening a share link counts, you included: the owner screens never call the share routes, but opening your own link (on either port) is a visit. Telling you apart would need an identifier.
 - A failing counter is logged and dropped; it never fails the guest's request.
 - The country and the security log's addresses both come from the one address the rate limiter believes (`hub/ratelimit.py`). Moving behind a different proxy than Cloudflare's tunnel means teaching that one place its header.
 - Counts are not re-derivable, so they are the one thing in the database `pics reindex` cannot rebuild; the daily database snapshot keeps them. They are kept two years.
