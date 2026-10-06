@@ -2,19 +2,16 @@
 	import Download from '@lucide/svelte/icons/download';
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import { Button } from '$lib/components/ui/button';
-	import type { EventOut } from '$lib/events/api';
 	import { canExport } from '$lib/export/api';
-	import ExportDialog from '$lib/export/ExportDialog.svelte';
 	import { plural } from '$lib/format';
 	import type { Decision } from './api';
 	import type { Cull } from './cull.svelte';
 	import { DECISIONS } from './labels';
 
-	let { cull, event }: { cull: Cull; event: EventOut } = $props();
+	let { cull }: { cull: Cull } = $props();
 
-	let exportOpen = $state(false);
 	const count = $derived(cull.selection.size);
-	const exportable = $derived(cull.selectedPhotos.filter(canExport).length);
+	const exportable = $derived(cull.selectedPhotos.filter((p) => canExport(p)).length);
 </script>
 
 <!-- One row of the bottom stack (see the event page): it says what the keys will act on, and does the
@@ -32,10 +29,9 @@
 	>
 		<Share2 />Share
 	</Button>
-	<Button variant="outline" size="sm" disabled={!exportable} onclick={() => (exportOpen = true)}>
+	<Button variant="outline" size="sm" disabled={!exportable} onclick={() => (cull.exportScope = 'selected')}>
 		<Download />Export
 	</Button>
 	<Button variant="ghost" size="sm" onclick={() => cull.stopPicking()}>Done</Button>
 </div>
 
-<ExportDialog {event} {cull} bind:open={exportOpen} defaultScope="selected" trigger={false} />

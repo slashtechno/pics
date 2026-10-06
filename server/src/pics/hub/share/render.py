@@ -13,7 +13,7 @@ from pics.hub.settings.effective import RuntimeOut
 from pics.hub.share import hidden, identity
 from pics.hub.share.watermark import watermark
 
-REDUCED_EDGE = 2400  # long edge of every reduced copy: guest downloads and small exports (docs/storage.md)
+REDUCED_EDGE = 2400  # long edge of every reduced copy: guest downloads and reduced exports (docs/storage.md)
 REDUCED_QUALITY, FULL_QUALITY = 85, 95
 MARK_WIDTH = 0.18  # watermark width as a share of the photo's width
 MARK_MARGIN = 0.02  # gap to the bottom-right corner, as a share of the photo's width
@@ -33,10 +33,13 @@ def render(img: Image.Image, mark: Image.Image | None, artist: str, reduced: boo
     return buf.getvalue()
 
 
-def render_for_event(img: Image.Image, event: Event, runtime: RuntimeOut, reduced: bool, hidden_mark: bool) -> bytes:
-    """`render` with the event's watermark and identity lines, plus its hidden mark when `hidden_mark`."""
+def render_for_event(
+    img: Image.Image, event: Event, runtime: RuntimeOut, reduced: bool, *, stamp: bool, hidden_mark: bool
+) -> bytes:
+    """`render` with the event's identity lines in a visible watermark when `stamp`, and its hidden mark
+    when `hidden_mark`. Guests get what the event is set to; an export can choose either way."""
     lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram)
-    mark = watermark(tuple(lines)) if event.watermark else None
+    mark = watermark(tuple(lines)) if stamp else None
     body = render(img, mark, runtime.artist, reduced)
     return hidden.embed(body, hidden.payload_for(event.id, event.folder)) if hidden_mark else body
 

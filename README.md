@@ -4,7 +4,7 @@ Cull event photos, keep only the files worth keeping, and let the people in them
 
 - **Import** (on your Mac): reads the memory card, finds faces, jersey numbers, bursts and bad exposure, and uploads to the NAS (copyparty) with verified checksums.
 - **Cull** (in the browser): keyboard-driven review with bursts stacked. Per photo: keep both, JPEG only, RAW only, or reject. Culled files go to a trash that empties itself after 14 days by default.
-- **Export**: a zip or share-sheet send of the photos you liked, sized for Google Photos or Instagram ([docs/export.md](docs/export.md)).
+- **Export**: the RAW, the camera JPEG as it is, or a reduced and watermarked copy for Google Photos or Instagram, as a file, a zip or a phone share-sheet send ([docs/export.md](docs/export.md)).
 - **Share**: one link and QR code per event. Guests see only photos you explicitly shared, find them by selfie or number, and download a watermarked, smaller copy.
 
 ## Run it

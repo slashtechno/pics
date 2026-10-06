@@ -1,16 +1,37 @@
-"""Owner exports: single files, zips, zips while uploading, the hidden mark."""
+"""Owner exports: the file choice, how the JPEG is treated, bare files vs zips, uploads still in flight."""
 
 import io
+import subprocess
 import zipfile
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from pics.hub.share import hidden
-from tests.conftest import textured_jpeg
+from tests.conftest import make_photo, make_raw_for, needs_exiftool, textured_jpeg
 from tests.helpers import jpeg_bytes, register, store
 
 
-def test_export_one_and_many(hub, event, storage, tmp_path):
+def export(hub, event, **params):
+    return hub.get(f"/api/events/{event['id']}/export", params=params)
+
+
+def export_zip(hub, event, **params) -> zipfile.ZipFile:
+    return zipfile.ZipFile(io.BytesIO(export(hub, event, **params).content))
+
+
+def test_the_jpeg_is_the_camera_file_until_you_ask_for_more(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, pid)
+    plain = export(hub, event, ids=str(pid))
+    assert plain.content == jpeg_bytes()  # the stored bytes, not a copy drawn again
+    assert plain.headers["content-type"] == "image/jpeg"
+    reduced = export(hub, event, ids=str(pid), reduce=True)
+    assert reduced.content != jpeg_bytes()
+    drawn = Image.open(io.BytesIO(reduced.content))
+    assert drawn.size == (64, 48) and not drawn.getexif().get(0x8825)  # never upscaled, no GPS tag
+
+
+def test_one_file_comes_bare_and_several_come_zipped(hub, event, storage, tmp_path):
     good = register(hub, event["id"], stem="GOOD", sha="g", kinds=("jpeg",))
     meh = register(hub, event["id"], stem="MEH", sha="m", kinds=("jpeg",))
     bad = register(hub, event["id"], stem="BAD", sha="b", kinds=("jpeg",), decision="reject")
@@ -19,78 +40,96 @@ def test_export_one_and_many(hub, event, storage, tmp_path):
     hub.patch(f"/api/photos/{good}", json={"rating": 5})
     hub.patch(f"/api/photos/{meh}", json={"rating": 1})
 
-    assert hub.get(f"/api/photos/{good}/export/full").content == jpeg_bytes()  # the camera file, untouched
-    small = Image.open(io.BytesIO(hub.get(f"/api/photos/{good}/export/small").content))
-    assert small.size == (64, 48) and not small.getexif().get(0x8825)  # never upscaled, no GPS tag
-    assert hub.get(f"/api/photos/{bad}/export/full").status_code == 404
-
-    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "full", "min_rating": 4})
-    assert z.headers["content-disposition"].endswith('.zip"')
-    assert zipfile.ZipFile(io.BytesIO(z.content)).namelist() == ["GOOD.jpg"]
-    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "small"})
-    assert sorted(zipfile.ZipFile(io.BytesIO(z.content)).namelist()) == ["GOOD.jpg", "MEH.jpg"]  # BAD is rejected
-    assert (
-        hub.get(
-            f"/api/events/{event['id']}/export", params={"target": "full", "min_rating": 5, "ids": str(meh)}
-        ).status_code
-        == 404
-    )
+    one = export(hub, event, min_rating=4)
+    assert one.headers["content-disposition"] == 'attachment; filename="GOOD.jpg"'
+    both = export_zip(hub, event)
+    assert sorted(both.namelist()) == ["GOOD.jpg", "MEH.jpg"]  # BAD is rejected
+    assert export(hub, event).headers["content-disposition"].endswith('.zip"')
+    assert export(hub, event, ids=str(bad)).status_code == 404
+    assert export(hub, event, min_rating=5, ids=str(meh)).status_code == 404
 
 
 def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, storage, tmp_path):
     register(hub, event["id"], stem="WAIT", sha="w", kinds=("jpeg",))  # never reported uploaded
     on_nas = register(hub, event["id"], stem="HERE", sha="h", kinds=("jpeg",))
     store(hub, storage, tmp_path, event, on_nas)
-    z = hub.get(f"/api/events/{event['id']}/export", params={"target": "full"})
-    assert z.status_code == 200
-    names = zipfile.ZipFile(io.BytesIO(z.content)).namelist()
-    assert names == ["HERE.jpg"]  # the pending one is skipped, not a truncated zip
-    assert "WAIT.jpg" not in names
+    r = export(hub, event)
+    assert r.status_code == 200
+    assert r.headers["content-disposition"] == 'attachment; filename="HERE.jpg"'  # the pending one is skipped
 
 
-def export_zip(hub, event, **params) -> zipfile.ZipFile:
-    return zipfile.ZipFile(io.BytesIO(hub.get(f"/api/events/{event['id']}/export", params=params).content))
-
-
-def test_small_export_carries_the_hidden_mark(hub, event, storage, tmp_path):
-    pid = register(hub, event["id"], stem="MARKED", sha="mk", shared=False)
-    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
-    hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": True})
-    payload = hidden.payload_for(event["id"], event["folder"])
-    expected = [(payload, "event"), (hidden.payload_for(999, "elsewhere"), "other")]
-    one = hub.get(f"/api/photos/{pid}/export/small").content
-    assert hidden.match(one, expected) is not None  # the owner's small export carries the mark too
-    assert hub.get(f"/api/photos/{pid}/export/full").content == textured_jpeg()  # full stays untouched
-    z = export_zip(hub, event, target="small", ids=str(pid))
-    assert hidden.match(z.read("MARKED.jpg"), expected) is not None  # zip entries carry it as well
-    hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": False})
-    assert hidden.match(hub.get(f"/api/photos/{pid}/export/small").content, expected) is None  # off again
-
-
-def test_full_zips_carry_the_raf_but_small_ones_dont(hub, event, storage, tmp_path):
+def test_the_raw_is_the_stored_file_and_you_can_take_it_with_the_jpeg(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], stem="PAIR", sha="pf")  # jpeg + raw
     store(hub, storage, tmp_path, event, pid)
-    full = export_zip(hub, event, target="full", ids=str(pid))
-    assert full.namelist() == ["PAIR.jpg", "raw/PAIR.raw"], full.namelist()
-    assert export_zip(hub, event, target="small", ids=str(pid)).namelist() == ["PAIR.jpg"]
+    assert export_zip(hub, event, ids=str(pid), raw=True).namelist() == ["PAIR.jpg", "raw/PAIR.raw"]
+    only_raw = export(hub, event, ids=str(pid), raw=True, jpeg=False)
+    assert only_raw.content == jpeg_bytes() and only_raw.headers["content-type"] == "application/octet-stream"
+    assert only_raw.headers["content-disposition"] == 'attachment; filename="PAIR.raw"'
+
+
+def test_a_raw_you_asked_for_that_a_photo_does_not_have_is_skipped(hub, event, storage, tmp_path):
+    jpeg_only = register(hub, event["id"], stem="J", sha="j", kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, jpeg_only)
+    assert export(hub, event, raw=True, jpeg=False).status_code == 404
+    assert export(hub, event, raw=False, jpeg=False).status_code == 422
+
+
+def test_the_hidden_mark_is_the_exports_choice_not_the_events(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], stem="MARKED", sha="mk", shared=False)
+    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
+    expected = [(hidden.payload_for(event["id"], event["folder"]), "event"), (hidden.payload_for(999, "x"), "other")]
+    hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": False})
+    assert hidden.match(export(hub, event, ids=str(pid), hidden_mark=True).content, expected) is not None
+    one_in_zip = export_zip(hub, event, ids=str(pid), raw=True, hidden_mark=True)
+    assert hidden.match(one_in_zip.read("MARKED.jpg"), expected) is not None
+    hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": True})
+    assert hidden.match(export(hub, event, ids=str(pid)).content, expected) is None  # the event's setting alone marks nothing
+
+
+def test_the_watermark_is_the_exports_choice_not_the_events(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
+    hub.patch(f"/api/events/{event['id']}", json={"watermark": False})
+
+    def drawn(**options) -> Image.Image:
+        return Image.open(io.BytesIO(export(hub, event, ids=str(pid), reduce=True, **options).content)).convert("RGB")
+
+    plain, stamped = drawn(), drawn(watermark=True)
+    w, h = plain.size
+    changed = ImageChops.difference(plain, stamped)
+    assert changed.crop((0, 0, w // 2, h // 2)).getbbox() is None  # only the bottom-right corner is stamped
+    assert changed.crop((w // 2, h // 2, w, h)).getbbox() is not None
+
+
+def test_files_that_share_a_name_are_told_apart_by_the_photos_id(hub, event, storage, tmp_path):
+    ids = [register(hub, event["id"], stem="DSC_1", sha=f"dup{i}") for i in range(2)]
+    for pid in ids:
+        store(hub, storage, tmp_path, event, pid)
+    names = export_zip(hub, event, raw=True).namelist()
+    assert len(names) == len(set(names)) == 4
 
 
 def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], kinds=("jpeg",))
     store(hub, storage, tmp_path, event, pid)
-    url = f"/api/events/{event['id']}/export"
-    assert hub.get(url, params={"target": "small", "ids": f"²,{pid}"}).status_code == 200
-    assert hub.get(url, params={"target": "small", "ids": "²"}).status_code == 404
-    too_many = ",".join(["1"] * 6000)
-    assert hub.get(url, params={"target": "small", "ids": too_many}).status_code == 422
+    assert export(hub, event, ids=f"²,{pid}").status_code == 200
+    assert export(hub, event, ids="²").status_code == 404
+    assert export(hub, event, ids=",".join(["1"] * 6000)).status_code == 422
 
 
-# --- purge loop and sweep --------------------------------------------------------------------------
+@needs_exiftool
+def test_a_photo_kept_as_raw_only_exports_its_embedded_jpeg_upright_and_with_its_camera_tags(
+    hub, event, storage, tmp_path
+):
+    """Cameras embed that JPEG with no EXIF at all: left alone it opens sideways with no date or camera."""
+    camera = make_photo(tmp_path / "CAM.jpg", serial="77")
+    subprocess.run(["exiftool", "-q", "-overwrite_original", "-Orientation#=6", str(camera)], check=True)
+    raw = make_raw_for(camera)
+    pid = register(hub, event["id"], stem="CAM", sha="raw-only", kinds=("raw",))
+    store(hub, storage, tmp_path, event, pid, jpeg=raw.read_bytes())
 
-
-def test_an_export_target_the_server_does_not_know_is_refused(hub, event, storage, tmp_path):
-    pid = register(hub, event["id"], kinds=("jpeg",))
-    store(hub, storage, tmp_path, event, pid)
-    assert hub.get(f"/api/events/{event['id']}/export", params={"target": "huge"}).status_code == 422
-    assert hub.get(f"/api/photos/{pid}/export/huge").status_code == 422
-    assert hub.get(f"/api/events/{event['id']}/export", params={"target": "small"}).status_code == 200
+    exif = Image.open(io.BytesIO(export(hub, event, ids=str(pid)).content)).getexif()
+    assert (exif[0x0112], exif[0x0110]) == (6, "TEST CAM")  # orientation, model
+    assert exif.get_ifd(0x8769)[0xA431] == "77"  # the serial number, in the Exif sub-block
+    upright = Image.open(io.BytesIO(export(hub, event, ids=str(pid), reduce=True).content))
+    assert upright.size == (320, 480)  # drawn again, so the rotation is applied to the pixels

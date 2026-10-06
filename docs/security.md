@@ -23,19 +23,19 @@ Within a visible event, a guest sees a photo only if you marked it Shared (rejec
 
 ## What a download carries
 
-| | Guest download, or `small` export | `full` export |
-|---|---|---|
-| Size | 2400 px at JPEG quality 85; full size at quality 95 when the event's "smaller downloads" is off | The camera file, untouched |
-| Camera metadata (GPS, serial numbers) | Always stripped | Kept |
-| © tag and EXIF Artist | Written when Artist is set in Settings | Not written |
-| Visible watermark | When the event has it on; the lines (your website, your @instagram) are set per event | Never |
-| Hidden mark | When the event has it on | Never |
+| | Guest download | Export, JPEG left alone | Export, drawn again |
+|---|---|---|---|
+| Size | 2400 px at JPEG quality 85; full size at quality 95 when the event's "smaller downloads" is off | The camera file, untouched | Your choice: 2400 px at quality 85, or full size at quality 95 |
+| Camera metadata (GPS, serial numbers) | Always stripped | Kept | Stripped |
+| © tag and EXIF Artist | Written when Artist is set in Settings | Not written | Written when Artist is set |
+| Visible watermark | When the event has it on; the lines (your website, your @instagram) are set per event | Never | Your choice, starting from the event's |
+| Hidden mark | When the event has it on | Never | Your choice, starting from the event's |
 
 On-screen views carry none of this. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
 
 ## Proving a photo is yours
 
-Metadata can't: social networks strip it on upload. The hidden ownership mark is an invisible fingerprint in the pixels, per event, off by default, with a switch in Share. It rides guest downloads and small exports. If a guest re-uploads a download as-is, including to Instagram, `pics verify <file>` names the event.
+Metadata can't: social networks strip it on upload. The hidden ownership mark is an invisible fingerprint in the pixels, per event, off by default, with a switch in Share. It rides guest downloads and any export you turn it on for. If a guest re-uploads a download as-is, including to Instagram, `pics verify <file>` names the event.
 
 It is not DRM. Screenshots, crops, rotations and small contrast or saturation edits defeat it. The visible watermark is the deterrent; the mark is evidence for a takedown. The math is in `hub/share/stegmath.py` (derived from invisible-watermark, MIT; license beside it) and the behavior around it in `hub/share/hidden.py`.
 

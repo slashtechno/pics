@@ -229,6 +229,7 @@ def photo_image(
         event,
         runtime,
         reduced,
+        stamp=event.watermark,
         hidden_mark=variant == "download" and event.hidden_mark,
     )
     stats.record(event.id, variant, photo_id=photo.id)  # "view" or "download"; a grid loads every thumbnail, so those aren't counted

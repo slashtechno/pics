@@ -32,4 +32,4 @@ def test_photos_of_a_canary_event_cannot_be_edited(hub, event, hub_settings):
     flag_event(hub_settings, event["id"], is_canary=True)
     assert hub.patch(f"/api/photos/{pid}", json={"rating": 5}).status_code == 404
     assert hub.post("/api/photos/bulk", json={"photo_ids": [pid], "shared": True}).status_code == 404
-    assert hub.get(f"/api/photos/{pid}/export/small").status_code == 404
+    assert hub.get(f"/api/events/{event['id']}/export").status_code == 404

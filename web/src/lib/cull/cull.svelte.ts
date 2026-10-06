@@ -8,7 +8,7 @@ import { Staging } from './staging.svelte';
 import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
-import { photoExportUrl } from '$lib/export/api';
+import { exportUrl, UNTOUCHED_JPEG, type ExportScope } from '$lib/export/api';
 import { saveUrl } from '$lib/download';
 import { plural } from '$lib/format';
 
@@ -35,6 +35,8 @@ export class Cull {
 	});
 	expanded = new SvelteSet<number>(); // burst ids shown frame by frame
 	loupe = $state(false);
+	/** The Export dialog is open when this is set, starting on this scope: one dialog serves the header, the picked-photos bar and the loupe. */
+	exportScope = $state<ExportScope | null>(null);
 	zoom = $state(false);
 	autoAdvance = $state(true);
 	coverPhotoId = $state<number | null>(null); // the photo standing for this event, for the badge
@@ -179,7 +181,7 @@ export class Cull {
 		if (p.decision === 'reject') return notify('error', 'Rejected photos can\'t be exported');
 		if (!p.files.some((f) => f.state === 'present'))
 			return notify('error', 'Not on the NAS yet — wait for its upload (a RAW-only photo exports the RAW\'s built-in JPEG)');
-		saveUrl(photoExportUrl(p.id, 'full'));
+		saveUrl(exportUrl(this.eventId, UNTOUCHED_JPEG, { ids: [p.id] }));
 		notify('success', `Downloading ${p.stem} full-res`);
 	}
 

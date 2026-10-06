@@ -5,3 +5,9 @@ export function saveUrl(href: string, filename = '') {
 	a.download = filename;
 	a.click();
 }
+
+/** Phones (over https) can hand a file to another app; everywhere else a JPEG just downloads. */
+export const canShareFiles =
+	typeof navigator !== 'undefined' &&
+	typeof navigator.canShare === 'function' &&
+	navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] });

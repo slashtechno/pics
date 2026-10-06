@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -14,6 +15,9 @@ PREVIEW_TAGS = {
     "OtherImage": "OtherImageLength",
     "ThumbnailImage": "ThumbnailLength",
 }
+# What a RAW's embedded JPEG is given back when it is exported on its own: cameras embed it with no EXIF at
+# all, so alone it opens sideways and has no date, camera or place.
+_CARRIED_TAGS = ["-Orientation", "-DateTimeOriginal", "-SubSecTimeOriginal", "-Make", "-Model", "-SerialNumber", "-GPS:All"]
 _BATCH = 200  # keeps the argv short enough for Windows
 _ORIENTATION_AND_PREVIEW_ARGS = ["-Orientation#", *(f"-{length}" for length in PREVIEW_TAGS.values())]
 
@@ -84,6 +88,18 @@ def extract_preview(raw: Path | bytes, tag: str) -> bytes:
     """An embedded JPEG from a RAW file on disk, or from its bytes (piped to exiftool, no temp file)."""
     source, data = ("-", raw) if isinstance(raw, bytes) else (str(raw), None)
     return subprocess.run(["exiftool", "-b", f"-{tag}", source], input=data, capture_output=True, check=True).stdout
+
+
+def extract_tagged_preview(raw: bytes, tag: str) -> bytes:
+    """`extract_preview` with the RAW's orientation, capture time, camera and place copied onto the JPEG.
+    The pixels are not decoded or re-encoded. exiftool reads the RAW from a file, so it goes through a temp folder."""
+    with tempfile.TemporaryDirectory() as folder:
+        source, preview = Path(folder, "raw"), Path(folder, "preview.jpg")
+        source.write_bytes(raw)
+        preview.write_bytes(extract_preview(source, tag))
+        copy = ["exiftool", "-q", "-overwrite_original", "-TagsFromFile", str(source), *_CARRIED_TAGS, str(preview)]
+        subprocess.run(copy, capture_output=True, check=True)
+        return preview.read_bytes()
 
 
 def read_metadata_bytes(raw: bytes) -> Metadata:

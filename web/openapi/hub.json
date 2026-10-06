@@ -2100,8 +2100,8 @@
     },
     "/api/events/{event_id}/export": {
       "get": {
-        "description": "A zip of the event's photos rated at least `min_rating`, or of the comma-separated `ids`.",
-        "operationId": "export_many_api_events__event_id__export_get",
+        "description": "The event's photos rated at least `min_rating`, or the comma-separated `ids`: the one file if that\nis all there is, else a zip.",
+        "operationId": "export_api_events__event_id__export_get",
         "parameters": [
           {
             "in": "path",
@@ -2110,19 +2110,6 @@
             "schema": {
               "title": "Event Id",
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "target",
-            "required": true,
-            "schema": {
-              "enum": [
-                "full",
-                "small"
-              ],
-              "title": "Target",
-              "type": "string"
             }
           },
           {
@@ -2144,6 +2131,56 @@
               "title": "Ids",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "raw",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Raw",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "jpeg",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Jpeg",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reduce",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Reduce",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "watermark",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Watermark",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hidden_mark",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Hidden Mark",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2161,7 +2198,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Export Many",
+        "summary": "Export",
         "tags": [
           "export"
         ]
@@ -2859,54 +2896,6 @@
         "summary": "Update Photo",
         "tags": [
           "photos"
-        ]
-      }
-    },
-    "/api/photos/{photo_id}/export/{target}": {
-      "get": {
-        "operationId": "export_one_api_photos__photo_id__export__target__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "target",
-            "required": true,
-            "schema": {
-              "enum": [
-                "full",
-                "small"
-              ],
-              "title": "Target",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "photo_id",
-            "required": true,
-            "schema": {
-              "title": "Photo Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Export One",
-        "tags": [
-          "export"
         ]
       }
     },

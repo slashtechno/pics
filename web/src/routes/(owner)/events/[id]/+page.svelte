@@ -15,6 +15,7 @@
 	import StagedShareBar from '$lib/cull/StagedShareBar.svelte';
 	import Toolbar from '$lib/cull/Toolbar.svelte';
 	import { getEvent, updateEvent, type EventOut } from '$lib/events/api';
+	import ExportDialog from '$lib/export/ExportDialog.svelte';
 	import { notify } from '$lib/toast';
 
 	const id = Number(page.params.id);
@@ -78,11 +79,12 @@
 		<CullGrid {cull} />
 	</PageShell>
 	{#if cull.loupe && cull.current}<Loupe {cull} />{/if}
+	<ExportDialog {event} {cull} />
 	<!-- One row per bottom bar, stacked, so they can't land on each other. Above the loupe (z-50): a
 	     staged share has to stay visible while you are looking at one photo. -->
 	<div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 grid justify-items-center gap-2 px-4">
 		<StagedShareBar {cull} />
-		{#if !cull.loupe && cull.picking && cull.selection.size}<SelectionBar {cull} {event} />{/if}
+		{#if !cull.loupe && cull.picking && cull.selection.size}<SelectionBar {cull} />{/if}
 	</div>
 {/if}
 

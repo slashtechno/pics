@@ -1,11 +1,11 @@
 <script lang="ts">
+	import Download from '@lucide/svelte/icons/download';
 	import Globe from '@lucide/svelte/icons/globe';
 	import X from '@lucide/svelte/icons/x';
 	import ZoomIn from '@lucide/svelte/icons/zoom-in';
 	import ZoomOut from '@lucide/svelte/icons/zoom-out';
 	import Kbd from '$lib/components/Kbd.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import ShareButton from '$lib/export/ShareButton.svelte';
 	import { time } from '$lib/format';
 	import { cn } from '$lib/utils';
 	import type { Cull } from './cull.svelte';
@@ -14,7 +14,6 @@
 
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
-	const downloads = $derived(p.files.filter((f) => f.state === 'present' || f.state === 'trashed'));
 </script>
 
 <header class="flex items-center justify-between gap-3 loupe-bar border-b px-3 py-2 sm:px-4">
@@ -44,7 +43,9 @@
 			</span>
 			{#if cull.stagedShared.has(p.id)}<span class="absolute -top-0.5 right-0 size-2 rounded-full bg-shared ring-2 ring-stage"></span>{/if}
 		</Button>
-		<ShareButton id={p.id} stem={p.stem} files={downloads} />
+		<Button variant="ghost" size="sm" aria-label="Export this photo" onclick={() => (cull.exportScope = 'current')}>
+			<Download /><span class="max-lg:sr-only">Export</span>
+		</Button>
 		<Button variant="ghost" size="sm" aria-label={cull.zoom ? 'Fit to screen' : 'Zoom to 100%'} onclick={() => (cull.zoom = !cull.zoom)}>
 			{#if cull.zoom}<ZoomOut />{:else}<ZoomIn />{/if}<span class="max-lg:sr-only">{cull.zoom ? 'Fit' : 'Zoom'}</span>
 			<Kbd class="max-md:hidden">Z</Kbd>

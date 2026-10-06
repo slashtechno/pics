@@ -1,29 +1,31 @@
-"""Take photos out of pics: one JPEG, or a zip of many.
+"""Take photos out of pics: one file, or a zip of many.
 
-`full` is the camera JPEG untouched (the JPEG embedded in the RAW if that's all that was kept):
-full quality, camera tags and capture date intact, never watermarked. `small` is REDUCED_EDGE px
-with camera metadata stripped, the © tag when Artist is set, and the event's watermark and hidden
-mark when they're on. Rejected photos are never exported.
+You choose the files (the RAW, the JPEG, or both) and, for the JPEG, how it is treated. With none of
+`reduce`, `watermark` and `hidden_mark` it is the camera JPEG exactly as stored; with any of them it is
+drawn again, which strips the camera's metadata (GPS, serial) and adds the © tag when Artist is set.
+`reduce` is REDUCED_EDGE px, the one reduced size. The RAW is always the stored file, never touched.
+A photo kept as RAW only gives the JPEG the camera embedded in it. Rejected photos are never exported.
 """
 
 import io
 import re
 import zipfile
-from collections.abc import Iterator
-from typing import Literal
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from functools import partial
+from pathlib import PurePosixPath
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from pics.analysis.metadata import extract_preview, read_metadata_bytes
-from pics.analysis.preview import open_jpeg
+from pics.analysis.metadata import extract_tagged_preview, read_metadata_bytes
+from pics.analysis.preview import open_embedded, open_jpeg
 from pics.config import HubSettings
 from pics.hub.deps import get_db, get_settings, get_storage
 from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
-from pics.hub.photos.deps import get_live_photo
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.settings.effective import RuntimeOut, effective
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
@@ -31,48 +33,64 @@ from pics.storage import Storage
 
 router = APIRouter(tags=["export"])
 
-Target = Literal["full", "small"]
 MAX_EXPORT_IDS = 5000
+Entry = tuple[str, Callable[[], bytes]]  # a name in the zip, and what makes its bytes when it is written
 
 
-def _jpeg_bytes(photo: Photo, storage: Storage) -> bytes:
-    jpeg, raw = photo.file("jpeg"), photo.file("raw")
-    if jpeg and jpeg.state == FileState.present:
-        return storage.read(jpeg.path)
-    if raw and raw.state == FileState.present:
+@dataclass
+class ExportOptions:
+    raw: bool = False
+    jpeg: bool = True
+    reduce: bool = False
+    watermark: bool = False
+    hidden_mark: bool = False
+
+    @property
+    def redrawn(self) -> bool:
+        return self.reduce or self.watermark or self.hidden_mark
+
+
+def _present(photo: Photo, kind: str):
+    """The photo's file of this kind, if it is still on the photos volume (a trashed file is on the trash volume)."""
+    f = photo.file(kind)
+    return f if f and f.state == FileState.present else None
+
+
+def _jpeg_bytes(photo: Photo, options: ExportOptions, storage: Storage, runtime: RuntimeOut, event: Event) -> bytes:
+    jpeg, raw = _present(photo, "jpeg"), _present(photo, "raw")
+    if not options.redrawn:
+        if jpeg:
+            return storage.read(jpeg.path)
         data = storage.read(raw.path)
-        return extract_preview(data, read_metadata_bytes(data).preview_tag)
-    raise HTTPException(404, f"{photo.stem} has no file on the NAS to export")
-
-
-def has_exportable_file(photo: Photo) -> bool:
-    """What _jpeg_bytes accepts: the camera JPEG, or the RAW with the embedded preview. Only files still
-    on the photos volume count (a trashed file's path is gone from the NAS; it's on the trash volume)."""
-    jpeg, raw = photo.file("jpeg"), photo.file("raw")
-    return bool((jpeg and jpeg.state == FileState.present) or (raw and raw.state == FileState.present))
-
-
-def export_jpeg(photo: Photo, target: Target, storage: Storage, runtime: RuntimeOut, event: Event) -> bytes:
-    data = _jpeg_bytes(photo, storage)
-    if target == "full":
-        return data  # untouched: the one copy that keeps the camera's own metadata
-    return render_for_event(open_jpeg(data, REDUCED_EDGE), event, runtime, reduced=True, hidden_mark=event.hidden_mark)
-
-
-@router.get("/photos/{photo_id}/export/{target}", response_class=Response)
-def export_one(
-    target: Target,
-    photo: Photo = Depends(get_live_photo),
-    db: Session = Depends(get_db),
-    storage: Storage = Depends(get_storage),
-    settings: HubSettings = Depends(get_settings),
-):
-    if photo.decision == Decision.reject:
-        raise HTTPException(404, "No such photo")
-    body = export_jpeg(photo, target, storage, effective(db, settings), photo.event)
-    return Response(
-        body, media_type="image/jpeg", headers={"Content-Disposition": f'attachment; filename="{photo.stem}.jpg"'}
+        return extract_tagged_preview(data, read_metadata_bytes(data).preview_tag)
+    edge = REDUCED_EDGE if options.reduce else None
+    img = open_jpeg(storage.read(jpeg.path), edge) if jpeg else open_embedded(storage.read(raw.path), edge)
+    return render_for_event(
+        img, event, runtime, options.reduce, stamp=options.watermark, hidden_mark=options.hidden_mark
     )
+
+
+def _unique(name: str, photo: Photo, used: set[str]) -> str:
+    """A second camera's files can share a name; the photo's id tells them apart."""
+    if name in used:
+        path = PurePosixPath(name)
+        name = str(path.with_name(f"{path.stem}-{photo.id}{path.suffix}"))
+    used.add(name)
+    return name
+
+
+def _entries(photos: list[Photo], options: ExportOptions, storage: Storage, runtime: RuntimeOut, event: Event):
+    """What goes out, in order. A photo with no file of a kind that was asked for has no entry of that kind."""
+    entries: list[Entry] = []
+    used: set[str] = set()
+    for photo in photos:
+        if options.jpeg and (_present(photo, "jpeg") or _present(photo, "raw")):
+            name = _unique(f"{photo.stem}.jpg", photo, used)
+            entries.append((name, partial(_jpeg_bytes, photo, options, storage, runtime, event)))
+        raw = _present(photo, "raw")
+        if options.raw and raw:
+            entries.append((_unique(f"raw/{raw.name}", photo, used), partial(storage.read, raw.path)))
+    return entries
 
 
 class _Sink(io.RawIOBase):
@@ -99,39 +117,29 @@ class _Sink(io.RawIOBase):
         return out
 
 
-def _zip(
-    photos: list[Photo],
-    target: Target,
-    storage: Storage,
-    event: Event,
-    runtime: RuntimeOut,
-) -> Iterator[bytes]:
-    sink, used = _Sink(), set()
-    with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:  # JPEGs don't compress
-        for photo in photos:
-            if not has_exportable_file(photo):
-                continue  # still uploading (rare: the route pre-filtered); a dead photo must not kill the zip
-            name = f"{photo.stem}.jpg" if f"{photo.stem}.jpg" not in used else f"{photo.stem}-{photo.id}.jpg"
-            used.add(name)
-            zf.writestr(name, export_jpeg(photo, target, storage, runtime, event))
-            raw = photo.file("raw")
-            if target == "full" and raw and raw.state == FileState.present:
-                zf.writestr(f"raw/{raw.name}", storage.read(raw.path))  # full-quality zips archive the RAWs
+def _zip(entries: list[Entry]) -> Iterator[bytes]:
+    sink = _Sink()
+    with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:  # JPEGs don't compress, and RAWs barely do
+        for name, make in entries:
+            zf.writestr(name, make())
             yield sink.drain()
     yield sink.drain()
 
 
 @router.get("/events/{event_id}/export", response_class=StreamingResponse)
-def export_many(
-    target: Target,
+def export(
     min_rating: int = 0,
     ids: str = "",
+    options: ExportOptions = Depends(),
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
     storage: Storage = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ):
-    """A zip of the event's photos rated at least `min_rating`, or of the comma-separated `ids`."""
+    """The event's photos rated at least `min_rating`, or the comma-separated `ids`: the one file if that
+    is all there is, else a zip."""
+    if not (options.raw or options.jpeg):
+        raise HTTPException(422, "Choose the RAW, the JPEG or both")
     query = select(Photo).where(Photo.event_id == event.id, Photo.decision != Decision.reject)
     if ids:
         parts = ids.split(",")
@@ -143,14 +151,18 @@ def export_many(
             query.where(Photo.rating >= min_rating).options(selectinload(Photo.files)).order_by(Photo.captured_at)
         )
     )
-    if not photos:
-        raise HTTPException(404, "No photos match")
-    photos = [p for p in photos if has_exportable_file(p)]  # a still-uploading photo must not kill the zip
-    if not photos:
-        raise HTTPException(404, "None of those photos are on the NAS yet — wait for the upload")
-    filename = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{event.name}-{target}").strip("-") + ".zip"
+    entries = _entries(photos, options, storage, effective(db, settings), event)
+    if not entries:
+        # A photo still uploading has no file on the NAS yet, which is also why it can't kill a zip
+        raise HTTPException(404, "Nothing to export: no matching photo has those files on the NAS yet")
+    if len(entries) == 1:
+        name, make = entries[0]
+        name = PurePosixPath(name).name
+        media = "image/jpeg" if name.endswith(".jpg") else "application/octet-stream"
+        return Response(make(), media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    filename = re.sub(r"[^A-Za-z0-9._-]+", "-", event.name).strip("-") + ".zip"
     return StreamingResponse(
-        _zip(photos, target, storage, event, effective(db, settings)),
+        _zip(entries),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
