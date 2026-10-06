@@ -164,6 +164,68 @@
         "title": "Confirmed",
         "type": "object"
       },
+      "Counts": {
+        "properties": {
+          "downloads": {
+            "title": "Downloads",
+            "type": "integer"
+          },
+          "searches": {
+            "title": "Searches",
+            "type": "integer"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          },
+          "visits": {
+            "title": "Visits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visits",
+          "searches",
+          "views",
+          "downloads"
+        ],
+        "title": "Counts",
+        "type": "object"
+      },
+      "DayCounts": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "downloads": {
+            "title": "Downloads",
+            "type": "integer"
+          },
+          "searches": {
+            "title": "Searches",
+            "type": "integer"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          },
+          "visits": {
+            "title": "Visits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visits",
+          "searches",
+          "views",
+          "downloads",
+          "day"
+        ],
+        "title": "DayCounts",
+        "type": "object"
+      },
       "Decision": {
         "description": "Which of a photo's files to keep. Applying a decision moves the others to the trash.",
         "enum": [
@@ -674,6 +736,58 @@
         "title": "EventPatch",
         "type": "object"
       },
+      "EventStats": {
+        "properties": {
+          "browsers": {
+            "items": {
+              "$ref": "#/components/schemas/LabelCount"
+            },
+            "title": "Browsers",
+            "type": "array"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/LabelCount"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayCounts"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "systems": {
+            "items": {
+              "$ref": "#/components/schemas/LabelCount"
+            },
+            "title": "Systems",
+            "type": "array"
+          },
+          "top_photos": {
+            "items": {
+              "$ref": "#/components/schemas/TopPhoto"
+            },
+            "title": "Top Photos",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Counts"
+          }
+        },
+        "required": [
+          "totals",
+          "days",
+          "top_photos",
+          "countries",
+          "systems",
+          "browsers"
+        ],
+        "title": "EventStats",
+        "type": "object"
+      },
       "FileIn": {
         "properties": {
           "kind": {
@@ -814,6 +928,24 @@
           "sha256"
         ],
         "title": "KnownIn",
+        "type": "object"
+      },
+      "LabelCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "count"
+        ],
+        "title": "LabelCount",
         "type": "object"
       },
       "LoginIn": {
@@ -1431,6 +1563,29 @@
           "score"
         ],
         "title": "SharePhoto",
+        "type": "object"
+      },
+      "TopPhoto": {
+        "properties": {
+          "downloads": {
+            "title": "Downloads",
+            "type": "integer"
+          },
+          "photo_id": {
+            "title": "Photo Id",
+            "type": "integer"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "photo_id",
+          "views",
+          "downloads"
+        ],
+        "title": "TopPhoto",
         "type": "object"
       },
       "TrashOut": {
@@ -2268,6 +2423,60 @@
         "summary": "Restore Event",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/events/{event_id}/stats": {
+      "get": {
+        "operationId": "event_stats_api_events__event_id__stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 730,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Event Stats",
+        "tags": [
+          "stats"
         ]
       }
     },

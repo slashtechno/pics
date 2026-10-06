@@ -31,6 +31,8 @@ from pics.hub.security.routes import router as security_router
 from pics.hub.settings.routes import router as settings_router
 from pics.hub.share.portfolio import discoverable_router, profile_router
 from pics.hub.share.routes import router as share_router
+from pics.hub.stats.log import Stats
+from pics.hub.stats.routes import router as stats_router
 from pics.hub.trash.galleries import router as galleries_router
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
@@ -66,6 +68,8 @@ def create_app(
     app.state.previews = Previews(settings.data_dir)
     app.state.security = SecurityLog(sessions, settings.alert_urls.split())
     app.state.security.prune()
+    app.state.stats = Stats(sessions)
+    app.state.stats.prune()
     with sessions() as db:
         ensure_canary(db, copyparty_settings.root)
     if start_background:
@@ -86,6 +90,7 @@ def create_app(
         ingest_router,
         trash_router,
         security_router,
+        stats_router,
         settings_router,
         profile_router,
     ):

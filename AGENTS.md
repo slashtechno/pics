@@ -8,6 +8,7 @@ For AI agents, not humans; humans read README.md. Keep this short: one line per 
 - An event's cover is always a photo guests may see, and nothing shared means no cover and no home-page listing. `hub/photos/covers.py` decides, `events/routes.py` and `photos/routes.py` enforce; nothing else touches `cover_photo_id`. See docs/security.md.
 - A guest never sees star ratings and never chooses an order: `hub/photos/order.py` is the only definition of the two orders. Don't add a guest sort control.
 - Owner text reaches a guest page as markup only through `hub/share/notice.py`.
+- Activity counts only ever hold counts: never store an address, cookie, device id or raw user agent in `hub/stats/`, and count through `Stats` only. See docs/security.md.
 - Limits live only in `hub/ratelimit.py` (`limited(path)`), only on calls that do work, never on reads; a refusal carries `Retry-After`. See docs/security.md.
 - Owner routes go on the `owner` router in `hub/app.py`; the only public paths are `PUBLIC_API_PREFIXES`. `create_guest_app` lists what the tunnel-facing surface mounts and must never gain an owner or login route. Enforced by `test_every_non_public_route_requires_login`, `test_every_route_on_the_guest_surface_is_a_public_one` and `test_the_guest_surface_has_no_owner_routes`.
 - The database is disposable: everything in it is re-derivable by `pics reindex` or is access state that fails safe (private). Runtime settings store only overrides of the config; never put secrets in the database. See docs/architecture.md.

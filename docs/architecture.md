@@ -32,7 +32,7 @@ The backend is one Python package (FastAPI) because face recognition, OCR and RA
 
 ## The database is disposable
 
-The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `pics reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. The hub snapshots the database daily ([deploy.md](deploy.md#backups)), which keeps decisions and sharing. Sharing is never inferred from folders, so moving a folder can't publish anything.
+The NAS folders are the truth for which photos exist. The database adds caches (analysis, previews, hashes) and access state (decisions, ratings, who sees what). If it's lost, `pics reindex` rebuilds events and analysis from the folders, and every photo comes back undecided and **unshared**: losing the database can make photos private, never public. Activity counts ([security.md](security.md#activity-counts)) are the one exception: they can't be rebuilt, so only the snapshot keeps them. The hub snapshots the database daily ([deploy.md](deploy.md#backups)), which keeps decisions and sharing. Sharing is never inferred from folders, so moving a folder can't publish anything.
 
 The Settings page's values (watermark text, artist, trash/snapshot days) are deliberately shaped to survive this too: the `runtime_settings` table stores only overrides of the deploy-time config, every column nullable, so a restore that loses the row reverts to the config rather than losing a setting. Nothing secret goes in the database on purpose — alert webhooks and the watermark file stay deploy-time, or a lost database would silence security alerts.
 
@@ -58,9 +58,10 @@ One folder per feature, with its routes, models and logic together. Removing a f
 | Folder | Job |
 |---|---|
 | `server/src/pics/analysis/` | Faces, jersey numbers, bursts, exposure, metadata, RAW previews. Shared by the importer and the hub (selfie search). |
+| `server/src/pics/hub/stats/` | Anonymous activity counters: `log.py` writes them (one call per thing counted), `visitor.py` and `geo.py` turn a visit into coarse labels, `routes.py` is the owner's Activity data. |
 | `server/src/pics/importer/` | The importer app, the per-photo pipeline, `pics reindex`. |
 | `server/src/pics/storage/` | Where photos are kept, behind one interface ([storage.md](storage.md)). Nothing else talks to a backend. |
-| `server/src/pics/hub/` | The hub: `app.py` builds the owner app and the guest app; one folder per feature below it (`events`, `photos`, `ingest`, `trash`, `export`, `share`, `security`, `settings`), plus `auth.py`, `ratelimit.py`, `backup.py`, `db.py`, `deps.py`, `previews.py`. |
+| `server/src/pics/hub/` | The hub: `app.py` builds the owner app and the guest app; one folder per feature below it (`events`, `photos`, `ingest`, `trash`, `export`, `share`, `security`, `stats`, `settings`), plus `auth.py`, `ratelimit.py`, `backup.py`, `db.py`, `deps.py`, `previews.py`. |
 | `server/src/pics/cli.py` | The `pics` commands: one function per command, declared in one table. |
 | `server/src/pics/config.py` | Every setting, read from the file and the environment ([config.md](config.md) is generated from it). |
 | `server/db/migrations/` | dbmate SQL, up and down. |

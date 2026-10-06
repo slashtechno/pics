@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from pics.analysis import faces as face_model
 from pics.analysis.preview import open_embedded, open_jpeg
 from pics.config import HubSettings
-from pics.hub.deps import get_db, get_previews, get_security_log, get_settings, get_storage
+from pics.hub.deps import get_db, get_previews, get_security_log, get_settings, get_stats, get_storage
 from pics.hub.events.models import Event
 from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
 from pics.hub.photos.order import CAPTURE_ORDER, arrange
@@ -32,6 +32,7 @@ from pics.hub.share import access
 from pics.hub.share.access import public_event, public_photo, visible
 from pics.hub.share.notice import notice_html
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
+from pics.hub.stats.log import Stats
 from pics.storage import Storage
 
 router = APIRouter(prefix="/share/{address}", tags=["share"])
@@ -74,7 +75,13 @@ def _result(photos: list[Photo], secret: str, scores: dict[int, float] | None = 
 
 
 @router.get("")
-def event_info(event: Event = Depends(shared_event), db: Session = Depends(get_db)) -> EventInfo:
+def event_info(
+    request: Request,
+    event: Event = Depends(shared_event),
+    db: Session = Depends(get_db),
+    stats: Stats = Depends(get_stats),
+) -> EventInfo:
+    stats.visit(request, event.id)
     count = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
     numbers = db.scalar(
         select(func.count()).select_from(PhotoNumber).join(Photo).where(Photo.event_id == event.id, visible())
@@ -128,6 +135,7 @@ async def search_selfie(
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
     security: SecurityLog = Depends(get_security_log),
+    stats: Stats = Depends(get_stats),
 ) -> SearchResult:
     data = await selfie.read(MAX_SELFIE_BYTES + 1)
     if len(data) > MAX_SELFIE_BYTES:
@@ -151,6 +159,7 @@ async def search_selfie(
     ranked = sorted(best, key=lambda pid: -best[pid])[:MAX_RESULTS]
     photos = {p.id: p for p in db.scalars(select(Photo).where(Photo.id.in_(ranked)))}
     security.record("selfie_search", request.state.client_ip, f"event {event.id}: {len(ranked)} matches")
+    stats.record(event.id, "search", "selfie")
     return _result([photos[pid] for pid in ranked], settings.secret_key, best)
 
 
@@ -162,6 +171,7 @@ def search_number(
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
     security: SecurityLog = Depends(get_security_log),
+    stats: Stats = Depends(get_stats),
 ) -> SearchResult:
     photos = db.scalars(
         select(Photo)
@@ -173,6 +183,7 @@ def search_number(
     security.record(
         "number_search", request.state.client_ip, f"event {event.id}: #{number.strip()[:5]}, {len(photos)} matches"
     )
+    stats.record(event.id, "search", "number")
     return _result(list(photos), settings.secret_key)
 
 
@@ -199,6 +210,7 @@ def photo_image(
     previews: Previews = Depends(get_previews),
     storage: Storage = Depends(get_storage),
     security: SecurityLog = Depends(get_security_log),
+    stats: Stats = Depends(get_stats),
 ):
     ip = request.state.client_ip  # the download variant is rate-limited by hub/ratelimit.py
     photo = public_photo(db, security, ip, settings.secret_key, event, photo_token)
@@ -214,6 +226,7 @@ def photo_image(
         reduced,
         hidden_mark=variant == "download" and event.hidden_mark,
     )
+    stats.record(event.id, variant, photo_id=photo.id)  # "view" or "download"; a grid loads every thumbnail, so those aren't counted
     if variant == "download":
         security.record("download", ip, f"event {event.id}, photo {photo.id}")
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'

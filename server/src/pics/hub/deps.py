@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from pics.config import HubSettings
 from pics.hub.previews import Previews
 from pics.hub.security.log import SecurityLog
+from pics.hub.stats.log import Stats
 from pics.storage import Storage
 
 
@@ -25,6 +26,10 @@ def get_previews(request: Request) -> Previews:
 
 def get_security_log(request: Request) -> SecurityLog:
     return request.app.state.security
+
+
+def get_stats(request: Request) -> Stats:
+    return request.app.state.stats
 
 
 def get_db(request: Request) -> Iterator[Session]:

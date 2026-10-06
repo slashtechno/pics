@@ -1,6 +1,8 @@
 <script lang="ts">
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import ExportDialog from '$lib/export/ExportDialog.svelte';
 	import type { EventOut } from '$lib/events/api';
 	import SharePanel from '$lib/events/SharePanel.svelte';
@@ -22,6 +24,7 @@
 		{/if}
 	{/snippet}
 	{#snippet actions()}
+		<Button variant="ghost" href="/events/{event.id}/activity"><ChartColumn />Activity</Button>
 		<ExportDialog {event} {cull} />
 		<SharePanel bind:event sharedCount={cull.photos.filter(isVisibleToGuests).length} total={cull.photos.length} />
 		<ApplyPanel {cull} />
