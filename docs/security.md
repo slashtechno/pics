@@ -73,7 +73,7 @@ Every event below is listed on the Security page. These also push an alert throu
 | Failed logins | 5 within 15 minutes |
 | Link guessing | 30 invalid share or photo links within an hour |
 
-Heavy guest downloads are recorded but don't alert, since bulk downloads are what a shared gallery is for.
+Heavy guest downloads are recorded but don't alert, since bulk downloads are what a shared gallery is for. Each download line names the event and the photo's file name (`event 3 "Spring Meet", photo 78 (IMG_1234)`), so you can find it without a database lookup.
 
 The canary is one decoy event with a live-looking share link that is never shown or handed out. Anyone who opens it read the database or a backup of it. It is hidden from your event list.
 

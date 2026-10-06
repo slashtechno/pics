@@ -1,7 +1,7 @@
 """The one place that decides what a stranger may see: `private` shows nothing to anyone (even with a
 valid link); `link` shows the shared photos to whoever holds the address or an alias; `discoverable` is
 `link` plus a listing on the home page. A guest sees a photo only if it is shared and not rejected.
-Photos are addressed by signed token, never by their sequential id. Rationale: docs/security.md.
+Photos are addressed by signed token, so a stranger can't walk from one photo to the next by counting ids. Rationale: docs/security.md.
 """
 
 from fastapi import HTTPException

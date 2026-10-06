@@ -228,6 +228,6 @@ def photo_image(
     )
     stats.record(event.id, variant, photo_id=photo.id)  # "view" or "download"; a grid loads every thumbnail, so those aren't counted
     if variant == "download":
-        security.record("download", ip, f"event {event.id}, photo {photo.id}")
+        security.record("download", ip, f'event {event.id} "{event.name}", photo {photo.id} ({photo.stem})')
         headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'
     return Response(body, media_type="image/jpeg", headers=headers)

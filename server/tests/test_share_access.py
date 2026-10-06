@@ -186,3 +186,14 @@ def test_a_link_to_a_photo_dies_when_the_photo_stops_being_shared(hub, anon, eve
     hub.patch(f"/api/photos/{rejected}", json={"decision": "reject"})
     assert anon.get(f"/api/share/{address}/gallery").json()["photos"] == []
     assert all(statuses(t) == [404, 404, 404] for t in tokens)
+
+
+def test_a_download_is_logged_with_the_event_and_the_file_name(hub, anon, event, storage, tmp_path):
+    """So the Security page can say which event and photo it was without a database lookup."""
+    pid = register(hub, event["id"], stem="IMG_0042", kinds=("jpeg",), shared=True)
+    store(hub, storage, tmp_path, event, pid)
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
+    token = anon.get(f"/api/share/{address}/gallery").json()["photos"][0]["token"]
+    assert anon.get(f"/api/share/{address}/photos/{token}/download").status_code == 200
+    (logged,) = [e for e in hub.get("/api/security/events").json() if e["kind"] == "download"]
+    assert logged["detail"] == f'event {event["id"]} "{event["name"]}", photo {pid} (IMG_0042)'

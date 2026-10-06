@@ -8,13 +8,13 @@
 	import { notify } from '$lib/toast';
 	import { photoUrl, savePhoto, type SharePhoto } from './api';
 
-	let { token, photo = $bindable() }: { token: string; photo: SharePhoto | null } = $props();
+	let { address, photo = $bindable() }: { address: string; photo: SharePhoto | null } = $props();
 	const download = guard();
 
 	async function save() {
 		if (!photo || !download.press()) return;
 		try {
-			await savePhoto(token, photo.token);
+			await savePhoto(address, photo.token);
 		} catch (e) {
 			notify('error', errorMessage(e)); // "Too many downloads — try again in about 12s."
 		}
@@ -26,7 +26,7 @@
 	<Dialog.Content class="dark bg-stage text-stage-foreground sm:max-w-3xl">
 		<Dialog.Header><Dialog.Title>Your photo</Dialog.Title></Dialog.Header>
 		{#if photo}
-			<div class="h-[65dvh]"><PhotoImage src={photoUrl(token, photo.token, 'view')} alt="Full view" fit="contain" lazy={false} /></div>
+			<div class="h-[65dvh]"><PhotoImage src={photoUrl(address, photo.token, 'view')} alt="Full view" fit="contain" lazy={false} /></div>
 		{/if}
 		<Dialog.Footer>
 			{#if photo}

@@ -3,4 +3,4 @@
 	import SharePage from '$lib/share/SharePage.svelte';
 </script>
 
-<SharePage token={page.params.token!} />
+<SharePage address={page.params.address!} />

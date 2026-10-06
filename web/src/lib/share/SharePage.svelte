@@ -21,7 +21,7 @@
 	import ResultsGrid from './ResultsGrid.svelte';
 	import SelfieSearch from './SelfieSearch.svelte';
 
-	let { token }: { token: string } = $props();
+	let { address }: { address: string } = $props();
 
 	let info = $state<EventInfo | null>(null);
 	let broken = $state('');
@@ -35,10 +35,10 @@
 	let lastSearch = $state<'selfie' | 'number'>('selfie');
 
 	$effect(() => {
-		eventInfo(token).then(
+		eventInfo(address).then(
 			(i) => {
 				info = i;
-				if (i.gallery) gallery(token).then((g) => (all = g.photos), (e) => (galleryError = errorMessage(e)));
+				if (i.gallery) gallery(address).then((g) => (all = g.photos), (e) => (galleryError = errorMessage(e)));
 			},
 			(e) => (broken = errorMessage(e))
 		);
@@ -93,10 +93,10 @@
 			<Card.Root class="mx-auto w-full max-w-md">
 				{#if !info.gallery}<Card.Header><Card.Title class="text-center text-base">Find photos of you</Card.Title></Card.Header>{/if}
 				<Card.Content class="grid gap-4">
-					<SelfieSearch busy={searching} onsearch={(f) => search('selfie', () => searchSelfie(token, f))} />
+					<SelfieSearch busy={searching} onsearch={(f) => search('selfie', () => searchSelfie(address, f))} />
 					{#if info.has_numbers}
 						<OrDivider />
-						<NumberSearch busy={searching} onsearch={(n) => search('number', () => searchNumber(token, n))} />
+						<NumberSearch busy={searching} onsearch={(n) => search('number', () => searchNumber(address, n))} />
 					{/if}
 				</Card.Content>
 			</Card.Root>
@@ -112,7 +112,7 @@
 			<section class="grid gap-3" in:rise>
 				{#if results.length}
 					<p class="text-center text-sm">Found {results.length}. Tap one to view and download.</p>
-					<ResultsGrid {token} photos={results} onopen={(p) => (open = p)} />
+					<ResultsGrid {address} photos={results} onopen={(p) => (open = p)} />
 				{:else}
 					<div class="mx-auto w-full max-w-md">
 						<EmptyState title="No photos found" icon={SearchX}>
@@ -130,11 +130,11 @@
 		{#if info.gallery && all?.length}
 			<section class="grid gap-3">
 				<h2 class="text-lg font-semibold">Browse all photos</h2>
-				<ResultsGrid {token} photos={all} onopen={(p) => (open = p)} />
+				<ResultsGrid {address} photos={all} onopen={(p) => (open = p)} />
 			</section>
 		{/if}
 	{/if}
 </PageShell>
 <ProfileFooter />
 
-<PhotoViewer {token} bind:photo={open} />
+<PhotoViewer {address} bind:photo={open} />

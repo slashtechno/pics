@@ -12,24 +12,24 @@ import type { DiscoverableEvent, EventInfo, ProfileOut, SharePhoto } from '$lib/
 
 export type { DiscoverableEvent, EventInfo, ProfileOut, SharePhoto };
 
-export const eventInfo = (token: string) =>
-	eventInfoApiShareAddressGet({ path: { address: token }, throwOnError: true });
-export const searchSelfie = (token: string, selfie: File) =>
-	searchSelfieApiShareAddressSearchSelfiePost({ path: { address: token }, body: { selfie }, throwOnError: true });
-export const searchNumber = (token: string, number: string) =>
-	searchNumberApiShareAddressSearchNumberNumberGet({ path: { address: token, number }, throwOnError: true });
+export const eventInfo = (address: string) =>
+	eventInfoApiShareAddressGet({ path: { address }, throwOnError: true });
+export const searchSelfie = (address: string, selfie: File) =>
+	searchSelfieApiShareAddressSearchSelfiePost({ path: { address }, body: { selfie }, throwOnError: true });
+export const searchNumber = (address: string, number: string) =>
+	searchNumberApiShareAddressSearchNumberNumberGet({ path: { address, number }, throwOnError: true });
 
-export const gallery = (token: string) =>
-	galleryApiShareAddressGalleryGet({ path: { address: token }, throwOnError: true });
+export const gallery = (address: string) =>
+	galleryApiShareAddressGalleryGet({ path: { address }, throwOnError: true });
 
-export const photoUrl = (token: string, photo: string, variant: 'thumb' | 'view' | 'download') =>
-	`/api/share/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/${variant}`;
+export const photoUrl = (address: string, photo: string, variant: 'thumb' | 'view' | 'download') =>
+	`/api/share/${encodeURIComponent(address)}/photos/${encodeURIComponent(photo)}/${variant}`;
 
 /** Save one photo. Fetched rather than handed to a plain link, because a link has no one to tell: the
  *  hub's only refusal on a download is a rate limit, and `<a download>` would quietly save that error
  *  as a file. Throws `ApiError`, so the page can say the hub's own words instead. */
-export async function savePhoto(token: string, photo: string): Promise<void> {
-	const response = await fetch(photoUrl(token, photo, 'download'));
+export async function savePhoto(address: string, photo: string): Promise<void> {
+	const response = await fetch(photoUrl(address, photo, 'download'));
 	if (!response.ok) {
 		const body = await response.json().catch(() => null);
 		throw new ApiError(response.status, body?.detail ?? `That download didn't go through (${response.status}).`);
@@ -40,7 +40,7 @@ export async function savePhoto(token: string, photo: string): Promise<void> {
 	setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
-/** The portfolio: events the owner made discoverable, no token needed. */
+/** The portfolio: events the owner made discoverable, no link needed. */
 export const discoverable = () =>
 	discoverableEventsApiDiscoverableGet({ throwOnError: true }) as unknown as Promise<DiscoverableEvent[]>;
 
