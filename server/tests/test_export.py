@@ -49,6 +49,18 @@ def test_one_file_comes_bare_and_several_come_zipped(hub, event, storage, tmp_pa
     assert export(hub, event, min_rating=5, ids=str(meh)).status_code == 404
 
 
+def test_an_unrated_photo_counts_as_three_stars_when_filtering(hub, event, storage, tmp_path):
+    unrated = register(hub, event["id"], stem="NONE", sha="n", kinds=("jpeg",))
+    low = register(hub, event["id"], stem="LOW", sha="l", kinds=("jpeg",))
+    for pid in (unrated, low):
+        store(hub, storage, tmp_path, event, pid)
+    hub.patch(f"/api/photos/{unrated}", json={"rating": 0})
+    hub.patch(f"/api/photos/{low}", json={"rating": 2})
+
+    assert export(hub, event, min_rating=3).headers["content-disposition"] == 'attachment; filename="NONE.jpg"'
+    assert export(hub, event, min_rating=4).status_code == 404
+
+
 def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, storage, tmp_path):
     register(hub, event["id"], stem="WAIT", sha="w", kinds=("jpeg",))  # never reported uploaded
     on_nas = register(hub, event["id"], stem="HERE", sha="h", kinds=("jpeg",))

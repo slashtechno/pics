@@ -29,6 +29,9 @@ class FileState(StrEnum):
     deleted = "deleted"  # purged from the trash. The row stays so re-importing the card skips it.
 
 
+UNRATED_STARS = 3  # what a photo nobody rated counts as when ordering and filtering (web/src/lib/stars.ts says the same)
+
+
 class Photo(Base):
     __tablename__ = "photos"
 
@@ -54,6 +57,12 @@ class Photo(Base):
     )
     faces: Mapped[list["Face"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
     numbers: Mapped[list["PhotoNumber"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+
+    @property
+    def stars(self) -> int:
+        """The rating to order and filter by: an unrated photo counts as UNRATED_STARS, so the ones you
+        passed over sit in the middle instead of below everything. What the screen shows stays `rating`."""
+        return self.rating or UNRATED_STARS
 
     def file(self, kind: str) -> "PhotoFile | None":
         """The photo's JPEG or RAW, unless it never existed or was purged from the trash."""

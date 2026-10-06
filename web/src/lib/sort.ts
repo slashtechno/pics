@@ -5,6 +5,6 @@
 export type Sort = 'best' | 'time';
 
 export const SORTS = [
-	{ value: 'best', label: 'Best first', hint: 'stars, then as shot' },
+	{ value: 'best', label: 'Best first', hint: 'stars (unrated = 3), then as shot' },
 	{ value: 'time', label: 'Capture order', hint: 'as shot' }
 ] as const;

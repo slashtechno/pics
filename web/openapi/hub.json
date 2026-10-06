@@ -2100,7 +2100,7 @@
     },
     "/api/events/{event_id}/export": {
       "get": {
-        "description": "The event's photos rated at least `min_rating`, or the comma-separated `ids`: the one file if that\nis all there is, else a zip.",
+        "description": "The event's photos of at least `min_rating` stars (unrated count as 3), or the comma-separated `ids`: the one file if that\nis all there is, else a zip.",
         "operationId": "export_api_events__event_id__export_get",
         "parameters": [
           {

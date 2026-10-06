@@ -1,6 +1,6 @@
 # Exporting
 
-Owner only; rejected photos are never exported. Code: `hub/export/routes.py`. One Export dialog serves the cull screen's header, the picked-photos bar and the loupe (the `E` key downloads the current photo's camera JPEG without asking). You choose the files, and for the JPEG how it comes out. One file downloads as itself, several as a zip that streams one photo at a time. Where the browser can hand a file to another app (phones, and desktop over https), a single JPEG also gets a Share button beside Download.
+Owner only; rejected photos are never exported. The dialog opens on the picked photos, else the photo under the cursor; "Rated N+ stars" counts a photo you haven't rated as 3 (`Photo.stars`, the same rule the Best-first order uses). Code: `hub/export/routes.py`. One Export dialog serves the cull screen's header, the picked-photos bar and the loupe (the `E` key downloads the current photo's camera JPEG without asking). You choose the files, and for the JPEG how it comes out. One file downloads as itself, several as a zip that streams one photo at a time. Where the browser can hand a file to another app (phones, and desktop over https), a single JPEG also gets a Share button beside Download.
 
 | Choice | You get |
 |---|---|

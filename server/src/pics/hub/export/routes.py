@@ -136,7 +136,7 @@ def export(
     storage: Storage = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
 ):
-    """The event's photos rated at least `min_rating`, or the comma-separated `ids`: the one file if that
+    """The event's photos of at least `min_rating` stars (unrated count as 3), or the comma-separated `ids`: the one file if that
     is all there is, else a zip."""
     if not (options.raw or options.jpeg):
         raise HTTPException(422, "Choose the RAW, the JPEG or both")
@@ -146,11 +146,11 @@ def export(
         if len(parts) > MAX_EXPORT_IDS:
             raise HTTPException(422, f"At most {MAX_EXPORT_IDS} ids per export")
         query = query.where(Photo.id.in_([int(i) for i in parts if re.fullmatch(r"[0-9]{1,18}", i)]))
-    photos = list(
-        db.scalars(
-            query.where(Photo.rating >= min_rating).options(selectinload(Photo.files)).order_by(Photo.captured_at)
-        )
-    )
+    photos = [
+        p
+        for p in db.scalars(query.options(selectinload(Photo.files)).order_by(Photo.captured_at))
+        if p.stars >= min_rating
+    ]
     entries = _entries(photos, options, storage, effective(db, settings), event)
     if not entries:
         # A photo still uploading has no file on the NAS yet, which is also why it can't kill a zip

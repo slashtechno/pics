@@ -137,6 +137,16 @@ def test_the_grid_leads_with_your_stars_and_can_be_asked_for_capture_order(hub, 
     assert stems(sort="best") == ["DSC_3", "DSC_2", "DSC_1"]
 
 
+def test_an_unrated_photo_sorts_as_three_stars(hub, event):
+    """Between the photos you rated above and below 3, in capture order with any real 3."""
+    low, unrated, three, high = (register(hub, event["id"], stem=s, sha=s) for s in ("A_LOW", "B_NONE", "C_THREE", "D_HIGH"))
+    for pid, stars in ((low, 1), (unrated, 0), (three, 3), (high, 4)):
+        hub.patch(f"/api/photos/{pid}", json={"rating": stars})
+    listed = hub.get(f"/api/events/{event['id']}/photos", params={"sort": "best"}).json()
+    assert [p["stem"] for p in listed] == ["D_HIGH", "B_NONE", "C_THREE", "A_LOW"]
+    assert listed[1]["rating"] == 0  # what the screen shows is untouched
+
+
 def test_a_sort_the_server_does_not_know_is_refused(hub, event):
     assert hub.patch(f"/api/events/{event['id']}", json={"sort": "sharpest"}).status_code == 422
     assert hub.patch(f"/api/events/{event['id']}", json={"sort": "time"}).status_code == 200

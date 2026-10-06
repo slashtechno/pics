@@ -13,6 +13,7 @@
 	import type { EventOut } from '$lib/events/api';
 	import { plural } from '$lib/format';
 	import { guard } from '$lib/guard.svelte';
+	import { stars, UNRATED_STARS } from '$lib/stars';
 	import { canExport, exportUrl, fetchExport, onNas, type ExportOptions, type ExportScope } from './api';
 	import ShareFile from './ShareFile.svelte';
 
@@ -21,7 +22,7 @@
 	// Not `disabled` while busy: that drops the link's href before the browser has acted on the click.
 	const download = guard();
 
-	let scope = $state<ExportScope>('rated');
+	let scope = $state<ExportScope>('current');
 	let minRating = $state(3);
 	let raw = $state(false);
 	let jpeg = $state(true);
@@ -49,7 +50,7 @@
 	const candidates = $derived<Record<ExportScope, PhotoOut[]>>({
 		current: cull.current ? [cull.current] : [],
 		selected: cull.selectedPhotos,
-		rated: cull.photos.filter((p) => p.rating >= minRating),
+		rated: cull.photos.filter((p) => stars(p) >= minRating),
 		all: cull.photos
 	});
 	const countOf = (s: ExportScope) => candidates[s].filter((p) => canExport(p, options)).length;
@@ -116,7 +117,12 @@
 				{#if cull.selection.size}
 					<ChoiceCard value="selected" title="The picked photos" trailing={String(countOf('selected'))} />
 				{/if}
-				<ChoiceCard value="rated" title="Rated {minRating}+ stars" trailing={String(countOf('rated'))}>
+				<ChoiceCard
+					value="rated"
+					title="Rated {minRating}+ stars"
+					description={minRating <= UNRATED_STARS ? `Photos you haven't rated count as ${UNRATED_STARS}.` : undefined}
+					trailing={String(countOf('rated'))}
+				>
 					<StarRating size="lg" label="Minimum stars" value={minRating} onchange={(v) => ((minRating = Math.max(1, v)), (scope = 'rated'))} />
 				</ChoiceCard>
 				<ChoiceCard value="all" title="Everything not rejected" trailing={String(countOf('all'))} />

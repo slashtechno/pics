@@ -18,7 +18,7 @@ Within a visible event, a guest sees a photo only if you marked it Shared (rejec
 |---|---|
 | A cover is always a photo guests may see. The cull screen refuses an unshared one, and unsharing or rejecting the cover hands the choice back to the event. | `hub/photos/covers.py` decides; `events/routes.py` and `photos/routes.py` enforce |
 | An event with nothing shared has no cover and isn't listed on the home page. | `hub/photos/covers.py`, `hub/share/portfolio.py` |
-| Photos come in an order you choose per event: your stars first, then capture time, or plain capture order. A guest never sees the ratings and can't change the order. The order is applied in Python, not SQL, because a burst is one tile. | `hub/photos/order.py` |
+| Photos come in an order you choose per event: your stars first (a photo you haven't rated counts as 3), then capture time, or plain capture order. A guest never sees the ratings and can't change the order. The order is applied in Python, not SQL, because a burst is one tile. | `hub/photos/order.py` |
 | The notice is the one piece of your text a guest page draws as markup. Markdown is parsed with raw HTML off, then only paragraphs, line breaks, bold, italic and http/https/mailto links survive. A tag you type shows as text. | `hub/share/notice.py` |
 
 ## What a download carries

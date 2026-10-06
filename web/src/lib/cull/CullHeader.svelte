@@ -25,7 +25,11 @@
 	{/snippet}
 	{#snippet actions()}
 		<Button variant="ghost" href="/events/{event.id}/activity"><ChartColumn />Activity</Button>
-		<Button variant="outline" onclick={() => (cull.exportScope = cull.selection.size ? 'selected' : 'rated')}>
+		<!-- The smallest thing you could mean: the picked photos, else the one under the cursor -->
+		<Button
+			variant="outline"
+			onclick={() => (cull.exportScope = cull.selection.size ? 'selected' : cull.current ? 'current' : 'rated')}
+		>
 			<Download />Export
 		</Button>
 		<SharePanel bind:event sharedCount={cull.photos.filter(isVisibleToGuests).length} total={cull.photos.length} />
