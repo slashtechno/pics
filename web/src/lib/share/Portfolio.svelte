@@ -1,16 +1,14 @@
 <script lang="ts">
 	import { day } from '$lib/format';
-	import { discoverable, photoUrl, profile, type DiscoverableEvent, type ProfileOut } from './api';
+	import { discoverable, photoUrl, type DiscoverableEvent } from './api';
+	import ProfileFooter from './ProfileFooter.svelte';
 
 	// The public home page: the owner's discoverable events, covers first. Minimal on purpose.
 	let events = $state<DiscoverableEvent[] | null>(null);
 	let error = $state(false);
-	let who = $state<ProfileOut | null>(null);
 
 	$effect(() => {
 		discoverable().then((e) => (events = e), () => (error = true));
-		// The footer links are optional: without the profile the footer is just absent.
-		profile().then((a) => (who = a), () => {});
 	});
 </script>
 
@@ -43,13 +41,4 @@
 	{/if}
 </div>
 
-{#if who?.website || who?.instagram}
-	<footer class="flex items-center justify-center gap-5 border-t border-border/50 px-4 pb-10 pt-8 text-sm text-muted-foreground">
-		{#if who?.website}
-			<a href={who.website.url} rel="noopener" class="hover:text-foreground hover:underline">{who.website.display}</a>
-		{/if}
-		{#if who?.instagram}
-			<a href={who.instagram.url} rel="noopener" class="hover:text-foreground hover:underline">{who.instagram.display}</a>
-		{/if}
-	</footer>
-{/if}
+<ProfileFooter />

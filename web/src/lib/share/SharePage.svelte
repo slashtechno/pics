@@ -17,6 +17,7 @@
 	import { eventInfo, gallery, searchNumber, searchSelfie, type EventInfo, type SharePhoto } from './api';
 	import NumberSearch from './NumberSearch.svelte';
 	import PhotoViewer from './PhotoViewer.svelte';
+	import ProfileFooter from './ProfileFooter.svelte';
 	import ResultsGrid from './ResultsGrid.svelte';
 	import SelfieSearch from './SelfieSearch.svelte';
 
@@ -134,5 +135,6 @@
 		{/if}
 	{/if}
 </PageShell>
+<ProfileFooter />
 
 <PhotoViewer {token} bind:photo={open} />
