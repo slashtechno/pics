@@ -81,6 +81,17 @@ def test_searches_are_counted(hub, event, shared_event, tunnel):
     assert stats(hub, event)["totals"]["searches"] == 1
 
 
+def test_a_visit_whose_labels_cannot_be_read_still_loads(hub, event, shared_event, tunnel, monkeypatch):
+    address, _, _ = shared_event
+
+    def boom(request):
+        raise RuntimeError("bad user agent")
+
+    monkeypatch.setattr("pics.hub.stats.visitor.labels", boom)
+    assert tunnel.get(f"/api/share/{address}", headers=TUNNEL).status_code == 200
+    assert stats(hub, event)["totals"]["visits"] == 0
+
+
 def test_a_failing_counter_does_not_fail_the_request(hub, event, shared_event, tunnel, monkeypatch):
     address, _, _ = shared_event
 

@@ -53,6 +53,7 @@ class EventInfo(BaseModel):
 
 class SharePhoto(BaseModel):
     id: int  # names the photo in a permalink (?photo=); it opens nothing the gallery list doesn't already show
+    stem: str  # the camera's file name, which a guest already gets when they save the photo
     token: str
     score: float | None  # face similarity, when found by selfie
 
@@ -70,7 +71,9 @@ def shared_event(
 def _result(photos: list[Photo], secret: str, scores: dict[int, float] | None = None) -> SearchResult:
     return SearchResult(
         photos=[
-            SharePhoto(id=p.id, token=access.photo_token(secret, p), score=round(scores[p.id], 3) if scores else None)
+            SharePhoto(
+                id=p.id, stem=p.stem, token=access.photo_token(secret, p), score=round(scores[p.id], 3) if scores else None
+            )
             for p in photos
         ]
     )

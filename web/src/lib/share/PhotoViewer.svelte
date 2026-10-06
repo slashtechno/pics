@@ -38,7 +38,7 @@
 <!-- Public page: only this viewer's own download, never the owner's export -->
 <Dialog.Root open={photo !== null} onOpenChange={(o) => !o && (photo = null)}>
 	<Dialog.Content class="dark bg-stage text-stage-foreground sm:max-w-3xl">
-		<Dialog.Header><Dialog.Title>Your photo</Dialog.Title></Dialog.Header>
+		<Dialog.Header><Dialog.Title>{photo?.stem ?? 'Photo'}</Dialog.Title></Dialog.Header>
 		{#if photo}
 			<div class="h-[65dvh]"><PhotoImage src={photoUrl(address, photo.token, 'view')} alt="Full view" fit="contain" lazy={false} /></div>
 		{/if}

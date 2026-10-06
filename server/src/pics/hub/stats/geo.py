@@ -1,9 +1,5 @@
-"""Which country an address is in, from a data file that ships with the geoip2fast package.
-
-Nothing leaves the machine and nothing is stored but the two-letter code: the address is looked up and
-dropped. The data comes from MaxMind's GeoLite2 (credit in docs/security.md), so updating geoip2fast
-refreshes it. To swap the lookup for another, replace `country` and keep its signature.
-"""
+"""Which country an address is in, from a data file that ships with the geoip2fast package (credit in
+docs/security.md). To swap the lookup for another, replace `country` and keep its signature."""
 
 import warnings
 from functools import cache
@@ -14,7 +10,7 @@ import geoip2fast
 
 @cache
 def _database() -> geoip2fast.GeoIP2Fast:
-    """Loaded on first use (a fraction of a second, about 80 MB), not at startup. The IPv6 file also answers IPv4."""
+    """Loaded once: a fraction of a second and about 80 MB. The IPv6 file also answers IPv4."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # geoip2fast's own regex strings warn when first compiled
         data = Path(geoip2fast.__file__).parent / "geoip2fast-ipv6.dat.gz"

@@ -2,6 +2,7 @@
 best-effort, on its own database session, and an error is logged and dropped."""
 
 import logging
+from collections.abc import Callable
 from datetime import date, timedelta
 
 from fastapi import Request
@@ -13,6 +14,7 @@ from pics.hub.stats import visitor
 from pics.hub.stats.models import Stat
 
 log = logging.getLogger(__name__)
+Row = tuple[int, int, str, str]  # event id, photo id (0: the whole event), kind, label
 RETENTION_DAYS = 730
 
 # What the Activity panel adds up per day, and what it breaks a visit down by.
@@ -25,21 +27,24 @@ class Stats:
         self._sessions = sessions
 
     def record(self, event_id: int, kind: str, label: str = "", photo_id: int = 0) -> None:
-        self._write([(event_id, photo_id, kind, label)])
+        self._write(lambda: [(event_id, photo_id, kind, label)])
 
     def visit(self, request: Request, event_id: int) -> None:
         """One person opening the event: the visit itself, plus where from and on what."""
-        rows = [(event_id, 0, "visit", "")]
-        rows += [(event_id, 0, kind, label) for kind, label in visitor.labels(request).items()]
-        self._write(rows)
+        self._write(
+            lambda: [(event_id, 0, "visit", "")]
+            + [(event_id, 0, kind, label) for kind, label in visitor.labels(request).items()]
+        )
 
     def prune(self) -> None:
         with self._sessions() as db:
             db.execute(delete(Stat).where(Stat.day < date.today() - timedelta(days=RETENTION_DAYS)))
             db.commit()
 
-    def _write(self, rows: list[tuple[int, int, str, str]]) -> None:
+    def _write(self, make_rows: Callable[[], list[Row]]) -> None:
+        """`make_rows` runs inside the guard too: working out the labels can fail like the write can."""
         try:
+            rows = make_rows()
             with self._sessions() as db:
                 for event_id, photo_id, kind, label in rows:
                     _bump(db, event_id, photo_id, kind, label)

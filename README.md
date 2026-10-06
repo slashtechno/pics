@@ -45,6 +45,6 @@ For frontend work, `bun run dev` in `web/` serves the pages with live reload aga
 | [importing.md](docs/importing.md) | Analysis: faces, numbers, bursts, exposure, RAW previews | `analysis/`, `importer/` |
 | [web.md](docs/web.md) | The web app: stack, theme, adding components | `web/src/` |
 | [export.md](docs/export.md) | Downloads and exports | `hub/export/` |
-| [security.md](docs/security.md) | Who can see what, what a download carries, rate limits, alerts, canary | `hub/auth.py`, `hub/ratelimit.py`, `hub/share/`, `hub/security/`, `hub/photos/covers.py`, `hub/photos/order.py` |
+| [security.md](docs/security.md) | Who can see what, what a download carries, rate limits, alerts, canary | `hub/auth.py`, `hub/ratelimit.py`, `hub/share/`, `hub/security/`, `hub/stats/`, `hub/photos/covers.py`, `hub/photos/order.py` |
 | [deploy.md](docs/deploy.md) | Running the hub, ports, backups, recovery | `Dockerfile` |
 | [config.md](docs/config.md) | Every setting (generated) | `config.py` |

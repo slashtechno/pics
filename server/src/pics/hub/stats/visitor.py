@@ -1,8 +1,5 @@
-"""What a visit says about the visitor, kept as coarse labels: a country, an operating system, a browser.
-
-Nothing here keeps the address or the user-agent string. geo.py turns the address into a country and
-ua-parser turns the user-agent into a family name ("iOS", "Instagram"); only those names are stored.
-"""
+"""What a visit says about the visitor, as coarse labels: a country, an operating system, a browser.
+Neither the address nor the user-agent string is kept."""
 
 from fastapi import Request
 from ua_parser import parse
