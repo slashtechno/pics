@@ -18,6 +18,7 @@
 
 	// Opened by setting `cull.exportScope` (the header, the picked-photos bar and the loupe all do).
 	let { event, cull }: { event: EventOut; cull: Cull } = $props();
+	// Not `disabled` while busy: that drops the link's href before the browser has acted on the click.
 	const download = guard();
 
 	let scope = $state<ExportScope>('rated');
@@ -133,10 +134,10 @@
 			{/if}
 			<Button
 				{href}
-				download
-				disabled={files === 0 || download.busy}
+				download=""
+				disabled={files === 0}
 				aria-busy={download.busy}
-				onclick={(e) => (!download.press() ? e.preventDefault() : close())}
+				onclick={(e) => (!download.press() ? e.preventDefault() : setTimeout(close))}
 			>
 				<Download />{files === 1 ? 'Download' : 'Download zip'}{files ? ` (${plural(files, 'file')})` : ''}
 			</Button>
