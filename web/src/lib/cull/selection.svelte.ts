@@ -1,5 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
-import { entryPhoto, type Entry } from './entries';
+import { entryPhoto, photosOf, type Entry } from './entries';
+import { idsInRange, rangeBounds } from './range';
 import type { PhotoOut } from './api';
 
 /** What the selection reads from the cull screen; getters, so it always sees the current values. */
@@ -14,6 +15,8 @@ export type SelectionView = {
 export class Selection {
 	private view!: SelectionView;
 	anchor = $state<number | null>(null); // last plain click: where a shift-click range grows from
+	/** What was picked before the current range began: Shift+click or Shift+arrows re-draw the range on top of it, so Shift+← can shrink what Shift+→ grew. */
+	private base = new Set<number>();
 	picking = $state(false);
 	ids = new SvelteSet<number>(); // photo ids picked by hand, while `picking` is on
 	photos = $derived(this.view.photos().filter((p) => this.ids.has(p.id)));
@@ -26,7 +29,22 @@ export class Selection {
 		this.picking = true;
 		const here = this.view.entries().find((e) => entryPhoto(e).id === this.view.cursor());
 		if (here) for (const p of photosOf(here)) this.ids.add(p.id);
-		this.anchor = this.view.cursor();
+		this.setAnchor(this.view.cursor());
+	}
+
+	/** A new plain starting point for ranges: whatever is picked now stays picked under them. */
+	setAnchor(id: number | null) {
+		this.anchor = id;
+		this.base = new Set(this.ids);
+	}
+
+	/** For Shift+arrow: moving the cursor resets the anchor (a plain move), which a range being extended must survive. */
+	keepRange() {
+		const { anchor, base } = this;
+		return () => {
+			this.anchor = anchor;
+			this.base = base;
+		};
 	}
 
 	/** A click on a tile, in the sense the tile has: in pick mode or with cmd/ctrl it takes the whole
@@ -40,45 +58,52 @@ export class Selection {
 			if (all) this.ids.delete(p.id);
 			else this.ids.add(p.id);
 		}
-		this.anchor = entryPhoto(entry).id;
+		this.setAnchor(entryPhoto(entry).id);
 	}
 
-	/** Shift-click: everything between the anchor and `id` in the order on screen, added to the set. */
+	/** Shift-click or Shift+arrows: what was picked before the range began, plus everything between the anchor and `id` in the order on screen. */
 	extendTo(id: number) {
-		const order = this.view.order();
-		const a = this.anchor === null ? -1 : order.indexOf(this.anchor);
-		const b = order.indexOf(id);
-		if (a < 0 || b < 0) {
+		this.picking = true;
+		const bounds = rangeBounds(this.view.order(), this.anchor, id);
+		if (!bounds) {
 			// One end is off screen (the filter changed under us): take the tile we were given.
-			this.picking = true;
 			this.ids.add(id);
-			this.anchor = id;
+			this.setAnchor(id);
 			return;
 		}
-		this.picking = true;
-		this.addRange(Math.min(a, b), Math.max(a, b));
+		this.ids.clear();
+		for (const keep of this.base) this.ids.add(keep);
+		this.addRange(...bounds);
 	}
 
 	selectAllVisible() {
 		this.picking = true;
 		this.addRange(0, this.view.entries().length - 1);
+		this.base = new Set(this.ids);
+	}
+
+	/** Pick or unpick the tile under the cursor (the P key); the cursor's own burst comes with it. */
+	toggleAt(entry: Entry) {
+		this.pickEntry(entry);
+	}
+
+	/** Drop picked photos that are no longer on screen (a filter hid them, a decision moved them out), so
+	 *  the bar's count and the keys' targets only ever mean what you can see. */
+	keepOnly(visible: PhotoOut[]) {
+		const shown = new Set(visible.map((p) => p.id));
+		for (const id of [...this.ids]) if (!shown.has(id)) this.ids.delete(id);
+		for (const id of [...this.base]) if (!shown.has(id)) this.base.delete(id);
 	}
 
 	stop() {
 		this.picking = false;
 		this.ids.clear();
 		this.anchor = null;
+		this.base = new Set();
 	}
 
 	/** Entries and cursor positions are the same list, so photo positions index entries directly. */
 	private addRange(from: number, to: number) {
-		for (const entry of this.view.entries().slice(from, to + 1))
-			for (const photo of photosOf(entry)) this.ids.add(photo.id);
+		for (const id of idsInRange(this.view.entries(), from, to)) this.ids.add(id);
 	}
-}
-
-/** What an entry stands for: a collapsed burst is all its frames, so a decision applies to the burst
- *  rather than to one frame of it. */
-function photosOf(entry: Entry): PhotoOut[] {
-	return entry.kind === 'burst' ? entry.frames : [entryPhoto(entry)];
 }

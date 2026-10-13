@@ -3,6 +3,9 @@ import { errorMessage } from '$lib/api/client';
 import { notify } from '$lib/toast';
 import { bulkUpdate, listPhotos, updatePhoto, type Decision, type PhotoOut } from './api';
 import { buildEntries, entryPhoto, type Entry } from './entries';
+import { LoadGate } from './load-gate';
+import { restoreSteps, snapshotOf, UndoStack, type Restore, type Snapshot } from './undo';
+import { step, stepGroup } from './navigation';
 import { Selection } from './selection.svelte';
 import { Staging } from './staging.svelte';
 import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
@@ -30,8 +33,9 @@ export class Cull {
 	private staging = new Staging({
 		photos: () => this.photos,
 		current: () => this.current,
-		picked: () => (this.picking && this.selection.size ? this.selectedPhotos : null),
-		share: (targets, shared) => this.change(targets, { shared }, false)
+		picked: () => (this.picking ? this.selectedPhotos : null),
+		share: (targets, shared) => this.change(targets, { shared }, false),
+		asOneStep: (label, photos, run) => this.asOneStep(label, photos, run)
 	});
 	expanded = new SvelteSet<number>(); // burst ids shown frame by frame
 	loupe = $state(false);
@@ -46,7 +50,8 @@ export class Cull {
 	/** Also set by the page: re-read the event. An edit here can change it behind our back — unsharing
 	 *  or rejecting the cover hands it back to the event's own choice, server-side. */
 	onEventEdited: (() => void) | null = null;
-	columns = $state(1); // set by the grid, for ↑/↓
+	/** Set by the grid: the tile one visual row up/down from a photo, by where tiles are on screen. */
+	rowFinder: ((from: number, direction: 1 | -1) => number | null) | null = null;
 	loaded = $state(false);
 	/** The event's own order, set by the page. The switch overrides it for this visit only: which order
 	 *  a gallery opens in is an event setting, not something culling here should quietly rewrite. */
@@ -58,7 +63,14 @@ export class Cull {
 
 	filtered = $derived(this.photos.filter(FILTERS.find((f) => f.id === this.filter)!.test));
 	entries = $derived(buildEntries(this.filtered, this.expanded));
+	/** One id per grid tile: what the grid's arrow keys and shift-ranges walk. A collapsed burst is its cover. */
 	order = $derived(this.entries.map((e) => entryPhoto(e).id));
+	/** One id per photo the filter shows, burst frames included: what the loupe walks, expanded or not. */
+	frameOrder = $derived(this.filtered.map((p) => p.id));
+	/** The list the cursor moves along right now. */
+	navOrder = $derived(this.loupe ? this.frameOrder : this.order);
+	/** The one grid tile Tab lands on (roving tabindex): the cursor's, or the first when the cursor is on a hidden burst frame. */
+	tabStop = $derived(this.cursor !== null && this.order.includes(this.cursor) ? this.cursor : (this.order[0] ?? null));
 	current = $derived(this.photos.find((p) => p.id === this.cursor) ?? null);
 	/** What the "mark undecided as JPEG only" and "share kept" bulk actions would change: the photos the filter shows. */
 	jpegCandidates = $derived(this.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)));
@@ -70,13 +82,20 @@ export class Cull {
 		this.current?.burst_id == null ? [] : this.photos.filter((p) => p.burst_id === this.current!.burst_id)
 	);
 
+	/** Stale or edit-overlapping reads are dropped and re-run; every request that changes photos goes through `gate.edit`. */
+	private gate = new LoadGate(() => void this.load());
+	private undos = new UndoStack();
+
 	async load() {
+		const ticket = this.gate.begin();
 		try {
-			this.photos = await listPhotos(this.eventId, this.sort);
+			const photos = await listPhotos(this.eventId, this.sort);
+			if (!this.gate.accept(ticket)) return;
+			this.photos = photos;
 			this.loaded = true;
-			if (this.cursor === null || !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
+			this.keepCursorListed();
 		} catch (e) {
-			this.fail(e);
+			if (this.gate.isCurrent(ticket)) this.fail(e);
 		}
 	}
 
@@ -88,7 +107,22 @@ export class Cull {
 
 	setFilter(id: FilterId) {
 		this.filter = id;
-		if (this.cursor === null || !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
+		this.pick.keepOnly(this.filtered);
+		this.keepCursorListed();
+	}
+
+	/** After the list changed under the cursor: if it no longer points at a listed photo, take the first. */
+	private keepCursorListed() {
+		if (this.cursor === null || !this.navOrder.includes(this.cursor)) this.cursor = this.navOrder[0] ?? null;
+		this.leaveLoupeIfEmpty();
+	}
+
+	/** Nothing left to look at (the last photo of a filter was decided): don't leave a loupe flagged open
+	 *  with no photo, which would pop up the moment the filter changes again. */
+	private leaveLoupeIfEmpty() {
+		if (this.current) return;
+		this.loupe = false;
+		this.zoom = false;
 	}
 
 	/** Mirror the event's cover fields, so the grid can mark the one that is showing. */
@@ -111,7 +145,7 @@ export class Cull {
 		return this.pick.anchor;
 	}
 	set anchor(id: number | null) {
-		this.pick.anchor = id;
+		this.pick.setAnchor(id);
 	}
 	get selection() {
 		return this.pick.ids;
@@ -124,38 +158,93 @@ export class Cull {
 	}
 	startPicking = () => this.pick.start();
 	pickEntry = (entry: Entry) => this.pick.pickEntry(entry);
-	extendTo = (id: number) => this.pick.extendTo(id);
-	selectAllVisible = () => this.pick.selectAllVisible();
+	/** P: pick or unpick the photo under the cursor (entering pick mode if needed). */
+	togglePickCursor() {
+		const entry = this.entries.find((e) => entryPhoto(e).id === this.cursor);
+		if (entry) this.pick.toggleAt(entry);
+	}
+	selectAllVisible = () => {
+		if (!this.loupe) this.pick.selectAllVisible(); // the loupe shows one photo, never the set
+	};
 	stopPicking = () => this.pick.stop();
 	stageShare = () => this.staging.toggle();
 	discardShare = () => this.staging.discard();
 	applySharing = () => this.staging.apply();
 
-	move(delta: number) {
-		if (!this.order.length) return;
-		const i = this.cursor === null ? -1 : this.order.indexOf(this.cursor);
-		const next = Math.max(0, Math.min(this.order.length - 1, (i < 0 ? 0 : i) + delta));
-		this.cursor = this.order[next];
-		this.anchor = this.cursor; // shift-click ranges from wherever the cursor landed, as in Finder
+	/** Put the cursor on a photo. Every cursor move from outside goes through here (or `move`). */
+	goTo(id: number | null) {
+		this.cursor = id;
+		this.anchor = id; // shift-click ranges from wherever the cursor landed, as in Finder
 		this.zoom = false;
+	}
+
+	move(delta: number) {
+		this.goTo(step(this.navOrder, this.photos, this.cursor, delta));
 	}
 
 	/** In the grid: one row. In the loupe: the next burst or lone photo. */
 	moveRow(delta: number) {
-		if (!this.loupe) return this.move(delta * this.columns);
-		const i = this.order.indexOf(this.cursor ?? -1);
-		const group = (id: number) => this.photos.find((p) => p.id === id)?.burst_id ?? `p${id}`;
-		let j = i;
-		while (j + delta >= 0 && j + delta < this.order.length && group(this.order[j + delta]) === group(this.order[i]))
-			j += delta;
-		this.move(j - i + delta);
+		if (!this.loupe) {
+			const to = this.cursor === null ? null : (this.rowFinder?.(this.cursor, delta < 0 ? -1 : 1) ?? null);
+			return to === null ? undefined : this.goTo(to);
+		}
+		this.goTo(stepGroup(this.frameOrder, this.photos, this.cursor, delta < 0 ? -1 : 1));
+	}
+
+	openLoupe(zoom = false) {
+		if (!this.current || this.picking) return; // picking stays on the wall: the loupe would hide what's in the set
+		this.loupe = true;
+		this.zoom = zoom;
+	}
+
+	/** The only way out of the loupe. The cursor may be on a frame of a collapsed burst, which the grid
+	 *  has no tile for: open the burst so the grid shows where you were. */
+	closeLoupe() {
+		this.loupe = false;
+		this.zoom = false;
+		const burst = this.current?.burst_id;
+		if (burst != null && this.cursor !== null && !this.order.includes(this.cursor)) this.expanded.add(burst);
+		if (this.cursor !== null && !this.order.includes(this.cursor)) this.cursor = step(this.order, this.photos, this.cursor, 1);
+	}
+
+	/** Enter: a collapsed burst opens up; anything else opens the loupe. */
+	activate() {
+		const burst = this.entries.find((en) => en.kind === 'burst' && en.cover.id === this.cursor);
+		if (burst?.kind === 'burst' && !this.loupe) this.toggleBurst(burst.burstId);
+		else this.openLoupe();
+	}
+
+	/** Shift+arrow: move, and take everything between the anchor and where the cursor lands. */
+	extendSelection(move: () => void) {
+		if (!this.picking) {
+			this.startPicking(); // anchors at the cursor
+		}
+		const restore = this.pick.keepRange();
+		move();
+		restore();
+		if (this.cursor !== null) this.pick.extendTo(this.cursor);
+	}
+
+	/** Esc peels one layer: zoom, then the loupe, then the picked set, then the burst under the cursor. */
+	back() {
+		const burst = this.current?.burst_id;
+		if (this.zoom) this.zoom = false;
+		else if (this.loupe) this.closeLoupe();
+		else if (this.picking) this.stopPicking();
+		else if (burst != null && this.expanded.has(burst)) this.toggleBurst(burst);
+	}
+
+	/** Expand or collapse a burst from its chip or Collapse button: the cursor goes with you. */
+	toggleBurstAt(burstId: number, photoId: number) {
+		this.toggleBurst(burstId);
+		if (this.expanded.has(burstId)) this.goTo(photoId);
 	}
 
 	toggleBurst(burstId: number) {
 		if (this.expanded.has(burstId)) {
 			// Collapsing hides the frames; if the cursor was on one, land it on the stack's cover.
 			this.expanded.delete(burstId);
-			const frames = this.photos.filter((p) => p.burst_id === burstId);
+			const frames = this.filtered.filter((p) => p.burst_id === burstId); // the cover the grid will show
 			const cover = frames.find((f) => f.burst_best) ?? frames[0];
 			if (cover && this.current?.burst_id === burstId) this.cursor = cover.id;
 		} else {
@@ -189,7 +278,7 @@ export class Cull {
 	 *  "the current photo" means one thing here. A star is the exception: it is about the frame you are
 	 *  looking at, and rating a whole set from one keypress is not something you would see coming. */
 	private targets(): PhotoOut[] {
-		if (this.picking && this.selection.size) return this.selectedPhotos;
+		if (this.picking) return this.selectedPhotos; // an empty set is an empty target, never the unseen cursor
 		return this.current ? [this.current] : [];
 	}
 
@@ -197,7 +286,7 @@ export class Cull {
 		const targets = this.targets();
 		if (!targets.length) return;
 		const allowed = targets.filter((p) => !refusal(p, decision));
-		if (allowed.length) this.change(allowed, { decision }, !this.picking && this.autoAdvance);
+		if (allowed.length) void this.change(allowed, { decision }, !this.picking && this.autoAdvance, DECISIONS[decision].short);
 		if (allowed.length === targets.length) return;
 		// One photo says why it can't. A set just counts them: the bar lists which ones were left.
 		if (targets.length === 1) notify('error', refusal(targets[0], decision)!);
@@ -205,7 +294,7 @@ export class Cull {
 	}
 
 	rate(rating: number) {
-		if (this.current) this.change([this.current], { rating }, false);
+		if (this.current) void this.change([this.current], { rating }, false, 'rating');
 	}
 
 	/** K: keep the current frame, reject the rest of its burst. */
@@ -213,24 +302,31 @@ export class Cull {
 		const p = this.current;
 		if (!p || this.burst.length < 2) return notify('info', 'K works on bursts: this photo is on its own');
 		const others = this.burst.filter((f) => f.id !== p.id);
-		await this.change([p], { decision: 'keep_both' }, false);
-		await this.change(others, { decision: 'reject' }, false);
-		notify('success', `Kept ${p.stem}, rejected ${plural(others.length, 'other frame')}`);
+		const undoTo = snapshotOf(this.burst); // one entry for the whole burst, however many requests it took
+		if (!(await this.change([p], { decision: 'keep_both' }, false))) return;
+		if (!(await this.change(others, { decision: 'reject' }, false))) return;
+		this.undos.push({ label: 'Keep only this frame', before: undoTo });
+		notify('success', `Kept ${p.stem}, rejected ${plural(others.length, 'other frame')}`, undefined, {
+			id: 'undo',
+			action: { label: 'Undo', onClick: () => void this.undo() }
+		});
 	}
 
 	undecidedToJpeg() {
-		return this.change(this.jpegCandidates, { decision: 'keep_jpeg' }, false);
+		return this.change(this.jpegCandidates, { decision: 'keep_jpeg' }, false, 'JPEG only');
 	}
 
+	/** "Share N kept": staged like any other share, so one button can't publish a whole event unreviewed. */
 	shareAllKept() {
-		return this.change(this.shareCandidates, { shared: true }, false);
+		this.staging.stage(this.shareCandidates, true);
+		notify('info', `${plural(this.shareCandidates.length, 'photo')} staged to share`, 'Nothing is shared until you apply');
 	}
 
 	/** Optimistic: show the change now, put it back if the server refuses. Returns whether it stuck. */
-	private async change(targets: PhotoOut[], patch: Patch, advance: boolean): Promise<boolean> {
+	private async change(targets: PhotoOut[], patch: Patch, advance: boolean, label: string | null = null): Promise<boolean> {
 		if (!targets.length) return true;
+		const undoTo = snapshotOf(targets);
 		const before = new Map(targets.map((p) => [p.id, { ...p }]));
-		const next = advance ? this.neighbour() : null;
 		for (const p of targets) {
 			Object.assign(p, patch);
 			if (p.decision === 'reject') {
@@ -238,16 +334,19 @@ export class Cull {
 				this.stagedShared.delete(p.id); // a staged share can't survive a rejection
 			}
 		}
-		if (next !== null) this.cursor = next;
-		else if (this.cursor !== null && !this.order.includes(this.cursor)) this.cursor = this.order[0] ?? null;
+		// Land on the nearest photo still listed: `step` finds it whether or not the edit took the cursor's photo out.
+		if (advance || (this.cursor !== null && !this.navOrder.includes(this.cursor)))
+			this.cursor = step(this.navOrder, this.photos, this.cursor, 1);
+		this.leaveLoupeIfEmpty();
+		this.pick.keepOnly(this.filtered);
 		try {
-			if (targets.length === 1) await updatePhoto(targets[0].id, patch);
-			else {
-				const r = await bulkUpdate({ photo_ids: targets.map((p) => p.id), ...patch });
-				if (r.skipped) await this.load(); // the server knows which ones it refused
-			}
+			await this.gate.edit(async () => {
+				const skipped = await this.send(targets.map((p) => p.id), patch);
+				if (skipped) this.gate.reloadAfterEdits(); // the server knows which ones it refused
+			});
 			// Editing the cover itself can hand the event's choice back (unshare, reject): re-read it.
 			if (targets.some((p) => p.id === this.coverPhotoId)) this.onEventEdited?.();
+			if (label) this.remember(label, undoTo, targets.length);
 			return true;
 		} catch (e) {
 			for (const p of targets) Object.assign(p, before.get(p.id));
@@ -256,14 +355,60 @@ export class Cull {
 		}
 	}
 
-	/** The photo to land on after the current one is decided (it may leave the filter). */
-	private neighbour(): number | null {
-		const i = this.order.indexOf(this.cursor ?? -1);
-		if (i < 0) return null;
-		return this.order[i + 1] ?? this.order[i - 1] ?? null;
+	/** Run edits that should undo together: one entry (and one Undo toast) for everything `run` changed. */
+	private async asOneStep(label: string, photos: PhotoOut[], run: () => Promise<void>) {
+		const before = snapshotOf(photos);
+		await run();
+		const changed = new Set(restoreSteps(before, photos).flatMap((s) => s.ids));
+		if (changed.size) this.remember(label, before, changed.size);
+	}
+
+	/** Send one patch for these photos; true when the server skipped some. (Bulk can't carry a rating, so a rating goes photo by photo.) */
+	private async send(ids: number[], patch: Patch): Promise<boolean> {
+		if (ids.length === 1 || patch.rating !== undefined) {
+			for (const id of ids) await updatePhoto(id, patch);
+			return false;
+		}
+		const r = await bulkUpdate({ photo_ids: ids, ...patch });
+		return Boolean(r.skipped);
+	}
+
+	/** Keep an undo entry; a change to several photos also says so, with the way back in the toast. */
+	private remember(label: string, before: Snapshot, count: number) {
+		this.undos.push({ label, before });
+		if (count > 1)
+			notify('success', `${label}: ${plural(count, 'photo')}`, undefined, {
+				id: 'undo',
+				action: { label: 'Undo', onClick: () => void this.undo() }
+			});
+	}
+
+	/** ⌘Z: put back what the last edit changed (decision, rating, shared), as the fewest requests. */
+	async undo() {
+		const entry = this.undos.pop();
+		if (!entry) return notify('info', 'Nothing to undo');
+		const photos = this.photos.filter((p) => entry.before.has(p.id));
+		const steps: Restore[] = restoreSteps(entry.before, photos);
+		if (!steps.length) return notify('info', `${entry.label} was already put back`);
+		const byId = new Map(photos.map((p) => [p.id, p]));
+		for (const { ids, patch } of steps) for (const id of ids) Object.assign(byId.get(id)!, patch);
+		const first = steps[0].ids[0];
+		if (this.navOrder.includes(first)) this.goTo(first);
+		this.keepCursorListed();
+		this.pick.keepOnly(this.filtered);
+		try {
+			// If it fails half way, part of the undo landed: re-read to show what the server has.
+			await this.gate.edit(async () => {
+				for (const { ids, patch } of steps) await this.send(ids, patch);
+			}, true);
+			if (photos.some((p) => p.id === this.coverPhotoId)) this.onEventEdited?.();
+			notify('info', `Undid ${entry.label}`, undefined, { id: 'undo' });
+		} catch (e) {
+			this.fail(e);
+		}
 	}
 
 	private fail(e: unknown) {
-		notify('error', errorMessage(e));
+		notify('error', errorMessage(e), undefined, { id: 'cull-error' }); // one toast, however often a poll fails
 	}
 }

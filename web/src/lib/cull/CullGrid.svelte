@@ -7,19 +7,37 @@
 	import type { Cull } from './cull.svelte';
 	import Tile from './Tile.svelte';
 	import { groupExpanded } from './entries';
+	import { nearestInNextRow } from './grid-nav';
 
 	let { cull }: { cull: Cull } = $props();
 	let grid = $state<HTMLElement>();
 	const sections = $derived(groupExpanded(cull.entries));
 
-	// ↑/↓ move one row, so the cull state needs the column count.
+	const tileButton = (id: number) => grid?.querySelector<HTMLElement>(`[data-photo-id="${id}"] [data-cursor-surface]`) ?? null;
+
+	// ↑/↓ go by where tiles are on screen: an expanded burst is its own box with its own column count.
 	$effect(() => {
-		if (!grid) return;
-		const el = grid;
-		const measure = () => (cull.columns = getComputedStyle(el).gridTemplateColumns.split(' ').length || 1);
-		const observer = new ResizeObserver(measure);
-		observer.observe(el);
-		return () => observer.disconnect();
+		cull.rowFinder = (from, direction) => {
+			const tiles = [...(grid?.querySelectorAll<HTMLElement>('[data-photo-id]') ?? [])].map((el) => {
+				const r = el.getBoundingClientRect();
+				return { id: Number(el.dataset.photoId), left: r.left, top: r.top, width: r.width, height: r.height };
+			});
+			return nearestInNextRow(tiles, from, direction);
+		};
+		return () => (cull.rowFinder = null);
+	});
+
+	// Keep the cursor on screen — and keyboard focus with it, if you were already on a tile (so a screen reader follows,
+	// and Tab continues from where you are). The loupe covers the grid, so nothing to scroll then.
+	$effect(() => {
+		const id = cull.cursor;
+		if (id === null || cull.loupe) return;
+		const button = tileButton(id);
+		if (!button) return;
+		button.closest<HTMLElement>('[data-photo-id]')?.scrollIntoView({ block: 'nearest' });
+		const focused = document.activeElement;
+		if (focused !== button && focused instanceof HTMLElement && grid?.contains(focused) && focused.hasAttribute('data-cursor-surface'))
+			button.focus({ preventScroll: true });
 	});
 </script>
 

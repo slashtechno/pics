@@ -40,14 +40,17 @@
 
 	async function send() {
 		if (!file) return;
+		let sent = false;
 		try {
 			await navigator.share({ files: [file] });
+			sent = true;
 		} catch (e) {
+			// Backing out of the share sheet is not an error, and not a reason to close the dialog behind it.
 			if (!(e instanceof DOMException && e.name === 'AbortError')) notify('error', errorMessage(e));
 		}
 		state = 'idle';
 		file = null;
-		ondone?.();
+		if (sent) ondone?.();
 	}
 </script>
 

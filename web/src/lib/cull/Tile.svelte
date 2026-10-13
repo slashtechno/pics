@@ -15,17 +15,23 @@
 
 	let { entry, cull }: { entry: Entry; cull: Cull } = $props();
 	const photo = $derived(entryPhoto(entry));
-	const selected = $derived(cull.picking ? cull.selection.has(photo.id) : cull.cursor === photo.id);
+	const selected = $derived(cull.picking && cull.selection.has(photo.id));
+	const cursor = $derived(cull.cursor === photo.id);
+	// Roving tabindex: Tab visits one tile, and that tile's own buttons come with it.
+	const tabindex = $derived(cull.tabStop === photo.id ? 0 : -1);
 
-	/** The usual gestures: shift extends a range from the last plain click, cmd/ctrl toggles one photo,
-	 *  a plain click moves the cursor (or, in pick mode, toggles — which is what a touch screen gets). */
+	/** Tabbing or arrowing onto a tile moves the cursor there. (A mouse click focuses too, but it must keep the anchor shift-click ranges grow from, so only keyboard focus counts.) */
+	function follow(e: FocusEvent) {
+		if (cull.cursor !== photo.id && (e.currentTarget as HTMLElement).matches(':focus-visible')) cull.goTo(photo.id);
+	}
+
+	/** The usual gestures: shift extends a range from the last plain click and moves the cursor to the clicked end
+	 *  (so Shift+arrows carry on from it), cmd/ctrl toggles one photo, a plain click moves the cursor (or, in pick mode, toggles — which is what a touch screen gets). */
 	function onTileClick(e: MouseEvent) {
-		if (e.shiftKey) cull.extendTo(photo.id);
+		if (e.shiftKey) cull.extendSelection(() => cull.goTo(photo.id));
 		else if (e.metaKey || e.ctrlKey || cull.picking) cull.pickEntry(entry);
-		else {
-			cull.cursor = photo.id;
-			cull.anchor = photo.id;
-		}
+		else if ((e as PointerEvent).pointerType === 'touch') open(); // a finger has no double-click
+		else cull.goTo(photo.id);
 	}
 	const details = $derived(
 		[
@@ -36,24 +42,22 @@
 			trashLabel(photo)
 		].filter(Boolean)
 	);
-	let el = $state<HTMLElement>();
-
-	$effect(() => {
-		if (selected) el?.scrollIntoView({ block: 'nearest' });
-	});
-
 	const open = () => {
-		if (cull.picking) return; // picking stays on the wall: the loupe would hide what's in the set
-		(cull.cursor = photo.id), (cull.loupe = true);
+		cull.goTo(photo.id);
+		cull.openLoupe();
 	};
 </script>
 
 <PhotoTile
-	bind:ref={el}
 	src={thumbUrl(photo.id)}
 	alt={photo.stem}
 	fit="contain"
 	{selected}
+	{cursor}
+	selectable={cull.picking}
+	photoId={photo.id}
+	{tabindex}
+	onfocus={follow}
 	dimmed={photo.decision === 'reject'}
 	stacked={entry.kind === 'burst'}
 	onclick={onTileClick}
@@ -74,7 +78,7 @@
 		<div class="flex items-center justify-between gap-1 text-xs">
 			<span class="truncate font-mono text-muted-foreground">{photo.stem}</span>
 			{#if entry.kind === 'burst'}
-				<Button variant="outline" size="xs" class="rounded-full" onclick={() => cull.toggleBurst(entry.burstId)}>
+				<Button variant="outline" size="xs" class="rounded-full" {tabindex} onclick={() => cull.toggleBurstAt(entry.burstId, photo.id)}>
 					Burst · {entry.frames.length}<ChevronRight />
 				</Button>
 			{:else if entry.kind === 'frame'}

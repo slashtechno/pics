@@ -66,9 +66,18 @@
 	$effect(() => {
 		if (!ready || (status && !running)) return;
 		if (!status && scanned) return;
+		let waiting = false; // a slow answer must not pile up behind the next tick
 		const t = setInterval(async () => {
-			if (status) status = await getStatus().catch(() => status);
-			else cards = await sources().catch(() => cards);
+			if (waiting) return;
+			waiting = true;
+			try {
+				if (status) {
+					const next = await getStatus().catch(() => null);
+					if (next && status) status = next; // `status` is null again if the page was reset meanwhile
+				} else cards = await sources().catch(() => cards);
+			} finally {
+				waiting = false;
+			}
 		}, 1000);
 		return () => clearInterval(t);
 	});
@@ -143,6 +152,7 @@
 				<EventPicker {events} bind:selected={eventId} oncreated={(e) => ((events = [e, ...events]), (eventId = e.id))} />
 			</StepCard>
 			<StepCard step={3} title="Import">
+				<form class="grid gap-4" onsubmit={(e) => (e.preventDefault(), go())}>
 				<p class="text-sm text-muted-foreground">
 					Photos are analysed here, then uploaded to the NAS. Ones already imported (in any event) are skipped.
 					Nothing on the card is changed.
@@ -155,7 +165,8 @@
 					label="Keep the card’s folder names (optional)"
 					hint="e.g. 100NIKON, inside the sub-folder above"
 				/>
-				<div><Button size="lg" disabled={eventId === null} onclick={go}>Start import</Button></div>
+				<div><Button type="submit" size="lg" disabled={eventId === null}>Start import</Button></div>
+				</form>
 			</StepCard>
 		{/if}
 	{/if}

@@ -25,10 +25,17 @@
 		confirmDisabled?: boolean;
 		onconfirm: () => void;
 	} = $props();
+
+	// A <form> so Enter confirms from anywhere in the dialog (a typed name included), and only when confirming is allowed right now.
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		if (!busy && !confirmDisabled) onconfirm();
+	}
 </script>
 
 <AlertDialog.Root bind:open>
 	<AlertDialog.Content class="sm:max-w-md">
+		<form class="contents" onsubmit={submit}>
 		<AlertDialog.Header>
 			<AlertDialog.Title>{title}</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -36,10 +43,12 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={busy}>Cancel</AlertDialog.Cancel>
-			<Button variant={destructive ? 'destructive' : 'default'} disabled={busy || confirmDisabled} onclick={onconfirm}>
+			<!-- type is spelled out here too: bits-ui's Cancel has none, which would make it submit this form (the vendored ui/ copy sets it, but regenerating shadcn would drop that) -->
+			<AlertDialog.Cancel type="button" disabled={busy}>Cancel</AlertDialog.Cancel>
+			<Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={busy || confirmDisabled}>
 				{busy ? (busyLabel ?? confirmLabel) : confirmLabel}
 			</Button>
 		</AlertDialog.Footer>
+		</form>
 	</AlertDialog.Content>
 </AlertDialog.Root>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Images from '@lucide/svelte/icons/images';
 	import Download from '@lucide/svelte/icons/download';
 	import Globe from '@lucide/svelte/icons/globe';
 	import X from '@lucide/svelte/icons/x';
@@ -33,7 +34,7 @@
 			size="sm"
 			aria-pressed={cull.stagedShared.get(p.id) ?? p.shared}
 			aria-label="Shared with guests (S) — staged, apply to save"
-			title="Shared with guests (S) — staged; press A or Apply to save"
+			title="Shared with guests (S) — staged; press A to save"
 			class={cn('relative', cull.stagedShared.get(p.id) ?? p.shared ? 'text-shared' : '')}
 			onclick={() => cull.stageShare()}
 		>
@@ -43,6 +44,17 @@
 			</span>
 			{#if cull.stagedShared.has(p.id)}<span class="absolute -top-0.5 right-0 size-2 rounded-full bg-shared ring-2 ring-stage"></span>{/if}
 		</Button>
+		<Button
+			variant="ghost"
+			size="sm"
+			aria-pressed={cull.coverIsPicked && cull.coverPhotoId === p.id}
+			aria-label="Use as the event's cover (C)"
+			title="Use as the event's cover (C); on the cover already: back to the event's own choice"
+			class={cn(cull.coverIsPicked && cull.coverPhotoId === p.id && 'text-primary')}
+			onclick={() => cull.toggleCover()}
+		>
+			<Images /><span class="max-lg:sr-only">Cover</span>
+		</Button>
 		<Button variant="ghost" size="sm" aria-label="Export this photo" onclick={() => (cull.exportScope = 'current')}>
 			<Download /><span class="max-lg:sr-only">Export</span>
 		</Button>
@@ -50,7 +62,7 @@
 			{#if cull.zoom}<ZoomOut />{:else}<ZoomIn />{/if}<span class="max-lg:sr-only">{cull.zoom ? 'Fit' : 'Zoom'}</span>
 			<Kbd class="max-md:hidden">Z</Kbd>
 		</Button>
-		<Button variant="ghost" size="sm" aria-label="Close" onclick={() => ((cull.loupe = false), (cull.zoom = false))}>
+		<Button variant="ghost" size="sm" aria-label="Close" onclick={() => cull.closeLoupe()}>
 			<X /><Kbd class="max-md:hidden">Esc</Kbd>
 		</Button>
 	</div>

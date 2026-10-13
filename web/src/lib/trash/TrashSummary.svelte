@@ -56,7 +56,7 @@
 			<Skeleton class="h-4 w-40" />
 		{:else if trash.file_count}
 			<span>
-				Trash: <b>{plural(trash.file_count, 'file')}</b> ({bytes(trash.bytes)}).
+				Trash (all events): <b>{plural(trash.file_count, 'file')}</b> ({bytes(trash.bytes)}).
 				{#if purgeIn}<span class="text-muted-foreground">Deleted for good {purgeIn}.</span>{/if}
 			</span>
 		{:else}

@@ -30,6 +30,10 @@ export function buildEntries(photos: PhotoOut[], expanded: Set<number>): Entry[]
 /** The photo the cursor lands on for each entry, in grid order. */
 export const entryPhoto = (e: Entry) => (e.kind === 'burst' ? e.cover : e.photo);
 
+/** What an entry stands for: a collapsed burst is all its frames, so a decision applies to the burst
+ *  rather than to one frame of it. */
+export const photosOf = (e: Entry): PhotoOut[] => (e.kind === 'burst' ? e.frames : [entryPhoto(e)]);
+
 export type Section =
 	| Entry
 	| { kind: 'group'; burstId: number; frames: Extract<Entry, { kind: 'frame' }>[] };

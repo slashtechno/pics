@@ -10,6 +10,8 @@ export type StagingHost = {
 	/** The hand-picked photos, or null when no set is being picked (then the cursor photo is the target). */
 	picked: () => PhotoOut[] | null;
 	share: (targets: PhotoOut[], shared: boolean) => Promise<boolean>;
+	/** Run several changes as one undoable step. */
+	asOneStep: (label: string, photos: PhotoOut[], run: () => Promise<void>) => Promise<void>;
 };
 
 /** Sharing is staged, never applied by a stray key: the bar applies it on purpose (A). */
@@ -30,6 +32,7 @@ export class Staging {
 			else this.changes.set(p.id, next);
 			return;
 		}
+		if (!picked.length) return; // picking with nothing picked: there is no target, and the cursor is not one
 		const allowed = picked.filter((p) => p.decision !== 'reject');
 		if (!allowed.length) return notify('error', "Rejected photos can't be shared");
 		if (allowed.length < picked.length)
@@ -43,6 +46,14 @@ export class Staging {
 		}
 	}
 
+	/** Stage a share/unshare for these photos (the "Share N kept" button); rejected ones are skipped. */
+	stage(photos: PhotoOut[], shared: boolean) {
+		for (const p of photos.filter((p) => p.decision !== 'reject')) {
+			if (p.shared === shared) this.changes.delete(p.id);
+			else this.changes.set(p.id, shared);
+		}
+	}
+
 	discard() {
 		this.changes.clear();
 	}
@@ -50,13 +61,13 @@ export class Staging {
 	async apply() {
 		const staged = [...this.changes];
 		this.changes.clear();
-		for (const value of [true, false]) {
-			const targets = staged
-				.filter(([, v]) => v === value)
-				.map(([id]) => this.host.photos().find((p) => p.id === id))
-				.filter((p): p is PhotoOut => Boolean(p));
-			// A failed request puts its photos back in the staged set, so a retry has them.
-			if (!(await this.host.share(targets, value))) for (const p of targets) this.changes.set(p.id, value);
-		}
+		const all = staged.map(([id]) => this.host.photos().find((p) => p.id === id)).filter((p): p is PhotoOut => Boolean(p));
+		await this.host.asOneStep('Sharing changes', all, async () => {
+			for (const value of [true, false]) {
+				const targets = all.filter((p) => staged.some(([id, v]) => id === p.id && v === value));
+				// A failed request puts its photos back in the staged set, so a retry has them.
+				if (!(await this.host.share(targets, value))) for (const p of targets) this.changes.set(p.id, value);
+			}
+		});
 	}
 }

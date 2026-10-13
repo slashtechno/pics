@@ -12,11 +12,12 @@
 </script>
 
 <div bind:this={strip} class="flex gap-1 overflow-x-auto loupe-bar border-t p-2 [scrollbar-width:thin]">
-	{#each cull.order as id (id)}
+	{#each cull.frameOrder as id (id)}
 		<button
 			aria-current={id === cull.cursor}
 			aria-label="Go to photo"
-			onclick={() => (cull.cursor = id)}
+			data-cursor-surface
+			onclick={() => cull.goTo(id)}
 			class="shrink-0 rounded-sm opacity-60 transition-opacity hover:opacity-100 focus-ring aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-primary"
 		>
 			<img src={thumbUrl(id)} alt="" loading="lazy" class="block h-12 w-[4.5rem] rounded-sm object-cover" />

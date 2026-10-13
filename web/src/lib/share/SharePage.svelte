@@ -3,6 +3,7 @@
 	import LinkIcon from '@lucide/svelte/icons/link-2-off';
 	import Search from '@lucide/svelte/icons/search';
 	import SearchX from '@lucide/svelte/icons/search-x';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import Callout from '$lib/components/Callout.svelte';
@@ -14,6 +15,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import { day } from '$lib/format';
 	import { rise } from '$lib/motion';
+	import { notify } from '$lib/toast';
 	import { cn } from '$lib/utils';
 	import { eventInfo, gallery, searchNumber, searchSelfie, type EventInfo, type SharePhoto } from './api';
 	import NumberSearch from './NumberSearch.svelte';
@@ -30,6 +32,12 @@
 	let searching = $state(false);
 	let error = $state('');
 	let open = $state<SharePhoto | null>(null);
+	let openFrom = $state<SharePhoto[]>([]); // the list the open photo came from; the viewer's ‹ › walk it
+
+	function view(list: SharePhoto[], photo: SharePhoto) {
+		openFrom = list;
+		open = photo;
+	}
 	let all = $state<SharePhoto[] | null>(null);
 	let galleryError = $state('');
 	let searchOpen = $state(false);
@@ -48,8 +56,14 @@
 	/** A link to one photo (`?photo=78`) opens it from the gallery list, so it only works where there is a gallery. */
 	function showGallery(g: { photos: SharePhoto[] }) {
 		all = g.photos;
-		const wanted = Number(page.url.searchParams.get('photo'));
-		open = g.photos.find((p) => p.id === wanted) ?? open; // not found: leave whatever the guest already opened
+		const param = page.url.searchParams.get('photo');
+		if (param === null) return;
+		const found = g.photos.find((p) => p.id === Number(param));
+		// The viewer puts ?photo= back when it opens: start from the plain address so Back lands there, not on a link that reopens it.
+		replaceState(page.url.pathname, {});
+		// One message for every miss (removed, never shared, or made up): it must not say which.
+		if (found) view(g.photos, found);
+		else notify('info', "That photo isn't available");
 	}
 
 	async function search(kind: 'selfie' | 'number', run: () => Promise<{ photos: SharePhoto[] }>) {
@@ -111,7 +125,7 @@
 		{/if}
 		{#if searching}
 			<div class="grid gap-3" in:rise>
-				<p class="text-center text-sm text-muted-foreground">Looking…</p>
+				<p class="text-center text-sm text-muted-foreground" role="status">Looking…</p>
 				<LoadingGrid />
 			</div>
 		{/if}
@@ -119,8 +133,8 @@
 		{#if results}
 			<section class="grid gap-3" in:rise>
 				{#if results.length}
-					<p class="text-center text-sm">Found {results.length}. Tap one to view and download.</p>
-					<ResultsGrid {address} photos={results} onopen={(p) => (open = p)} />
+					<p class="text-center text-sm" role="status">Found {results.length}. Tap one to view and download.</p>
+					<ResultsGrid {address} photos={results} onopen={(p) => view(results!, p)} />
 				{:else}
 					<div class="mx-auto w-full max-w-md">
 						<EmptyState title="No photos found" icon={SearchX}>
@@ -138,11 +152,11 @@
 		{#if info.gallery && all?.length}
 			<section class="grid gap-3">
 				<h2 class="text-lg font-semibold">Browse all photos</h2>
-				<ResultsGrid {address} photos={all} onopen={(p) => (open = p)} />
+				<ResultsGrid {address} photos={all} onopen={(p) => view(all!, p)} />
 			</section>
 		{/if}
 	{/if}
 </PageShell>
 <ProfileFooter />
 
-<PhotoViewer {address} bind:photo={open} linkable={info?.gallery ?? false} />
+<PhotoViewer {address} bind:photo={open} photos={openFrom} linkable={info?.gallery ?? false} />

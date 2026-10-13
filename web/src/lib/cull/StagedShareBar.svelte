@@ -17,7 +17,7 @@
 			{#if toShare}<b class="text-shared">{toShare} to share</b>{/if}
 			{#if pending > toShare}{#if toShare}· {/if}{pending - toShare} to unshare{/if}
 		</span>
-		<Button size="sm" onclick={() => cull.applySharing()}>Apply<kbd class="ml-1 text-[10px]">A</kbd></Button>
+		<Button size="sm" onclick={() => cull.applySharing()}>Save sharing<kbd class="ml-1 text-[10px]">A</kbd></Button>
 		<Button size="sm" variant="ghost" onclick={() => cull.discardShare()}>Discard</Button>
 	</div>
 {/if}

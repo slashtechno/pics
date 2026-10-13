@@ -15,22 +15,15 @@
 
 	let { cull, onhelp }: { cull: Cull; onhelp: () => void } = $props();
 
-	// Bulk actions act on the photos the current filter shows; the dialog states the exact count first.
-	type Bulk = 'jpeg' | 'share';
-	let confirming = $state<Bulk>('jpeg');
+	// Bulk actions act on the photos the current filter shows. Marking JPEG only moves RAWs to the trash, so
+	// the dialog states the exact count first; sharing is staged (and applied from the bar), so it needs no dialog.
 	let open = $state(false);
 	const toJpeg = $derived(cull.jpegCandidates.length);
 	const toShare = $derived(cull.shareCandidates.length);
 
-	function ask(kind: Bulk) {
-		confirming = kind;
-		open = true;
-	}
-
 	async function run() {
 		open = false;
-		if (confirming === 'jpeg') await cull.undecidedToJpeg();
-		else await cull.shareAllKept();
+		await cull.undecidedToJpeg();
 	}
 </script>
 
@@ -51,10 +44,12 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="start">
-				<DropdownMenu.Item disabled={!toJpeg} onSelect={() => ask('jpeg')}>
+				<DropdownMenu.Item disabled={!toJpeg} onSelect={() => (open = true)}>
 					Mark {toJpeg} undecided as JPEG only
 				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={!toShare} onSelect={() => ask('share')}>Share {toShare} kept</DropdownMenu.Item>
+				<DropdownMenu.Item disabled={!toShare} onSelect={() => cull.shareAllKept()}>
+					Stage {toShare} kept for sharing
+				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<SettingSwitch compact bind:checked={cull.autoAdvance}>
@@ -67,21 +62,9 @@
 	</div>
 </div>
 
-<ConfirmDialog
-	bind:open
-	title={confirming === 'share' ? 'Share these photos?' : 'Mark these JPEG only?'}
-	confirmLabel={confirming === 'share' ? `Share ${toShare}` : `Mark ${toJpeg}`}
-	onconfirm={run}
->
-	{#if confirming === 'share'}
-		<p>
-			<b class="text-foreground">{plural(toShare, 'kept photo')}</b> in this view will become findable by
-			anyone with the event's share link (by selfie or jersey number).
-		</p>
-	{:else}
-		<p>
-			<b class="text-foreground">{plural(toJpeg, 'undecided photo')}</b> in this view will be marked JPEG
-			only. Their RAW files move to the trash the next time you apply.
-		</p>
-	{/if}
+<ConfirmDialog bind:open title="Mark these JPEG only?" confirmLabel={`Mark ${toJpeg}`} onconfirm={run}>
+	<p>
+		<b class="text-foreground">{plural(toJpeg, 'undecided photo')}</b> in this view will be marked JPEG only.
+		Their RAW files move to the trash the next time you apply.
+	</p>
 </ConfirmDialog>

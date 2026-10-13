@@ -58,5 +58,5 @@
 		period doesn't protect them). Guests' links die with the event.
 	</p>
 	<p>This can't be undone. Type the event's name to confirm:</p>
-	<Input bind:value={typed} placeholder={event.name} onkeydown={(e) => e.key === 'Enter' && matches && del()} />
+	<Input bind:value={typed} placeholder={event.name} />
 </ConfirmDialog>

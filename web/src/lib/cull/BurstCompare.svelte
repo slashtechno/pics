@@ -5,6 +5,7 @@
 	import type { Cull } from './cull.svelte';
 	import { DECISIONS } from './labels';
 
+	// Rows are minmax(0,1fr), not auto: a portrait frame's own height would otherwise stretch the row past the viewport.
 	// Up to four frames of the current burst side by side, so neighbours are always in view.
 	let { cull }: { cull: Cull } = $props();
 	const COMPARE = 4;
@@ -15,14 +16,15 @@
 	});
 </script>
 
-<div class="grid size-full grid-cols-2 gap-2 sm:grid-cols-(--n)" style:--n="repeat({frames.length}, minmax(0, 1fr))">
+<div class="grid size-full grid-cols-2 auto-rows-[minmax(0,1fr)] gap-2 sm:grid-cols-(--n)" style:--n="repeat({frames.length}, minmax(0, 1fr))">
 	{#each frames as f (f.id)}
 		<button
 			class={cn(
-				'grid min-h-0 grid-rows-[1fr_auto] gap-1 rounded-lg border-2 border-transparent p-1 focus-ring',
+				'grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-1 rounded-lg border-2 border-transparent p-1 focus-ring',
 				f.id === cull.cursor && 'border-primary'
 			)}
-			onclick={() => (cull.cursor = f.id)}
+			data-cursor-surface
+			onclick={() => cull.goTo(f.id)}
 		>
 			<PhotoImage src={largeUrl(f.id)} alt={f.stem} fit="contain" lazy={false} class={cn(f.decision === 'reject' && 'opacity-35')} />
 			<span class="text-xs text-muted-foreground">

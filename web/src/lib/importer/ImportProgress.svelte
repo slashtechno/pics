@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Callout from '$lib/components/Callout.svelte';
 	import ProgressRow from '$lib/components/ProgressRow.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -9,6 +10,7 @@
 
 	let { status, hubUrl, onstop }: { status: Status; hubUrl: string; onstop?: () => void } = $props();
 	const running = $derived(isRunning(status));
+	let confirmingStop = $state(false);
 	const cullUrl = $derived(`${hubUrl.replace(/\/$/, '')}/events/${status.event_id}`);
 	const PHASES: Record<string, string> = {
 		scanning: 'Reading the card and checking for duplicates…',
@@ -40,7 +42,7 @@
 		</Callout>
 	{/if}
 	{#if running && onstop}
-		<div><Button variant="outline" onclick={onstop}>Stop the import</Button></div>
+		<div><Button variant="outline" onclick={() => (confirmingStop = true)}>Stop the import</Button></div>
 	{/if}
 	{#if running}
 		<Callout tone="warn">Don't eject the card or let this computer sleep until uploads finish.</Callout>
@@ -59,3 +61,13 @@
 		</Callout>
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={confirmingStop}
+	title="Stop the import?"
+	confirmLabel="Stop"
+	destructive
+	onconfirm={() => ((confirmingStop = false), onstop?.())}
+>
+	<p>Photos already uploaded stay imported. A later run of this card picks up the rest.</p>
+</ConfirmDialog>

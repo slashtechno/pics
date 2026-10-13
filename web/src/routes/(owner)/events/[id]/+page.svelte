@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { errorMessage } from '$lib/api/client';
 	import Callout from '$lib/components/Callout.svelte';
 	import LoadingGrid from '$lib/components/LoadingGrid.svelte';
@@ -17,6 +19,7 @@
 	import { getEvent, updateEvent, type EventOut } from '$lib/events/api';
 	import ExportDialog from '$lib/export/ExportDialog.svelte';
 	import { notify } from '$lib/toast';
+	import { ViewerHistory } from '$lib/viewer/history';
 
 	const id = Number(page.params.id);
 	const cull = new Cull(id);
@@ -51,8 +54,26 @@
 	cull.onEventEdited = readEvent;
 
 	$effect(() => {
-		readEvent();
-		cull.load();
+		// Once per event: `load` reads the sort, which must not re-run this (setSort loads for itself).
+		untrack(() => {
+			readEvent();
+			cull.load();
+		});
+	});
+
+	// Staged sharing lives only in memory: leaving the page would drop it without a word.
+	const LEAVE = 'You have staged sharing changes that are not saved. Leave anyway?';
+	beforeNavigate((nav) => {
+		if (!cull.stagedShared.size) return;
+		if (nav.type === 'leave') nav.cancel(); // closing the tab: the browser asks for itself (a confirm() is blocked there)
+		else if (nav.to?.url.pathname !== nav.from?.url.pathname && !confirm(LEAVE)) nav.cancel(); // Back out of the loupe is not leaving
+	});
+
+	// Back closes the loupe instead of leaving the event.
+	const viewerHistory = new ViewerHistory(() => cull.closeLoupe());
+	$effect(() => {
+		if (cull.loupe) viewerHistory.show();
+		else viewerHistory.hide();
 	});
 
 	// While the importer is still uploading, keep the file states fresh
@@ -63,7 +84,10 @@
 	});
 </script>
 
-<svelte:window onkeydown={(e) => handleKey(e, cull, () => (help = true))} />
+<svelte:window
+	onkeydown={(e) => handleKey(e, cull, () => (help = true))}
+	onpopstate={() => viewerHistory.popped()}
+/>
 
 {#if error}
 	<PageShell><Callout tone="error">{error}</Callout></PageShell>
@@ -82,7 +106,7 @@
 	<ExportDialog {event} {cull} />
 	<!-- One row per bottom bar, stacked, so they can't land on each other. Above the loupe (z-50): a
 	     staged share has to stay visible while you are looking at one photo. -->
-	<div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 grid justify-items-center gap-2 px-4">
+	<div data-keep-interactive class="pointer-events-none fixed inset-x-0 bottom-4 z-50 grid justify-items-center gap-2 px-4">
 		<StagedShareBar {cull} />
 		{#if !cull.loupe && cull.picking && cull.selection.size}<SelectionBar {cull} />{/if}
 	</div>
