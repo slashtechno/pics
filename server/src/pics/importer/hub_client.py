@@ -13,7 +13,7 @@ from pics.hub.ingest.schemas import (
     RegisteredFile,
     UploadedIn,
 )
-from pics.net import first_reachable
+from pics.net import Unreachable, first_reachable
 
 
 class AlreadyImported(Exception):
@@ -29,8 +29,12 @@ KNOWN_BATCH = 500  # hashes per /ingest/known call, to keep each request body sm
 
 
 class HubClient:
-    def __init__(self, url: str, password: str):
-        self.url = first_reachable(url.split())
+    def __init__(self, url: str, password: str, strict: bool = False):
+        """`strict`: raise HubError if no URL answers, instead of keeping the last one."""
+        try:
+            self.url = first_reachable(url.split(), strict=strict)
+        except Unreachable as e:
+            raise HubError(f"can't reach the hub at any of: {e}") from e
         self._http = httpx.Client(
             base_url=self.url + "/api", headers={"Authorization": f"Bearer {password}"}, timeout=HUB_TIMEOUT_SECONDS
         )

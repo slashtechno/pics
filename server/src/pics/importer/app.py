@@ -15,7 +15,7 @@ from pics.analysis.files import JPEG_EXTS, RAW_EXTS, find_pairs
 from pics.config import APP_NAME, CopypartySettings, ImporterSettings
 from pics.importer.hub_client import HubClient, HubError
 from pics.importer.pipeline import Status, run_import, safe_dir
-from pics.storage import open_storage
+from pics.storage import StorageError, open_storage
 from pics.web import mount_spa
 
 
@@ -129,13 +129,17 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
 
     @api.post("/start", status_code=202)
     def start(body: StartIn) -> Status:
-        nonlocal status
+        nonlocal status, hub, storage
         if status.phase in ("scanning", "analyzing", "uploading"):
             raise HTTPException(409, "An import is already running")
         try:
             subfolder = safe_dir(body.subfolder)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
+        # Strict, and rebuilt per import: if the hub or NAS is down, say so once now, not once per file;
+        # and one that came up since the page opened is picked up.
+        hub = HubClient(settings.hub_url, settings.hub_password, strict=True)
+        storage = open_storage(copyparty_settings, settings.nas_mount, strict=True)
         status = Status(phase="scanning")  # set here, not in the thread, so a second POST sees it and gets the 409
         threading.Thread(
             target=run_import,
@@ -172,6 +176,11 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
 
     @app.exception_handler(HubError)
     def hub_said_no(_, e: HubError):
+        log.warning("%s", e)
+        return JSONResponse({"detail": str(e)}, status_code=502)
+
+    @app.exception_handler(StorageError)
+    def storage_said_no(_, e: StorageError):
         log.warning("%s", e)
         return JSONResponse({"detail": str(e)}, status_code=502)
 

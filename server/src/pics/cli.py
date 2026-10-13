@@ -121,17 +121,29 @@ def _run_importer(args: argparse.Namespace) -> None:
     uvicorn.run(create_app(settings, copyparty_settings(), models_dir()), host="127.0.0.1", port=settings.port)
 
 
+def _strict_clients(settings, copyparty):
+    """The hub client and storage for a command run by hand. Strict: an unreachable hub or NAS stops the command with a message, not once per file."""
+    from pics.importer.hub_client import HubClient, HubError
+    from pics.storage import StorageError, open_storage
+
+    try:
+        return (
+            HubClient(settings.hub_url, settings.hub_password, strict=True),
+            open_storage(copyparty, settings.nas_mount, strict=True),
+        )
+    except (HubError, StorageError) as e:
+        raise SystemExit(str(e)) from None
+
+
 def _reindex(args: argparse.Namespace) -> None:
     from pics.config import copyparty_settings, importer_settings
-    from pics.importer.hub_client import HubClient
     from pics.importer.reindex import reindex
-    from pics.storage import open_storage
 
     settings, copyparty = _settings(importer_settings, copyparty_settings)
     if not settings.nas_mount:
         raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
-    hub = HubClient(settings.hub_url, settings.hub_password)
-    reindex(settings.nas_mount, hub, open_storage(copyparty, settings.nas_mount), models_dir())
+    hub, storage = _strict_clients(settings, copyparty)
+    reindex(settings.nas_mount, hub, storage, models_dir())
 
 
 def _pick_event(hub, text: str) -> dict:
@@ -146,17 +158,16 @@ def _pick_event(hub, text: str) -> dict:
 
 def _reanalyze(args: argparse.Namespace) -> None:
     from pics.config import copyparty_settings, importer_settings
-    from pics.importer.hub_client import HubClient, HubError
+    from pics.importer.hub_client import HubError
     from pics.importer.reanalyze import reanalyze
-    from pics.storage import open_storage
+    from pics.storage import StorageError
 
     settings, copyparty = _settings(importer_settings, copyparty_settings)
-    hub = HubClient(settings.hub_url, settings.hub_password)
+    hub, storage = _strict_clients(settings, copyparty)
     try:
         event = _pick_event(hub, args.event)
-        storage = open_storage(copyparty, settings.nas_mount)
         result = reanalyze(event["id"], hub, storage, models_dir(), set(args.stem or ()), args.all)
-    except HubError as e:
+    except (HubError, StorageError) as e:
         raise SystemExit(str(e)) from None
     if not (result.registered or result.done or result.errors or result.unregistered):
         print("Nothing new. --all measures every photo again; --stem NAME measures one.")

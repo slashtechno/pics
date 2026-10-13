@@ -14,7 +14,7 @@ from urllib.parse import quote, unquote, urlparse
 import httpx
 
 from pics.config import CopypartySettings
-from pics.net import first_reachable
+from pics.net import Unreachable, first_reachable
 from pics.storage.base import Checksum, Storage, StorageError, StoredFile, Upload, join
 
 CHUNK = 1 << 20
@@ -47,9 +47,14 @@ def _transport():
 
 
 class Copyparty(Storage):
-    def __init__(self, settings: CopypartySettings, mount: Path | None = None, timeout: float = 120):
+    def __init__(self, settings: CopypartySettings, mount: Path | None = None, timeout: float = 120, strict: bool = False):
+        """`strict`: raise CopypartyError if no URL answers, instead of keeping the last one (the hub
+        must start with the NAS down; an import must not)."""
         super().__init__(settings.root, settings.trash_root, mount)
-        self.url = first_reachable(settings.url.split())
+        try:
+            self.url = first_reachable(settings.url.split(), strict=strict)
+        except Unreachable as e:
+            raise CopypartyError(f"can't reach copyparty at any of: {e}") from e
         self._http = httpx.Client(base_url=self.url, headers={"PW": settings.password}, timeout=timeout)
 
     def new_checksum(self) -> Checksum:
