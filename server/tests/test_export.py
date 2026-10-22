@@ -7,8 +7,9 @@ import zipfile
 from PIL import Image, ImageChops
 
 from pics.hub.share import hidden
+from pics.storage import join
 from tests.conftest import make_photo, make_raw_for, needs_exiftool, textured_jpeg
-from tests.helpers import jpeg_bytes, register, store
+from tests.helpers import files_of, jpeg_bytes, register, store
 
 
 def export(hub, event, **params):
@@ -145,3 +146,22 @@ def test_a_photo_kept_as_raw_only_exports_its_embedded_jpeg_upright_and_with_its
     assert exif.get_ifd(0x8769)[0xA431] == "77"  # the serial number, in the Exif sub-block
     upright = Image.open(io.BytesIO(export(hub, event, ids=str(pid), reduce=True).content))
     assert upright.size == (320, 480)  # drawn again, so the rotation is applied to the pixels
+
+
+@needs_exiftool
+def test_a_pair_whose_jpeg_was_trashed_exports_the_raws_embedded_jpeg(hub, event, storage, tmp_path):
+    """Where a file sits (photos volume or trash) decides what is exported, not which rows exist."""
+    camera = make_photo(tmp_path / "CAM.jpg", color=(200, 30, 30), size=(1600, 1067))
+    raw = make_raw_for(make_photo(tmp_path / "other" / "CAM.jpg", color=(30, 30, 200), size=(1600, 1067)))
+    pid = register(hub, event["id"], stem="CAM", kinds=("jpeg", "raw"), decision="keep_raw")
+    for f in files_of(hub, event["id"], pid):
+        path = storage.upload(camera if f["kind"] == "jpeg" else raw, join(event["folder"], f["name"])).path
+        assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": path}).status_code == 204
+
+    assert Image.open(io.BytesIO(export(hub, event, ids=str(pid)).content)).size == (1600, 1067)  # the camera JPEG
+    plan = hub.get(f"/api/events/{event['id']}/plan").json()
+    body = {"trash_count": plan["trash_count"], "restore_count": plan["restore_count"]}
+    assert hub.post(f"/api/events/{event['id']}/apply", json=body).status_code == 200
+
+    exported = Image.open(io.BytesIO(export(hub, event, ids=str(pid)).content))
+    assert exported.size == (480, 320) and exported.getpixel((240, 160))[2] > 150  # the RAW's embedded JPEG

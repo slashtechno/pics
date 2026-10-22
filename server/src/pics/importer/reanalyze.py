@@ -19,6 +19,7 @@ from pathlib import Path
 from pics.analysis.files import JPEG_EXTS, RAW_EXTS
 from pics.analysis.metadata import read_metadata
 from pics.analysis.photo import analyze_photo, encode_previews
+from pics.analysis.preview import choose_source
 from pics.hub.ingest.schemas import Analysis, FaceIn
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
@@ -82,15 +83,17 @@ def reanalyze(
     for photo in known:
         if not everything and photo.stem not in (stems or ()):
             continue
-        # The camera JPEG if there is one, else the RAW's embedded JPEG: the same choice the importer makes.
-        jpeg = next((f for f in photo.files if f.kind == "jpeg"), None)
-        stored_file = jpeg or photo.files[0]
+        # The same choice the importer makes: the camera JPEG, else the RAW's embedded JPEG
+        by_kind = {f.kind: f for f in photo.files}
+        source = choose_source("jpeg" in by_kind, "raw" in by_kind)
+        stored_file = by_kind["jpeg" if source == "camera_jpeg" else "raw"]
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 local = Path(tmp) / stored_file.path.rsplit("/", 1)[1]
                 storage.download(stored_file.path, local)
-                raw_meta = None if jpeg else read_metadata([local])[local]
-                a = analyze_photo(local if jpeg else None, None if jpeg else local, raw_meta, models_dir)
+                is_jpeg = source == "camera_jpeg"
+                raw_meta = None if is_jpeg else read_metadata([local])[local]
+                a = analyze_photo(local if is_jpeg else None, None if is_jpeg else local, raw_meta, models_dir)
             hub.replace_analysis(
                 photo.photo_id,
                 Analysis(

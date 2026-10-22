@@ -20,13 +20,12 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from pics.analysis.metadata import extract_tagged_preview, read_metadata_bytes
-from pics.analysis.preview import open_embedded, open_jpeg
 from pics.config import HubSettings
 from pics.hub.deps import get_db, get_settings, get_storage
 from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
-from pics.hub.photos.models import Decision, FileState, Photo
+from pics.hub.photos.models import Decision, Photo
+from pics.hub.photos.source import best_jpeg_file, best_source, open_best, usable
 from pics.hub.settings.effective import RuntimeOut, effective
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
 from pics.storage import Storage
@@ -50,21 +49,10 @@ class ExportOptions:
         return self.reduce or self.watermark or self.hidden_mark
 
 
-def _present(photo: Photo, kind: str):
-    """The photo's file of this kind, if it is still on the photos volume (a trashed file is on the trash volume)."""
-    f = photo.file(kind)
-    return f if f and f.state == FileState.present else None
-
-
 def _jpeg_bytes(photo: Photo, options: ExportOptions, storage: Storage, runtime: RuntimeOut, event: Event) -> bytes:
-    jpeg, raw = _present(photo, "jpeg"), _present(photo, "raw")
     if not options.redrawn:
-        if jpeg:
-            return storage.read(jpeg.path)
-        data = storage.read(raw.path)
-        return extract_tagged_preview(data, read_metadata_bytes(data).preview_tag)
-    edge = REDUCED_EDGE if options.reduce else None
-    img = open_jpeg(storage.read(jpeg.path), edge) if jpeg else open_embedded(storage.read(raw.path), edge)
+        return best_jpeg_file(photo, storage)[0]
+    img, _ = open_best(photo, storage, REDUCED_EDGE if options.reduce else None)
     return render_for_event(
         img, event, runtime, options.reduce, stamp=options.watermark, hidden_mark=options.hidden_mark
     )
@@ -84,10 +72,10 @@ def _entries(photos: list[Photo], options: ExportOptions, storage: Storage, runt
     entries: list[Entry] = []
     used: set[str] = set()
     for photo in photos:
-        if options.jpeg and (_present(photo, "jpeg") or _present(photo, "raw")):
+        if options.jpeg and (best_source(photo)):
             name = _unique(f"{photo.stem}.jpg", photo, used)
             entries.append((name, partial(_jpeg_bytes, photo, options, storage, runtime, event)))
-        raw = _present(photo, "raw")
+        raw = usable(photo, "raw")
         if options.raw and raw:
             entries.append((_unique(f"raw/{raw.name}", photo, used), partial(storage.read, raw.path)))
     return entries

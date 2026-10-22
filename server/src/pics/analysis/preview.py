@@ -4,10 +4,11 @@ import io
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Literal
 
 from PIL import Image, ImageOps
 
-from pics.analysis.metadata import Metadata, extract_preview, read_metadata_bytes
+from pics.analysis.metadata import Metadata, extract_embedded_jpeg, read_metadata_bytes
 
 LARGE_EDGE = 1920  # cull view and face/OCR input
 THUMB_EDGE = 400
@@ -30,13 +31,21 @@ def _owner_file() -> Iterator[None]:
         Image.MAX_IMAGE_PIXELS = previous
 
 
+Source = Literal["camera_jpeg", "raw_embedded"]  # which file a picture was made from
+
+
+def choose_source(has_jpeg: bool, has_raw: bool) -> Source | None:
+    """The one rule for which file a photo is seen through: the camera JPEG, else the JPEG embedded in the RAW."""
+    return "camera_jpeg" if has_jpeg else "raw_embedded" if has_raw else None
+
+
 def open_embedded(raw: bytes, edge: int | None) -> Image.Image:
     """The full-size JPEG a camera embeds in its RAW file, upright. Used when only the RAW was kept."""
     meta = read_metadata_bytes(raw)
-    if not meta.preview_tag:
+    if not meta.embedded_tag:
         raise ValueError("RAW file has no embedded JPEG")
     with _owner_file():
-        return _finish(Image.open(io.BytesIO(extract_preview(raw, meta.preview_tag))), meta.orientation, edge)
+        return _finish(Image.open(io.BytesIO(extract_embedded_jpeg(raw, meta.embedded_tag))), meta.orientation, edge)
 
 
 def open_jpeg(data: bytes, edge: int | None) -> Image.Image:
@@ -50,13 +59,14 @@ def load_working_image(
     """The camera JPEG if there is one, else the JPEG embedded in the RAW. Upright, RGB, <= `edge` (None: full size)."""
     try:
         with _owner_file():
-            if jpeg:
+            source = choose_source(jpeg is not None, raw is not None)
+            if source == "camera_jpeg":
                 img = Image.open(jpeg)
-            elif raw and meta and meta.preview_tag:
-                img = Image.open(io.BytesIO(extract_preview(raw, meta.preview_tag)))
+            elif source == "raw_embedded" and meta and meta.embedded_tag:
+                img = Image.open(io.BytesIO(extract_embedded_jpeg(raw, meta.embedded_tag)))
             else:
                 raise ValueError(f"no decodable image for {raw or jpeg}")
-            return _finish(img, None if jpeg else (meta.orientation if meta else 1), edge)
+            return _finish(img, None if source == "camera_jpeg" else (meta.orientation if meta else 1), edge)
     except Image.DecompressionBombError:
         # Past even our own ceiling: say so in the importer's own words rather than PIL's bomb text
         raise ValueError(

@@ -19,12 +19,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pics.analysis import faces as face_model
-from pics.analysis.preview import open_embedded, open_jpeg
+from pics.analysis.preview import open_jpeg
 from pics.config import HubSettings
 from pics.hub.deps import get_db, get_previews, get_security_log, get_settings, get_stats, get_storage
 from pics.hub.events.models import Event
-from pics.hub.photos.models import Face, FileState, Photo, PhotoNumber
+from pics.hub.photos.models import Face, Photo, PhotoNumber
 from pics.hub.photos.order import CAPTURE_ORDER, arrange
+from pics.hub.photos.source import NoSource, open_best
 from pics.hub.previews import Previews
 from pics.hub.security.log import SecurityLog
 from pics.hub.settings.effective import effective
@@ -193,14 +194,13 @@ def search_number(
 
 
 def _share_source(photo: Photo, variant: str, storage: Storage, previews: Previews, reduced: bool) -> Image.Image:
-    """Best source for what a stranger gets: the camera JPEG, else the JPEG embedded in the RAW
-    (photos kept as RAW only), else the stored preview. The on-screen view always uses the preview."""
-    jpeg, raw = photo.file("jpeg"), photo.file("raw")
-    edge = REDUCED_EDGE if reduced else None
-    if variant == "download" and jpeg and jpeg.state == FileState.present:
-        return open_jpeg(storage.read(jpeg.path), edge)
-    if variant == "download" and raw and raw.state == FileState.present:
-        return open_embedded(storage.read(raw.path), edge)
+    """What a stranger gets: the photo's own picture for a download, else the stored large preview, which is also
+    all the on-screen view ever uses."""
+    if variant == "download":
+        try:
+            return open_best(photo, storage, REDUCED_EDGE if reduced else None)[0]
+        except NoSource:
+            pass
     return open_jpeg(previews.path(photo.id, "large").read_bytes(), REDUCED_EDGE)
 
 

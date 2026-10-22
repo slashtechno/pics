@@ -9,7 +9,7 @@ from pathlib import Path
 
 # Embedded JPEGs inside RAW files, and the tag exiftool reports each one's size in (Nikon: JpgFromRaw
 # is full size). ThumbnailImage breaks the "<tag>Length" pattern.
-PREVIEW_TAGS = {
+EMBEDDED_JPEG_TAGS = {
     "JpgFromRaw": "JpgFromRawLength",
     "PreviewImage": "PreviewImageLength",
     "OtherImage": "OtherImageLength",
@@ -19,7 +19,7 @@ PREVIEW_TAGS = {
 # all, so alone it opens sideways and has no date, camera or place.
 _CARRIED_TAGS = ["-Orientation", "-DateTimeOriginal", "-SubSecTimeOriginal", "-Make", "-Model", "-SerialNumber", "-GPS:All"]
 _BATCH = 200  # keeps the argv short enough for Windows
-_ORIENTATION_AND_PREVIEW_ARGS = ["-Orientation#", *(f"-{length}" for length in PREVIEW_TAGS.values())]
+_ORIENTATION_AND_EMBEDDED_ARGS = ["-Orientation#", *(f"-{length}" for length in EMBEDDED_JPEG_TAGS.values())]
 
 
 @dataclass
@@ -29,7 +29,7 @@ class Metadata:
     serial: str
     rating: int  # in-camera stars, 0-5; Nikon/Canon write XMP:Rating
     orientation: int
-    preview_tag: str | None  # largest embedded JPEG, for RAW files
+    embedded_tag: str | None  # largest embedded JPEG, for RAW files
 
 
 def read_metadata(paths: list[Path]) -> dict[Path, Metadata]:
@@ -46,7 +46,7 @@ def read_metadata(paths: list[Path]) -> dict[Path, Metadata]:
             "-Model",
             "-SerialNumber",
             "-Rating",
-            *_ORIENTATION_AND_PREVIEW_ARGS,
+            *_ORIENTATION_AND_EMBEDDED_ARGS,
             *map(str, batch),
         ]
         result = subprocess.run(args, capture_output=True, text=True)
@@ -57,7 +57,7 @@ def read_metadata(paths: list[Path]) -> dict[Path, Metadata]:
 
 
 def _parse(row: dict) -> Metadata:
-    lengths = {tag: row.get(length, 0) or 0 for tag, length in PREVIEW_TAGS.items()}
+    lengths = {tag: row.get(length, 0) or 0 for tag, length in EMBEDDED_JPEG_TAGS.items()}
     best = max(lengths, key=lambda t: lengths[t])
     return Metadata(
         captured_at=_captured_at(row),
@@ -65,7 +65,7 @@ def _parse(row: dict) -> Metadata:
         serial=str(row.get("SerialNumber", "")),
         rating=max(0, min(5, int(row.get("Rating") or 0))),
         orientation=int(row.get("Orientation") or 1),
-        preview_tag=best if lengths[best] else None,
+        embedded_tag=best if lengths[best] else None,
     )
 
 
@@ -84,25 +84,25 @@ def _captured_at(row: dict) -> datetime | None:
     return dt
 
 
-def extract_preview(raw: Path | bytes, tag: str) -> bytes:
+def extract_embedded_jpeg(raw: Path | bytes, tag: str) -> bytes:
     """An embedded JPEG from a RAW file on disk, or from its bytes (piped to exiftool, no temp file)."""
     source, data = ("-", raw) if isinstance(raw, bytes) else (str(raw), None)
     return subprocess.run(["exiftool", "-b", f"-{tag}", source], input=data, capture_output=True, check=True).stdout
 
 
-def extract_tagged_preview(raw: bytes, tag: str) -> bytes:
-    """`extract_preview` with the RAW's orientation, capture time, camera and place copied onto the JPEG.
+def extract_tagged_embedded_jpeg(raw: bytes, tag: str) -> bytes:
+    """`extract_embedded_jpeg` with the RAW's orientation, capture time, camera and place copied onto the JPEG.
     The pixels are not decoded or re-encoded. exiftool reads the RAW from a file, so it goes through a temp folder."""
     with tempfile.TemporaryDirectory() as folder:
         source, preview = Path(folder, "raw"), Path(folder, "preview.jpg")
         source.write_bytes(raw)
-        preview.write_bytes(extract_preview(source, tag))
+        preview.write_bytes(extract_embedded_jpeg(source, tag))
         copy = ["exiftool", "-q", "-overwrite_original", "-TagsFromFile", str(source), *_CARRIED_TAGS, str(preview)]
         subprocess.run(copy, capture_output=True, check=True)
         return preview.read_bytes()
 
 
 def read_metadata_bytes(raw: bytes) -> Metadata:
-    args = ["exiftool", "-json", "-fast", *_ORIENTATION_AND_PREVIEW_ARGS, "-"]
+    args = ["exiftool", "-json", "-fast", *_ORIENTATION_AND_EMBEDDED_ARGS, "-"]
     row = json.loads(subprocess.run(args, input=raw, capture_output=True, check=True).stdout)[0]
     return _parse(row)
