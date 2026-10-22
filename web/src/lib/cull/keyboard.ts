@@ -35,7 +35,7 @@ export const BINDINGS: Binding<Ctx, Where>[] = [
 	{ keys: ['p'], where: 'grid', label: 'P', help: 'Pick or unpick the photo under the cursor', run: ({ cull }) => cull.togglePickCursor() },
 	{ keys: ['Enter'], label: 'Enter', help: 'Open the loupe (on a collapsed burst: expand it)', run: ({ cull }) => cull.activate() },
 	{ keys: [' '], label: 'Space', help: 'Expand or collapse the burst under the cursor', run: ({ cull }) => cull.toggleBurstOfCurrent() },
-	{ keys: ['Escape'], label: 'Esc', help: 'Step back: zoom, then the loupe, then picking, then an expanded burst', run: ({ cull }) => cull.back() },
+	{ keys: ['Escape'], label: 'Esc', help: 'Step back: zoom, then a burst’s single frame, then the loupe, then picking, then an expanded burst', run: ({ cull }) => cull.back() },
 	decide('b', 'keep_both', 'B', 'Keep both (JPEG and RAW)'),
 	decide('j', 'keep_jpeg', 'J', 'JPEG only (the RAW goes to trash on apply)'),
 	decide('r', 'keep_raw', 'R', 'RAW only (the JPEG goes to trash on apply)'),
@@ -47,7 +47,8 @@ export const BINDINGS: Binding<Ctx, Where>[] = [
 	{ keys: ['a'], label: 'A', help: 'Save the staged share changes', run: ({ cull }) => cull.applySharing() },
 	{ keys: ['c'], label: 'C', help: 'Make this photo the event’s cover (on the cover already: back to the event’s own choice)', run: ({ cull }) => cull.toggleCover() },
 	{ keys: ['e'], label: 'E', help: 'Download this photo full-res', run: ({ cull }) => cull.exportCurrent() },
-	{ keys: ['z'], label: 'Z', help: 'Zoom to 100% (loads the original JPEG)', run: ({ cull }) => (cull.loupe ? (cull.zoom = !cull.zoom) : cull.openLoupe(true)) },
+	{ keys: ['z'], label: 'Z', help: 'Zoom to 100% (loads the original JPEG); pinch, Ctrl + scroll or double-click zoom too, then drag or scroll to pan', run: ({ cull }) => (cull.loupe ? (cull.zoom = !cull.zoom) : cull.openLoupe(true)) },
+	{ keys: ['f'], where: 'loupe', label: 'F', help: 'Fit one frame to the screen instead of the burst side by side; again to go back. Zoomed in: fit to screen', run: ({ cull }) => cull.toggleSingleFrame() },
 	{ keys: ['?'], label: '?', help: 'This help', run: ({ showHelp }) => showHelp() }
 ];
 

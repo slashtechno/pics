@@ -12,7 +12,8 @@ export function swipe(node: HTMLElement, options: { onswipe: (direction: -1 | 1)
 	allow();
 	let start: { x: number; y: number; t: number } | null = null;
 	const down = (e: PointerEvent) => {
-		start = e.pointerType === 'touch' && !opts.disabled ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+		// A second finger is a pinch, not a swipe.
+		start = e.pointerType === 'touch' && !opts.disabled && !start ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
 	};
 	const up = (e: PointerEvent) => {
 		if (!start) return;

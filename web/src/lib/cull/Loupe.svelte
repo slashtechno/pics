@@ -1,13 +1,13 @@
 <script lang="ts">
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import PhotoImage from '$lib/components/PhotoImage.svelte';
-	import { Button } from '$lib/components/ui/button';
+		import { Button } from '$lib/components/ui/button';
 	import { appear } from '$lib/motion';
 	import { notify } from '$lib/toast';
 	import { modal } from '$lib/viewer/modal';
 	import { preload } from '$lib/viewer/preload';
 	import { swipe } from '$lib/viewer/swipe';
+	import ZoomPane from '$lib/viewer/ZoomPane.svelte';
 	import { largeUrl, originalUrl } from './api';
 	import BurstCompare from './BurstCompare.svelte';
 	import type { Cull } from './cull.svelte';
@@ -20,21 +20,17 @@
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
 	let zoomFailed = $state(false);
-	let zoomPane = $state<HTMLElement>();
 
 	$effect(() => {
 		void p.id;
 		zoomFailed = false;
 	});
 
-	// Entering 100% zoom starts on the middle of the image, not an arbitrary corner; scrolling stays
-	// inside this pane, so the decision bar and the filmstrip never move.
+	// Zoom needs the original JPEG; without one (RAW only, or it failed to load) there is nothing sharper than the preview to zoom into.
 	$effect(() => {
-		void cull.zoom;
-		if (!cull.zoom || !zoomPane) return;
-		const el = zoomPane;
-		el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-		el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+		if (!cull.zoom || (hasJpeg(p) && !zoomFailed)) return;
+		cull.zoom = false;
+		notify('info', 'No JPEG on the NAS yet; showing the preview');
 	});
 
 	// The next and previous photos' previews, so arrowing through doesn't flash blank.
@@ -63,23 +59,17 @@
 
 	<div class="relative min-h-0" use:swipe={{ onswipe: (d) => cull.move(d), disabled: cull.zoom }}>
 		<div class="absolute inset-2 sm:inset-3">
-		{#if cull.zoom && !zoomFailed && hasJpeg(p)}
-			<div bind:this={zoomPane} class="size-full cursor-grab overflow-auto overscroll-contain">
-				<img
-					src={originalUrl(p.id, 'jpeg')}
-					alt={p.stem}
-					class="m-auto block max-w-none"
-					draggable="false"
-					onerror={() => ((zoomFailed = true), notify('info', 'No JPEG on the NAS yet; showing the preview'))}
-				/>
-				<div class="sticky bottom-0 mx-auto w-fit rounded-full bg-black/60 px-3 py-1 text-xs text-white/90">
-					100% — scroll or trackpad to pan, Z to leave
-				</div>
-			</div>
-		{:else if cull.burst.length > 1 && !cull.zoom}
+		{#if cull.burst.length > 1 && !cull.zoom && !cull.singleFrame}
 			<BurstCompare {cull} />
 		{:else}
-			<PhotoImage src={largeUrl(p.id)} alt={p.stem} fit="contain" lazy={false} />
+			<ZoomPane
+				src={largeUrl(p.id)}
+				full={cull.zoom && hasJpeg(p) && !zoomFailed ? originalUrl(p.id, 'jpeg') : null}
+				alt={p.stem}
+				bind:zoomed={cull.zoom}
+				resetKey={cull.burst.length > 1 ? cull.burst[0].id : p.id}
+				onfullerror={() => (zoomFailed = true)}
+			/>
 		{/if}
 		</div>
 		{#each [-1, 1] as dir (dir)}

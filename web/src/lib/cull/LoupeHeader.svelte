@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Columns2 from '@lucide/svelte/icons/columns-2';
 	import Images from '@lucide/svelte/icons/images';
 	import Download from '@lucide/svelte/icons/download';
 	import Globe from '@lucide/svelte/icons/globe';
@@ -58,6 +59,18 @@
 		<Button variant="ghost" size="sm" aria-label="Export this photo" onclick={() => (cull.exportScope = 'current')}>
 			<Download /><span class="max-lg:sr-only">Export</span>
 		</Button>
+		{#if cull.burst.length > 1}
+			<Button
+				variant="ghost"
+				size="sm"
+				aria-pressed={cull.singleFrame}
+				aria-label={cull.singleFrame ? 'Show the burst side by side' : 'Fit one frame to the screen'}
+				onclick={() => cull.toggleSingleFrame()}
+			>
+				<Columns2 /><span class="max-lg:sr-only">{cull.singleFrame ? 'Burst' : 'One frame'}</span>
+				<Kbd class="max-md:hidden">F</Kbd>
+			</Button>
+		{/if}
 		<Button variant="ghost" size="sm" aria-label={cull.zoom ? 'Fit to screen' : 'Zoom to 100%'} onclick={() => (cull.zoom = !cull.zoom)}>
 			{#if cull.zoom}<ZoomOut />{:else}<ZoomIn />{/if}<span class="max-lg:sr-only">{cull.zoom ? 'Fit' : 'Zoom'}</span>
 			<Kbd class="max-md:hidden">Z</Kbd>

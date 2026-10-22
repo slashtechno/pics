@@ -41,7 +41,10 @@ export class Cull {
 	loupe = $state(false);
 	/** The Export dialog is open when this is set, starting on this scope: one dialog serves the header, the picked-photos bar and the loupe. */
 	exportScope = $state<ExportScope | null>(null);
+	/** Zoomed in past fit-to-screen (Z, pinch, double-click). Only the same burst keeps it while you step through frames. */
 	zoom = $state(false);
+	/** In a burst, show the current frame alone at fit-to-screen instead of the side-by-side comparison (F). Stays on while you step. */
+	singleFrame = $state(false);
 	autoAdvance = $state(true);
 	coverPhotoId = $state<number | null>(null); // the photo standing for this event, for the badge
 	coverIsPicked = $state(false); // whether that is a choice of yours or the event's own newest
@@ -123,6 +126,7 @@ export class Cull {
 		if (this.current) return;
 		this.loupe = false;
 		this.zoom = false;
+		this.singleFrame = false;
 	}
 
 	/** Mirror the event's cover fields, so the grid can mark the one that is showing. */
@@ -173,9 +177,11 @@ export class Cull {
 
 	/** Put the cursor on a photo. Every cursor move from outside goes through here (or `move`). */
 	goTo(id: number | null) {
+		const burst = this.current?.burst_id;
+		const sameBurst = burst != null && this.photos.find((p) => p.id === id)?.burst_id === burst;
 		this.cursor = id;
 		this.anchor = id; // shift-click ranges from wherever the cursor landed, as in Finder
-		this.zoom = false;
+		if (!(this.loupe && sameBurst)) this.zoom = false; // zoomed on one frame, the next frame of the burst opens framed the same, to compare focus
 	}
 
 	move(delta: number) {
@@ -195,6 +201,13 @@ export class Cull {
 		if (!this.current || this.picking) return; // picking stays on the wall: the loupe would hide what's in the set
 		this.loupe = true;
 		this.zoom = zoom;
+		this.singleFrame = false;
+	}
+
+	/** F: a burst's current frame alone at fit-to-screen, or back to the comparison. Zoomed in, it first fits. A lone photo is always alone, so there is nothing to toggle. */
+	toggleSingleFrame() {
+		if (this.zoom) this.zoom = false;
+		else if (this.burst.length > 1) this.singleFrame = !this.singleFrame;
 	}
 
 	/** The only way out of the loupe. The cursor may be on a frame of a collapsed burst, which the grid
@@ -202,6 +215,7 @@ export class Cull {
 	closeLoupe() {
 		this.loupe = false;
 		this.zoom = false;
+		this.singleFrame = false;
 		const burst = this.current?.burst_id;
 		if (burst != null && this.cursor !== null && !this.order.includes(this.cursor)) this.expanded.add(burst);
 		if (this.cursor !== null && !this.order.includes(this.cursor)) this.cursor = step(this.order, this.photos, this.cursor, 1);
@@ -225,10 +239,11 @@ export class Cull {
 		if (this.cursor !== null) this.pick.extendTo(this.cursor);
 	}
 
-	/** Esc peels one layer: zoom, then the loupe, then the picked set, then the burst under the cursor. */
+	/** Esc peels one layer: zoom, then a burst's single frame, then the loupe, then the picked set, then the burst under the cursor. */
 	back() {
 		const burst = this.current?.burst_id;
 		if (this.zoom) this.zoom = false;
+		else if (this.singleFrame) this.singleFrame = false;
 		else if (this.loupe) this.closeLoupe();
 		else if (this.picking) this.stopPicking();
 		else if (burst != null && this.expanded.has(burst)) this.toggleBurst(burst);
