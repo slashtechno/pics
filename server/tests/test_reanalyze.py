@@ -25,7 +25,7 @@ NEW = (200, 30, 30)
 
 def analysis(**changes) -> dict:
     face = FaceIn.encode((0.1, 0.1, 0.2, 0.2), 0.9, np.zeros(512, dtype=np.float32))
-    base = Analysis(exposure="over", mean_luma=240, sharpness=7.5, dhash=5, faces=[face], numbers=["99"])
+    base = Analysis(preview_source="camera_jpeg", exposure="over", mean_luma=240, sharpness=7.5, dhash=5, faces=[face], numbers=["99"])
     return {**base.model_dump(mode="json"), **changes}
 
 

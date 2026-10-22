@@ -7,6 +7,8 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, field_validator
 
+from pics.analysis.preview import Source
+
 EMBEDDING_BYTES = 512 * 4  # float32[512]
 
 
@@ -47,6 +49,7 @@ class FaceIn(BaseModel):
 class Analysis(BaseModel):
     """What the importer measures from a photo's picture. `pics reanalyze` replaces exactly this."""
 
+    preview_source: Source  # the file the previews sent with it were made from
     exposure: str
     mean_luma: float
     sharpness: float

@@ -18,8 +18,8 @@ from pathlib import Path
 
 from pics.analysis.files import JPEG_EXTS, RAW_EXTS
 from pics.analysis.metadata import read_metadata
-from pics.analysis.photo import analyze_photo, encode_previews
-from pics.analysis.preview import choose_source
+from pics.analysis.photo import analyze_photo
+from pics.analysis.preview import choose_source, encode_previews
 from pics.hub.ingest.schemas import Analysis, FaceIn
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
@@ -97,6 +97,7 @@ def reanalyze(
             hub.replace_analysis(
                 photo.photo_id,
                 Analysis(
+                    preview_source=a.source,
                     exposure=a.quality.exposure,
                     mean_luma=a.quality.mean_luma,
                     sharpness=a.quality.sharpness,

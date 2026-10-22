@@ -12,10 +12,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
-from pics.hub.deps import get_db, get_previews, get_settings, get_storage
+from pics.hub.deps import get_db, get_previews, get_settings, get_storage, get_sweeper
 from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, PhotoFile
+from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.previews import Previews
 from pics.hub.settings.effective import effective
 from pics.hub.trash.moves import execute_moves
@@ -85,11 +86,13 @@ def apply_plan(
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
     storage: Storage = Depends(get_storage),
+    sweeper: PreviewSweeper = Depends(get_sweeper),
 ) -> ApplyOut:
     plan = _plan(event, db, storage)
     if (plan.trash_count, plan.restore_count) != (body.trash_count, body.restore_count):
         raise HTTPException(409, "The plan changed since you reviewed it. Review it again.")
     trashed_n, restored, errors = execute_moves(plan.moves, db, storage)
+    sweeper.sweep()  # a photo's JPEG going to the trash (or coming back) changes what its previews are cut from
     return ApplyOut(trashed=trashed_n, restored=restored, errors=errors)
 
 

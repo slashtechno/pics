@@ -21,6 +21,7 @@ from pics.hub.db import make_engine, migrate
 from pics.hub.events.routes import router as events_router
 from pics.hub.export.routes import router as export_router
 from pics.hub.ingest.routes import router as ingest_router
+from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.photos.routes import router as photos_router
 from pics.hub.previews import Previews
 from pics.hub.ratelimit import RateLimits
@@ -67,6 +68,7 @@ def create_app(
     app.state.sessions = sessions
     app.state.storage = open_storage(copyparty_settings)
     app.state.previews = Previews(settings.data_dir)
+    app.state.sweeper = PreviewSweeper(sessions, app.state.storage, app.state.previews, background=start_background)
     app.state.security = SecurityLog(sessions, settings.alert_urls.split())
     app.state.security.prune()
     app.state.stats = Stats(sessions)
@@ -75,6 +77,7 @@ def create_app(
         ensure_canary(db, copyparty_settings.root)
     if start_background:
         start_purger(sessions, app.state.storage, app.state.previews, settings)
+        app.state.sweeper.sweep()  # startup: also what heals a crash between a file move and its rebuild
         start_backups(sessions, settings.data_dir, settings)
 
     # Two routers so auth can't be forgotten: anything on `owner` requires login.

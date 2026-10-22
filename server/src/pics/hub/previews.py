@@ -1,11 +1,16 @@
-"""Preview images on disk."""
+"""Preview images on disk, each set stamped with the file it was made from."""
 
 import shutil
 from pathlib import Path
+from typing import get_args
+
+from pics.analysis.preview import Source
 
 
 class Previews:
-    """Previews made by the importer: `<data_dir>/previews/<photo id>/{thumb,large}.jpg`."""
+    """What the grid and the loupe show: `<data_dir>/previews/<photo id>/{thumb,large}.jpg`, plus a `source`
+    file naming where they came from (`camera_jpeg` or `raw_embedded`). It is written last, so a crash in
+    the middle of a save leaves the old stamp, and the sweep in `photos/reconcile.py` builds the set again."""
 
     SIZES = ("thumb", "large")
 
@@ -16,10 +21,29 @@ class Previews:
         assert size in self.SIZES
         return self.root / str(photo_id) / f"{size}.jpg"
 
-    def save(self, photo_id: int, thumb: bytes, large: bytes) -> None:
+    def _stamp(self, photo_id: int) -> Path:
+        return self.root / str(photo_id) / "source"
+
+    def save(self, photo_id: int, thumb: bytes, large: bytes, source: Source) -> None:
         (self.root / str(photo_id)).mkdir(parents=True, exist_ok=True)
         self.path(photo_id, "thumb").write_bytes(thumb)
         self.path(photo_id, "large").write_bytes(large)
+        self._stamp(photo_id).write_text(source)
+
+    def source(self, photo_id: int) -> Source | None:
+        """What the stored previews were made from, or None if they are missing or from before the stamp."""
+        try:
+            text = self._stamp(photo_id).read_text()
+        except FileNotFoundError:
+            return None
+        return text if text in get_args(Source) else None
+
+    def rev(self, photo_id: int) -> str:
+        """Changes whenever the previews are made again, so a URL that carries it can be cached for good."""
+        try:
+            return format(self._stamp(photo_id).stat().st_mtime_ns, "x")
+        except FileNotFoundError:
+            return "0"
 
     def delete(self, photo_ids: list[int]) -> None:
         for pid in photo_ids:

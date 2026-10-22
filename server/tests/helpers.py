@@ -7,6 +7,7 @@ from PIL import Image
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from pics.analysis.preview import choose_source
 from pics.hub.db import make_engine
 from pics.hub.events.models import Event
 from pics.hub.ingest.schemas import FileIn, PhotoIn
@@ -22,12 +23,13 @@ def jpeg_bytes(color=GREY) -> bytes:
     return buf.getvalue()
 
 
-def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=(), faces=(), preview=GREY, sha256s=None):
+def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=(), faces=(), preview=GREY, sha256s=None, source=None):
     """Post one photo to the hub as the importer would and return the response. `faces` are raw dicts, so a
     test can send a malformed one. Each file's sha256 is `{sha}-{kind}`, unless `sha256s` gives one per kind."""
     photo = PhotoIn(
         event_id=event_id,
         stem=stem,
+        preview_source=source or choose_source("jpeg" in kinds, "raw" in kinds),
         captured_at=None,
         camera="C",
         serial="1",

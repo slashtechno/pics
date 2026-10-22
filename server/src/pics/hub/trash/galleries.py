@@ -6,11 +6,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
-from pics.hub.deps import get_db, get_settings, get_storage
+from pics.hub.deps import get_db, get_settings, get_storage, get_sweeper
 from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event
 from pics.hub.events.schemas import RestoredEventOut, event_out
 from pics.hub.photos.models import FileState, Photo, PhotoFile
+from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.trash.moves import execute_moves
 from pics.hub.trash.plan import Move, make_plan, trash_path
 from pics.storage import Storage
@@ -72,6 +73,7 @@ def restore_event(
     db: Session = Depends(get_db),
     storage: Storage = Depends(get_storage),
     settings: HubSettings = Depends(get_settings),
+    sweeper: PreviewSweeper = Depends(get_sweeper),
 ) -> RestoredEventOut:
     """Undelete a gallery while its files still wait in the trash: the files its decisions say to
     keep come back out; rejected photos stay trashed on their own schedule. The gallery stays deleted
@@ -88,4 +90,5 @@ def restore_event(
     if not to_restore():
         event.deleted = False
         db.commit()
+    sweeper.sweep()
     return RestoredEventOut(**event_out(event, db, settings).model_dump(), errors=errors)

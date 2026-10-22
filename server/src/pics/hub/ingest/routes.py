@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from pics.hub.deps import get_db, get_previews
+from pics.hub.deps import get_db, get_previews, get_sweeper
 from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event
 from pics.hub.ingest.schemas import (
@@ -24,6 +24,7 @@ from pics.hub.ingest.schemas import (
 )
 from pics.hub.photos.deps import get_live_photo
 from pics.hub.photos.models import Face, FileState, Photo, PhotoFile, PhotoNumber
+from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.previews import Previews
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
@@ -93,7 +94,7 @@ def register_photo(
     except IntegrityError:  # two imports of the same file at once: the other one won
         db.rollback()
         raise HTTPException(409, "Already imported") from None
-    previews.save(photo.id, thumb.file.read(), large.file.read())
+    previews.save(photo.id, thumb.file.read(), large.file.read(), data.preview_source)
     db.commit()
     return Registered(photo_id=photo.id, files=[RegisteredFile(id=f.id, sha256=f.sha256) for f in photo.files])
 
@@ -124,7 +125,7 @@ def replace_analysis(
     photo.exposure, photo.mean_luma, photo.sharpness, photo.dhash = data.exposure, data.mean_luma, data.sharpness, data.dhash
     photo.faces = [_face_row(f) for f in data.faces]
     photo.numbers = [PhotoNumber(number=n) for n in data.numbers]
-    previews.save(photo.id, thumb.file.read(), large.file.read())
+    previews.save(photo.id, thumb.file.read(), large.file.read(), data.preview_source)
     db.commit()
 
 
@@ -152,7 +153,9 @@ def add_files(photo_id: int, files: list[FileIn], db: Session = Depends(get_db))
 
 
 @router.post("/files/{file_id}/uploaded", status_code=204)
-def mark_uploaded(file_id: int, body: UploadedIn, db: Session = Depends(get_db)) -> None:
+def mark_uploaded(
+    file_id: int, body: UploadedIn, db: Session = Depends(get_db), sweeper: PreviewSweeper = Depends(get_sweeper)
+) -> None:
     f = db.get(PhotoFile, file_id)
     if not f or f.photo.event.deleted or f.photo.event.is_canary:
         raise HTTPException(404, "No such file")  # e.g. its pending row was dropped while uploading
@@ -162,3 +165,4 @@ def mark_uploaded(file_id: int, body: UploadedIn, db: Session = Depends(get_db))
         raise HTTPException(409, "That file is in the trash or purged; a stale upload report can't bring it back")
     f.path, f.state, f.trash_path, f.trashed_at = body.path, FileState.present, None, None
     db.commit()
+    sweeper.sweep({f.photo_id})  # a JPEG that arrives after its RAW becomes what the photo is seen through

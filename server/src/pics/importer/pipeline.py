@@ -15,7 +15,8 @@ from pathlib import Path
 
 from pics.analysis.files import PhotoPair, find_pairs
 from pics.analysis.metadata import Metadata, read_metadata
-from pics.analysis.photo import analyze_photo, encode_previews
+from pics.analysis.photo import analyze_photo
+from pics.analysis.preview import encode_previews
 from pics.hub.ingest.schemas import FaceIn, FileIn, KnownFile, PhotoIn
 from pics.importer.hub_client import AlreadyImported, HubClient, HubError
 from pics.storage import Storage, StorageError, join
@@ -216,6 +217,7 @@ def _analyze_one(
             camera=m.camera if m else "",
             serial=m.serial if m else "",
             camera_rating=rating,
+            preview_source=a.source,
             exposure=q.exposure,
             mean_luma=q.mean_luma,
             sharpness=q.sharpness,

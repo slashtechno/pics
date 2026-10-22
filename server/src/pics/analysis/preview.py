@@ -116,3 +116,11 @@ def encode_jpeg(img: Image.Image, edge: int | None = None, quality: int = DEFAUL
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=quality, optimize=True)
     return buf.getvalue()
+
+
+THUMB_QUALITY = 78  # grid thumbnails are small and numerous; the large preview uses DEFAULT_QUALITY
+
+
+def encode_previews(img: Image.Image) -> tuple[bytes, bytes]:
+    """(thumb, large): what the hub shows in the cull grid and the loupe."""
+    return encode_jpeg(img, THUMB_EDGE, quality=THUMB_QUALITY), encode_jpeg(img)

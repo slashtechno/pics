@@ -6,6 +6,7 @@ from fastapi import Request
 from sqlalchemy.orm import Session, sessionmaker
 
 from pics.config import HubSettings
+from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.previews import Previews
 from pics.hub.security.log import SecurityLog
 from pics.hub.stats.log import Stats
@@ -22,6 +23,10 @@ def get_storage(request: Request) -> Storage:
 
 def get_previews(request: Request) -> Previews:
     return request.app.state.previews
+
+
+def get_sweeper(request: Request) -> PreviewSweeper:
+    return request.app.state.sweeper
 
 
 def get_security_log(request: Request) -> SecurityLog:
