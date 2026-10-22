@@ -48,6 +48,8 @@ Every file's SHA-256 is recorded. Importing the same file again, into any event,
 
 Apply shows what it will move and refuses if anything changed since you looked. Changing a decision and applying again moves files back. Trashed files are deleted for good after `HUB_TRASH_DAYS` (default 14) or the value set on the Settings page, or when you press Empty trash.
 
+The one rule for which file a photo is seen through is `choose_source` in `analysis/preview.py`: the camera JPEG, else the JPEG embedded in the RAW. The cull grid, the loupe (fitted and zoomed), export, share downloads and re-analysis all follow it, and the loupe badge names the file. The hub stamps each photo's thumb and large preview with the file they were cut from (a `source` file beside them). A sweep (`hub/photos/reconcile.py`) re-cuts any photo whose best file has changed, such as after a trash or restore or a JPEG arriving late; it runs at hub startup and after those events, one photo every half second, so the first start after upgrading re-cuts every unstamped preview from the NAS. Previews are caches, safe to delete, and are served with `no-cache` so a re-cut shows up.
+
 A "RAW only" photo is shared from the JPEG the camera embeds in the RAW. On a Nikon Z 30 that's full resolution (5568×3712) with the camera's look, but compressed much harder than a Fine JPEG: at 100% it keeps about 86% of the fine texture of the camera JPEG. At the 2400 px guests download, the difference doesn't show. It's a best-effort fallback, not a copy of the original JPEG.
 
 ## Safe to re-run

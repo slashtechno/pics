@@ -5,7 +5,7 @@ Per photo, in `importer/pipeline.py` (the analysis itself is `analysis/photo.py`
 | Signal | How | Where |
 |---|---|---|
 | Capture time, camera, in-camera stars | exiftool. Nikon and Canon write the star rating to `XMP:Rating`; it becomes the photo's starting rating. | `analysis/metadata.py` |
-| Image | The camera JPEG, else the JPEG embedded in the RAW (no RAW decoding) | `analysis/preview.py` |
+| Image | The camera JPEG, else the JPEG embedded in the RAW (no RAW decoding); the importer tells the hub which (`preview_source`) | `analysis/preview.py` |
 | Faces | insightface `buffalo_l`: detection at two scales (320 for close-up selfies, 1024 for small faces in wide shots) and a 512-number identity embedding per face | `analysis/faces.py` |
 | Jersey numbers | RapidOCR over the whole frame, plus a crop under each face, cut from the full-resolution photo and straightened when the head is tilted | `analysis/numbers.py` |
 | Exposure | Share of crushed or blown pixels and mean brightness | `analysis/quality.py` |
