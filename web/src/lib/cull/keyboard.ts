@@ -47,7 +47,7 @@ export const BINDINGS: Binding<Ctx, Where>[] = [
 	{ keys: ['a'], label: 'A', help: 'Save the staged share changes', run: ({ cull }) => cull.applySharing() },
 	{ keys: ['c'], label: 'C', help: 'Make this photo the event’s cover (on the cover already: back to the event’s own choice)', run: ({ cull }) => cull.toggleCover() },
 	{ keys: ['e'], label: 'E', help: 'Download this photo full-res', run: ({ cull }) => cull.exportCurrent() },
-	{ keys: ['z'], label: 'Z', help: 'Zoom to 100% (loads the full-size JPEG); pinch, Ctrl + scroll or double-click zoom too, then drag or scroll to pan', run: ({ cull }) => (cull.loupe ? (cull.zoom = !cull.zoom) : cull.openLoupe(true)) },
+	{ keys: ['z'], label: 'Z', help: 'Zoom to 100% (loads the original JPEG); pinch, Ctrl + scroll or double-click zoom too, then drag or scroll to pan', run: ({ cull }) => (cull.loupe ? (cull.zoom = !cull.zoom) : cull.openLoupe(true)) },
 	{ keys: ['f'], where: 'loupe', label: 'F', help: 'Fit one frame to the screen instead of the burst side by side; again to go back. Zoomed in: fit to screen', run: ({ cull }) => cull.toggleSingleFrame() },
 	{ keys: ['?'], label: '?', help: 'This help', run: ({ showHelp }) => showHelp() }
 ];

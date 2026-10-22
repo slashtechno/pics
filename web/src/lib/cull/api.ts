@@ -28,5 +28,4 @@ export const applyPlan = (eventId: number, plan: PlanOut) =>
 // Images load straight from these URLs in <img> tags; the session cookie authenticates them.
 export const thumbUrl = (id: number) => `/api/photos/${id}/preview/thumb`;
 export const largeUrl = (id: number) => `/api/photos/${id}/preview/large`;
-/** The full-size JPEG for zooming: the camera's, else the one embedded in the RAW. */
-export const fullUrl = (id: number) => `/api/photos/${id}/full`;
+export const originalUrl = (id: number, kind: 'jpeg' | 'raw') => `/api/photos/${id}/original/${kind}`;

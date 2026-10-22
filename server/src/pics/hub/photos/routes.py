@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -12,7 +12,6 @@ from pics.hub.deps import get_db, get_previews, get_storage
 from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
 from pics.hub.photos.deps import get_live_photo, get_photo, require_live
-from pics.hub.photos.fullsize import NoFullSizeJpeg, full_size_jpeg
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.previews import Previews
@@ -160,32 +159,14 @@ def preview(
     )
 
 
-def _stored_path(photo: Photo, kind: str) -> str | None:
-    """Where the photo's file of this kind is now: the photos volume, or the trash volume once it is trashed."""
-    f = photo.file(kind)
-    return f and (f.path if f.state == FileState.present else f.trash_path if f.state == FileState.trashed else None)
-
-
-@router.get("/photos/{photo_id}/full", response_class=Response)
-def full_size(photo: Photo = Depends(get_photo), storage: Storage = Depends(get_storage)):
-    """For zooming to 100%: the camera JPEG, else the JPEG embedded in the RAW (see `fullsize.py`). Unlike
-    `original`, this is a viewing copy, so a RAW-only photo has one."""
-    try:
-        body = full_size_jpeg(storage, _stored_path(photo, "jpeg"), _stored_path(photo, "raw"))
-    except NoFullSizeJpeg:
-        raise HTTPException(404, "No JPEG on the NAS for this photo, and its RAW has none embedded") from None
-    # Not immutable like a preview: the camera JPEG may land on the NAS after the RAW.
-    return Response(body, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
-
-
 @router.get("/photos/{photo_id}/original/{kind}", response_class=StreamingResponse)
 def original(
     kind: Literal["jpeg", "raw"], photo: Photo = Depends(get_photo), storage: Storage = Depends(get_storage)
 ):
-    """The untouched file from the NAS."""
+    """The untouched file from the NAS, for zooming to 100% or editing."""
     f = photo.file(kind)
-    path = _stored_path(photo, kind)
-    if not f or not path:
+    path = f and (f.path if f.state == FileState.present else f.trash_path if f.state == FileState.trashed else None)
+    if not path:
         raise HTTPException(404, f"No {kind} file on the NAS for this photo")
 
     def body():

@@ -20,12 +20,12 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from pics.analysis.metadata import extract_tagged_preview, read_metadata_bytes
 from pics.analysis.preview import open_embedded, open_jpeg
 from pics.config import HubSettings
 from pics.hub.deps import get_db, get_settings, get_storage
 from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
-from pics.hub.photos.fullsize import full_size_jpeg
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.settings.effective import RuntimeOut, effective
 from pics.hub.share.render import REDUCED_EDGE, render_for_event
@@ -59,7 +59,10 @@ def _present(photo: Photo, kind: str):
 def _jpeg_bytes(photo: Photo, options: ExportOptions, storage: Storage, runtime: RuntimeOut, event: Event) -> bytes:
     jpeg, raw = _present(photo, "jpeg"), _present(photo, "raw")
     if not options.redrawn:
-        return full_size_jpeg(storage, jpeg and jpeg.path, raw and raw.path)
+        if jpeg:
+            return storage.read(jpeg.path)
+        data = storage.read(raw.path)
+        return extract_tagged_preview(data, read_metadata_bytes(data).preview_tag)
     edge = REDUCED_EDGE if options.reduce else None
     img = open_jpeg(storage.read(jpeg.path), edge) if jpeg else open_embedded(storage.read(raw.path), edge)
     return render_for_event(
