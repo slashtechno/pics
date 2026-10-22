@@ -2,18 +2,20 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from pics.analysis.bursts import Frame, group
+from pics.analysis.preview import Source
 from pics.hub.deps import get_db, get_previews, get_storage
 from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
 from pics.hub.photos.deps import get_live_photo, get_photo, require_live
 from pics.hub.photos.models import Decision, FileState, Photo
 from pics.hub.photos.order import CAPTURE_ORDER, arrange
+from pics.hub.photos.source import NoSource, best_jpeg_file
 from pics.hub.previews import Previews
 from pics.hub.share.access import may_a_guest_see
 from pics.storage import Storage
@@ -43,6 +45,7 @@ class PhotoOut(BaseModel):
     face_count: int
     numbers: list[str]
     files: list[FileOut]
+    preview_source: Source | None  # the file the thumb and the large preview were cut from; the loupe shows it
     burst_id: int | None  # id of the burst's first frame; shared by every frame in it
     burst_size: int
     burst_best: bool  # sharpest frame of its burst
@@ -62,7 +65,10 @@ class BulkPatch(BaseModel):
 
 @router.get("/events/{event_id}/photos")
 def list_photos(
-    sort: str = "", event: Event = Depends(get_event), db: Session = Depends(get_db)
+    sort: str = "",
+    event: Event = Depends(get_event),
+    db: Session = Depends(get_db),
+    previews: Previews = Depends(get_previews),
 ) -> list[PhotoOut]:
     """The event's photos, in the order asked for — empty `sort` means the event's own choice."""
     photos = db.scalars(
@@ -92,6 +98,7 @@ def list_photos(
                 face_count=len(p.faces),
                 numbers=[n.number for n in p.numbers],
                 files=[FileOut(id=f.id, kind=f.kind, name=f.name, size=f.size, state=f.state) for f in p.files],
+                preview_source=previews.source(p.id),
                 burst_id=b.ids[0] if b else None,
                 burst_size=len(b.ids) if b else 1,
                 burst_best=bool(b and b.best_id == p.id),
@@ -155,26 +162,18 @@ def preview(
     return FileResponse(
         previews.path(photo.id, size),
         media_type="image/jpeg",
-        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+        headers={"Cache-Control": "private, no-cache"},  # they are cut again when a photo's best file changes
     )
 
 
-@router.get("/photos/{photo_id}/original/{kind}", response_class=StreamingResponse)
-def original(
-    kind: Literal["jpeg", "raw"], photo: Photo = Depends(get_photo), storage: Storage = Depends(get_storage)
-):
-    """The untouched file from the NAS, for zooming to 100% or editing."""
-    f = photo.file(kind)
-    path = f and (f.path if f.state == FileState.present else f.trash_path if f.state == FileState.trashed else None)
-    if not path:
-        raise HTTPException(404, f"No {kind} file on the NAS for this photo")
-
-    def body():
-        with storage.stream(path) as chunks:
-            yield from chunks
-
-    return StreamingResponse(
-        body(),
-        media_type="image/jpeg" if kind == "jpeg" else "application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{f.name}"'},
+@router.get("/photos/{photo_id}/full", response_class=Response)
+def full_size(photo: Photo = Depends(get_photo), storage: Storage = Depends(get_storage)):
+    """For zooming to 100%: the photo's picture at full size, as a JPEG file (see `source.py` for which file)."""
+    try:
+        body, source = best_jpeg_file(photo, storage)
+    except NoSource:
+        raise HTTPException(404, "No JPEG or RAW on the NAS for this photo") from None
+    # Not immutable: the camera JPEG may land on the NAS after the RAW
+    return Response(
+        body, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300", "X-Picture-Source": source}
     )

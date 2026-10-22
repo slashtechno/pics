@@ -1077,6 +1077,21 @@
             "title": "Numbers",
             "type": "array"
           },
+          "preview_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "camera_jpeg",
+                  "raw_embedded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Source"
+          },
           "rating": {
             "title": "Rating",
             "type": "integer"
@@ -1108,6 +1123,7 @@
           "face_count",
           "numbers",
           "files",
+          "preview_source",
           "burst_id",
           "burst_size",
           "burst_best"
@@ -2899,24 +2915,11 @@
         ]
       }
     },
-    "/api/photos/{photo_id}/original/{kind}": {
+    "/api/photos/{photo_id}/full": {
       "get": {
-        "description": "The untouched file from the NAS, for zooming to 100% or editing.",
-        "operationId": "original_api_photos__photo_id__original__kind__get",
+        "description": "For zooming to 100%: the photo's picture at full size, as a JPEG file (see `source.py` for which file).",
+        "operationId": "full_size_api_photos__photo_id__full_get",
         "parameters": [
-          {
-            "in": "path",
-            "name": "kind",
-            "required": true,
-            "schema": {
-              "enum": [
-                "jpeg",
-                "raw"
-              ],
-              "title": "Kind",
-              "type": "string"
-            }
-          },
           {
             "in": "path",
             "name": "photo_id",
@@ -2942,7 +2945,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Original",
+        "summary": "Full Size",
         "tags": [
           "photos"
         ]

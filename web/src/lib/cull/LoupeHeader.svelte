@@ -13,6 +13,7 @@
 	import type { Cull } from './cull.svelte';
 	import { isInTrash } from './labels';
 	import PhotoBadges from './PhotoBadges.svelte';
+	import PictureSource from './PictureSource.svelte';
 
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
@@ -22,6 +23,7 @@
 	<div class="grid min-w-0 flex-1 gap-1">
 		<div class="flex min-w-0 items-baseline gap-2">
 			<strong class="truncate font-mono text-sm">{p.stem}</strong>
+			<PictureSource photo={p} />
 			<span class="truncate text-xs text-muted-foreground">{time(p.captured_at)}<span class="max-sm:hidden">{' · '}{p.camera}</span></span>
 		</div>
 		<div class="max-sm:hidden"><PhotoBadges photo={p} stagedShared={cull.stagedShared} cover={cull.coverPhotoId === p.id} /></div>
