@@ -49,7 +49,7 @@
 </script>
 
 <PhotoTile
-	src={thumbUrl(photo.id)}
+	src={thumbUrl(photo.id, photo.preview_rev)}
 	alt={photo.stem}
 	fit="contain"
 	{selected}

@@ -57,7 +57,8 @@
 	const chosen = $derived(candidates[scope].filter((p) => canExport(p, options)));
 	// A JPEG each, and a RAW each when asked for: one file comes as itself, more come as a zip.
 	const files = $derived(chosen.reduce((n, p) => n + (jpeg ? 1 : 0) + (raw && onNas(p, 'raw') ? 1 : 0), 0));
-	const fromRaw = $derived(jpeg ? chosen.filter((p) => !onNas(p, 'jpeg')).length : 0);
+	// The server decides which file a photo is seen through; the stamp on its previews says what that was.
+	const fromRaw = $derived(jpeg ? chosen.filter((p) => p.preview_source === 'raw_embedded').length : 0);
 	const href = $derived(
 		exportUrl(
 			event.id,

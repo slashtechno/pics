@@ -46,6 +46,9 @@ class PhotoOut(BaseModel):
     numbers: list[str]
     files: list[FileOut]
     preview_source: Source | None  # the file the thumb and the large preview were cut from; the loupe shows it
+    preview_rev: (
+        str  # changes when they are cut again; the web puts it in the image URLs so they can be cached for good
+    )
     burst_id: int | None  # id of the burst's first frame; shared by every frame in it
     burst_size: int
     burst_best: bool  # sharpest frame of its burst
@@ -83,6 +86,7 @@ def list_photos(
     out = []
     for p in photos:
         b = burst_of.get(p.id)
+        source, rev = previews.stamp(p.id)
         out.append(
             PhotoOut(
                 id=p.id,
@@ -98,7 +102,8 @@ def list_photos(
                 face_count=len(p.faces),
                 numbers=[n.number for n in p.numbers],
                 files=[FileOut(id=f.id, kind=f.kind, name=f.name, size=f.size, state=f.state) for f in p.files],
-                preview_source=previews.source(p.id),
+                preview_source=source,
+                preview_rev=rev,
                 burst_id=b.ids[0] if b else None,
                 burst_size=len(b.ids) if b else 1,
                 burst_best=bool(b and b.best_id == p.id),
@@ -155,25 +160,35 @@ def bulk_update(body: BulkPatch, db: Session = Depends(get_db)) -> BulkResult:
     return BulkResult(changed=len(photos) - skipped, skipped=skipped)
 
 
+def cache_for(previews: Previews, photo: Photo, v: str | None) -> dict[str, str]:
+    """A URL that carries the photo's current revision never changes meaning, so it is cached for good.
+    One without it, or with an old one, is checked each time: it can't get stuck on the wrong bytes."""
+    current = v is not None and v == previews.rev(photo.id)
+    return {"Cache-Control": "private, max-age=31536000, immutable" if current else "private, no-cache"}
+
+
 @router.get("/photos/{photo_id}/preview/{size}", response_class=FileResponse)
 def preview(
-    size: Literal["thumb", "large"], photo: Photo = Depends(get_photo), previews: Previews = Depends(get_previews)
+    size: Literal["thumb", "large"],
+    v: str | None = None,
+    photo: Photo = Depends(get_photo),
+    previews: Previews = Depends(get_previews),
 ):
-    return FileResponse(
-        previews.path(photo.id, size),
-        media_type="image/jpeg",
-        headers={"Cache-Control": "private, no-cache"},  # they are cut again when a photo's best file changes
-    )
+    return FileResponse(previews.path(photo.id, size), media_type="image/jpeg", headers=cache_for(previews, photo, v))
 
 
 @router.get("/photos/{photo_id}/full", response_class=Response)
-def full_size(photo: Photo = Depends(get_photo), storage: Storage = Depends(get_storage)):
-    """For zooming to 100%: the photo's picture at full size, as a JPEG file (see `source.py` for which file)."""
+def full_size(
+    v: str | None = None,
+    photo: Photo = Depends(get_photo),
+    storage: Storage = Depends(get_storage),
+    previews: Previews = Depends(get_previews),
+):
+    """For zooming to 100%: the photo's picture at full size, as a JPEG file (see `source.py` for which file).
+    It follows the same revision as the previews: whatever changes the best file re-cuts them."""
     try:
         body, source = best_jpeg_file(photo, storage)
     except NoSource:
         raise HTTPException(404, "No JPEG or RAW on the NAS for this photo") from None
-    # Not immutable: the camera JPEG may land on the NAS after the RAW
-    return Response(
-        body, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300", "X-Picture-Source": source}
-    )
+    headers = cache_for(previews, photo, v) | {"X-Picture-Source": source}
+    return Response(body, media_type="image/jpeg", headers=headers)

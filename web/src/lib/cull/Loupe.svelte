@@ -20,7 +20,10 @@
 	const p = $derived(cull.current!);
 	// The next and previous photos' previews, so arrowing through doesn't flash blank.
 	$effect(() => {
-		preload([-1, 1].map((d) => step(cull.frameOrder, cull.photos, cull.cursor, d)).map((id) => (id === null || id === cull.cursor ? null : largeUrl(id))));
+		preload([-1, 1].map((d) => step(cull.frameOrder, cull.photos, cull.cursor, d)).map((id) => {
+			const next = id === null || id === cull.cursor ? undefined : cull.photos.find((q) => q.id === id);
+			return next ? largeUrl(next.id, next.preview_rev) : null;
+		}));
 	});
 
 	// The page behind must not scroll under the viewer
@@ -48,8 +51,8 @@
 			<BurstCompare {cull} />
 		{:else}
 			<ZoomPane
-				src={largeUrl(p.id)}
-				full={cull.zoom ? fullUrl(p.id) : null}
+				src={largeUrl(p.id, p.preview_rev)}
+				full={cull.zoom ? fullUrl(p.id, p.preview_rev) : null}
 				alt={p.stem}
 				bind:zoomed={cull.zoom}
 				resetKey={cull.burst.length > 1 ? cull.burst[0].id : p.id}

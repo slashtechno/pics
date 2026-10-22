@@ -4,6 +4,7 @@
 
 	let { cull }: { cull: Cull } = $props();
 	let strip = $state<HTMLElement>();
+	const revs = $derived(new Map(cull.photos.map((p) => [p.id, p.preview_rev])));
 
 	$effect(() => {
 		void cull.cursor;
@@ -20,7 +21,7 @@
 			onclick={() => cull.goTo(id)}
 			class="shrink-0 rounded-sm opacity-60 transition-opacity hover:opacity-100 focus-ring aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-primary"
 		>
-			<img src={thumbUrl(id)} alt="" loading="lazy" class="block h-12 w-[4.5rem] rounded-sm object-cover" />
+			<img src={thumbUrl(id, revs.get(id))} alt="" loading="lazy" class="block h-12 w-[4.5rem] rounded-sm object-cover" />
 		</button>
 	{/each}
 </div>

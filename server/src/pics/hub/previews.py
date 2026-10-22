@@ -30,20 +30,21 @@ class Previews:
         self.path(photo_id, "large").write_bytes(large)
         self._stamp(photo_id).write_text(source)
 
-    def source(self, photo_id: int) -> Source | None:
-        """What the stored previews were made from, or None if they are missing or from before the stamp."""
+    def stamp(self, photo_id: int) -> tuple[Source | None, str]:
+        """(what the previews were made from, a token that changes whenever they are made again). The source is
+        None if they are missing or from before the stamp; a URL carrying the token can be cached for good."""
         try:
-            text = self._stamp(photo_id).read_text()
+            path = self._stamp(photo_id)
+            text, rev = path.read_text(), format(path.stat().st_mtime_ns, "x")
         except FileNotFoundError:
-            return None
-        return text if text in get_args(Source) else None
+            return None, "0"
+        return (text if text in get_args(Source) else None), rev
+
+    def source(self, photo_id: int) -> Source | None:
+        return self.stamp(photo_id)[0]
 
     def rev(self, photo_id: int) -> str:
-        """Changes whenever the previews are made again, so a URL that carries it can be cached for good."""
-        try:
-            return format(self._stamp(photo_id).stat().st_mtime_ns, "x")
-        except FileNotFoundError:
-            return "0"
+        return self.stamp(photo_id)[1]
 
     def delete(self, photo_ids: list[int]) -> None:
         for pid in photo_ids:

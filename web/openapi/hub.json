@@ -1077,6 +1077,10 @@
             "title": "Numbers",
             "type": "array"
           },
+          "preview_rev": {
+            "title": "Preview Rev",
+            "type": "string"
+          },
           "preview_source": {
             "anyOf": [
               {
@@ -1124,6 +1128,7 @@
           "numbers",
           "files",
           "preview_source",
+          "preview_rev",
           "burst_id",
           "burst_size",
           "burst_best"
@@ -2917,7 +2922,7 @@
     },
     "/api/photos/{photo_id}/full": {
       "get": {
-        "description": "For zooming to 100%: the photo's picture at full size, as a JPEG file (see `source.py` for which file).",
+        "description": "For zooming to 100%: the photo's picture at full size, as a JPEG file (see `source.py` for which file).\nIt follows the same revision as the previews: whatever changes the best file re-cuts them.",
         "operationId": "full_size_api_photos__photo_id__full_get",
         "parameters": [
           {
@@ -2927,6 +2932,22 @@
             "schema": {
               "title": "Photo Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
             }
           }
         ],
@@ -2975,6 +2996,22 @@
             "schema": {
               "title": "Photo Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
             }
           }
         ],

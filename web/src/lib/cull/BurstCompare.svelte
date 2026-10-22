@@ -26,7 +26,7 @@
 			data-cursor-surface
 			onclick={() => cull.goTo(f.id)}
 		>
-			<PhotoImage src={largeUrl(f.id)} alt={f.stem} fit="contain" lazy={false} class={cn(f.decision === 'reject' && 'opacity-35')} />
+			<PhotoImage src={largeUrl(f.id, f.preview_rev)} alt={f.stem} fit="contain" lazy={false} class={cn(f.decision === 'reject' && 'opacity-35')} />
 			<span class="text-xs text-muted-foreground">
 				{cull.burst.indexOf(f) + 1}/{cull.burst.length}
 				{#if f.burst_best}<b class="text-foreground">· sharpest</b>{/if}

@@ -26,6 +26,8 @@ export const applyPlan = (eventId: number, plan: PlanOut) =>
 	});
 
 // Images load straight from these URLs in <img> tags; the session cookie authenticates them.
-export const thumbUrl = (id: number) => `/api/photos/${id}/preview/thumb`;
-export const largeUrl = (id: number) => `/api/photos/${id}/preview/large`;
-export const fullUrl = (id: number) => `/api/photos/${id}/full`;
+// `v` is the photo's preview_rev: it changes when the previews are cut again, so a URL that has it is cached for good.
+// Callers that only know an id (an event's cover, the activity page) leave it off and the server checks each time.
+export const thumbUrl = (id: number, v?: string) => `/api/photos/${id}/preview/thumb${v ? `?v=${v}` : ''}`;
+export const largeUrl = (id: number, v?: string) => `/api/photos/${id}/preview/large${v ? `?v=${v}` : ''}`;
+export const fullUrl = (id: number, v?: string) => `/api/photos/${id}/full${v ? `?v=${v}` : ''}`;
