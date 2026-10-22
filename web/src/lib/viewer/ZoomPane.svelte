@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Panzoom, { type PanzoomObject } from '@panzoom/panzoom';
+	import { untrack } from 'svelte';
 	import PhotoImage from '$lib/components/PhotoImage.svelte';
 	import { fullScale, wheelIntent, ZOOM_EPSILON } from './zoom';
 
@@ -102,7 +103,7 @@
 	});
 
 	// Only a change of key refits; the first run must not undo a zoom the parent mounted us with.
-	let lastKey = resetKey;
+	let lastKey = untrack(() => resetKey);
 	$effect(() => {
 		if (resetKey === lastKey) return;
 		lastKey = resetKey;
