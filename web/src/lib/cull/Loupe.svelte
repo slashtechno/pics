@@ -8,12 +8,11 @@
 	import { preload } from '$lib/viewer/preload';
 	import { swipe } from '$lib/viewer/swipe';
 	import ZoomPane from '$lib/viewer/ZoomPane.svelte';
-	import { largeUrl, originalUrl } from './api';
+	import { fullUrl, largeUrl } from './api';
 	import BurstCompare from './BurstCompare.svelte';
 	import type { Cull } from './cull.svelte';
 	import DecisionBar from './DecisionBar.svelte';
 	import Filmstrip from './Filmstrip.svelte';
-	import { hasJpeg } from './labels';
 	import { step } from './navigation';
 	import LoupeHeader from './LoupeHeader.svelte';
 
@@ -26,11 +25,11 @@
 		zoomFailed = false;
 	});
 
-	// Zoom needs the original JPEG; without one (RAW only, or it failed to load) there is nothing sharper than the preview to zoom into.
+	// If the full-size image can't be had (the file is gone from the NAS), there is nothing sharper than the preview to zoom into.
 	$effect(() => {
-		if (!cull.zoom || (hasJpeg(p) && !zoomFailed)) return;
+		if (!zoomFailed) return;
 		cull.zoom = false;
-		notify('info', 'No JPEG on the NAS yet; showing the preview');
+		notify('info', 'Couldn’t load the full-size photo; showing the preview');
 	});
 
 	// The next and previous photos' previews, so arrowing through doesn't flash blank.
@@ -64,7 +63,7 @@
 		{:else}
 			<ZoomPane
 				src={largeUrl(p.id)}
-				full={cull.zoom && hasJpeg(p) && !zoomFailed ? originalUrl(p.id, 'jpeg') : null}
+				full={cull.zoom && !zoomFailed ? fullUrl(p.id) : null}
 				alt={p.stem}
 				bind:zoomed={cull.zoom}
 				resetKey={cull.burst.length > 1 ? cull.burst[0].id : p.id}

@@ -1,6 +1,12 @@
 """Photo decisions: a keep needs the file it keeps."""
 
-from tests.helpers import flag_event, register, store
+import io
+import subprocess
+
+from PIL import Image
+
+from tests.conftest import make_photo, make_raw_for, needs_exiftool
+from tests.helpers import flag_event, jpeg_bytes, register, store
 
 
 def test_a_keep_needs_the_file_it_keeps(hub, event):
@@ -33,3 +39,28 @@ def test_photos_of_a_canary_event_cannot_be_edited(hub, event, hub_settings):
     assert hub.patch(f"/api/photos/{pid}", json={"rating": 5}).status_code == 404
     assert hub.post("/api/photos/bulk", json={"photo_ids": [pid], "shared": True}).status_code == 404
     assert hub.get(f"/api/events/{event['id']}/export").status_code == 404
+
+
+def test_zooming_gives_the_camera_jpeg_as_stored(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, pid)
+    r = hub.get(f"/api/photos/{pid}/full")
+    assert r.content == jpeg_bytes() and r.headers["content-type"] == "image/jpeg"
+
+
+@needs_exiftool
+def test_zooming_a_raw_only_photo_gives_its_embedded_jpeg_with_the_raws_orientation(hub, event, storage, tmp_path):
+    camera = make_photo(tmp_path / "CAM.jpg")
+    subprocess.run(["exiftool", "-q", "-overwrite_original", "-Orientation#=6", str(camera)], check=True)
+    pid = register(hub, event["id"], stem="CAM", sha="raw-only", kinds=("raw",))
+    store(hub, storage, tmp_path, event, pid, jpeg=make_raw_for(camera).read_bytes())
+
+    r = hub.get(f"/api/photos/{pid}/full")
+    assert r.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(r.content)).getexif()[0x0112] == 6  # the embedded JPEG carries none of its own
+    assert hub.get(f"/api/photos/{pid}/original/jpeg").status_code == 404  # the stored-file route stays honest
+
+
+def test_zooming_a_photo_with_nothing_on_the_nas_is_a_404(hub, event):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    assert hub.get(f"/api/photos/{pid}/full").status_code == 404

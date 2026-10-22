@@ -2899,6 +2899,42 @@
         ]
       }
     },
+    "/api/photos/{photo_id}/full": {
+      "get": {
+        "description": "For zooming to 100%: the camera JPEG, else the JPEG embedded in the RAW (see `fullsize.py`). Unlike\n`original`, this is a viewing copy, so a RAW-only photo has one.",
+        "operationId": "full_size_api_photos__photo_id__full_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Full Size",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/photos/{photo_id}/original/{kind}": {
       "get": {
         "description": "The untouched file from the NAS, for zooming to 100% or editing.",
