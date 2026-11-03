@@ -18,7 +18,7 @@ hub_password = "..."  # the hub's own login, not the copyparty one
 | Variable | Default | Meaning |
 |---|---|---|
 | `COPYPARTY_URL` | required | Copyparty base URL. Several, separated by spaces, are tried in order and the first that answers is used, e.g. `http://10.0.0.2:3923 http://nas.local:3923` (direct cable first, then LAN). On the NAS: `http://copyparty:3923`. |
-| `COPYPARTY_PASSWORD` | required | Password of the `photos` service account (rwm, no delete). |
+| `COPYPARTY_PASSWORD` | required | Password of the copyparty account pics uses (rwm on the photos volume, no delete). |
 | `COPYPARTY_ROOT` | `/photos` | Copyparty volume with the photos. The service account has rwm here: no delete. |
 | `COPYPARTY_TRASH_ROOT` | `/photos-trash` | Separate copyparty volume for culled files. The only place the service account may delete (rwmd). |
 

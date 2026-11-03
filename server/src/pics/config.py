@@ -51,7 +51,7 @@ class CopypartySettings(_Base):
     url: str = Field(
         description="Copyparty base URL. Several, separated by spaces, are tried in order and the first that answers is used, e.g. `http://10.0.0.2:3923 http://nas.local:3923` (direct cable first, then LAN). On the NAS: `http://copyparty:3923`."
     )
-    password: str = Field(description="Password of the `photos` service account (rwm, no delete).")
+    password: str = Field(description="Password of the copyparty account pics uses (rwm on the photos volume, no delete).")
     root: str = Field(
         "/photos", description="Copyparty volume with the photos. The service account has rwm here: no delete."
     )

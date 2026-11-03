@@ -9,7 +9,7 @@ Cull event photos, keep only the files worth keeping, and let the people in them
 
 ## Run it
 
-Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`brew install exiftool`). Photos live in copyparty, which needs a `photos` service account that can't delete from the photos volume: [docs/storage.md](docs/storage.md).
+Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`brew install exiftool`). Photos live in copyparty, which needs an account for pics that can't delete from the photos volume: [docs/storage.md](docs/storage.md).
 
 
 1. Run `uv run --project server pics config`. It creates the settings file readable only by you (it holds passwords) and prints where it is (on macOS, `~/Library/Application Support/pics/config.toml`). Fill it in; every setting is in [docs/config.md](docs/config.md), and environment variables override the file.
