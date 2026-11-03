@@ -76,20 +76,15 @@ class HubSettings(_Base):
         min_length=32,
         description="Signs session cookies and photo links. `openssl rand -base64 48`; changing it logs you out.",
     )
-    # Tinyauth's base URL; owner login through OIDC is on only when all five oidc_ settings are set.
     oidc_issuer: str | None = Field(
         None, description="Tinyauth's base URL, e.g. `https://auth.example.com`. Set all five oidc settings or none."
     )
-    # The client declared in Tinyauth for pics.
     oidc_client_id: str | None = Field(None, description="OIDC client id declared in Tinyauth, e.g. `pics`.")
-    # That client's secret.
     oidc_client_secret: str | None = Field(None, description="The client's secret from Tinyauth.")
-    # Where Tinyauth sends the browser back; it must match the address registered in Tinyauth.
     oidc_redirect_url: str | None = Field(
         None,
         description="Browser-visible callback: `<owner app URL>/api/auth/oidc/callback`. It must equal the redirect address registered in Tinyauth.",
     )
-    # The one Tinyauth account allowed in: its email or preferred username.
     oidc_owner: str | None = Field(
         None,
         description="The Tinyauth account allowed to log in: its email or preferred username. Other Tinyauth accounts are refused.",
@@ -138,9 +133,7 @@ class HubSettings(_Base):
     @model_validator(mode="after")
     def oidc_is_all_or_nothing(self) -> "HubSettings":
         if not self.oidc_enabled and any(getattr(self, name) for name in OIDC_FIELDS):
-            raise ValueError(
-                "Set all of oidc_issuer, oidc_client_id, oidc_client_secret, oidc_redirect_url and oidc_owner, or none."
-            )
+            raise ValueError(f"Set all of {', '.join(OIDC_FIELDS)}, or none.")
         return self
 
 

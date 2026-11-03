@@ -16,12 +16,11 @@
 	let oidc = $state(false);
 
 	// The password form works without this; the Tinyauth button appears only on a hub configured for it.
-	onMount(async () => {
-		try {
-			oidc = (await me()).oidc ?? false;
-		} catch {
-			// Leave the button off: the form is still the way in.
-		}
+	onMount(() => {
+		me().then(
+			(r) => (oidc = r.oidc ?? false),
+			() => {} // leave the button off: the form is still the way in
+		);
 	});
 
 	async function submit(e: SubmitEvent) {

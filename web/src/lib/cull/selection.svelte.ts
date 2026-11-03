@@ -47,9 +47,9 @@ export class Selection {
 		};
 	}
 
-	/** A click on a tile, in the sense the tile has: in pick mode or with cmd/ctrl it takes the whole
-	 *  thing the tile stands for, so a collapsed burst brings all its frames — the same set a shift
-	 *  range or the decision keys act on. Already all in? All out. */
+	/** Pick or unpick a tile, in the sense the tile has (a click, and the P key): in pick mode or with
+	 *  cmd/ctrl it takes the whole thing the tile stands for, so a collapsed burst brings all its frames —
+	 *  the same set a shift range or the decision keys act on. Already all in? All out. */
 	pickEntry(entry: Entry) {
 		this.picking = true;
 		const photos = photosOf(entry);
@@ -80,11 +80,6 @@ export class Selection {
 		this.picking = true;
 		this.addRange(0, this.view.entries().length - 1);
 		this.base = new Set(this.ids);
-	}
-
-	/** Pick or unpick the tile under the cursor (the P key); the cursor's own burst comes with it. */
-	toggleAt(entry: Entry) {
-		this.pickEntry(entry);
 	}
 
 	/** Drop picked photos that are no longer on screen (a filter hid them, a decision moved them out), so

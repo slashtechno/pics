@@ -165,7 +165,7 @@ export class Cull {
 	/** P: pick or unpick the photo under the cursor (entering pick mode if needed). */
 	togglePickCursor() {
 		const entry = this.entries.find((e) => entryPhoto(e).id === this.cursor);
-		if (entry) this.pick.toggleAt(entry);
+		if (entry) this.pick.pickEntry(entry);
 	}
 	selectAllVisible = () => {
 		if (!this.loupe) this.pick.selectAllVisible(); // the loupe shows one photo, never the set
