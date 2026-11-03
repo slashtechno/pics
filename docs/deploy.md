@@ -14,6 +14,20 @@ docker run -d --name pics --restart unless-stopped --read-only --tmpfs /tmp \
 
 `pics.env`, a Docker env file, holds `COPYPARTY_URL`, `COPYPARTY_PASSWORD`, `HUB_PASSWORD`, `HUB_SECRET_KEY` and `HUB_PUBLIC_URL`; see [config.md](config.md). The container runs as uid 10001, so that user must own the data folder.
 
+### Tinyauth login (optional)
+
+The hub can log the owner in through Tinyauth over OpenID Connect instead of the password. Register a client in Tinyauth for pics, with the owner app's callback as a trusted redirect URI, e.g. `http://nas.local:8100/api/auth/oidc/callback`. Then add all five OIDC variables to `pics.env`:
+
+```sh
+HUB_OIDC_ISSUER=https://auth.example.com
+HUB_OIDC_CLIENT_ID=pics
+HUB_OIDC_CLIENT_SECRET=...
+HUB_OIDC_REDIRECT_URL=http://nas.local:8100/api/auth/oidc/callback
+HUB_OIDC_OWNER=you@example.com
+```
+
+`HUB_OIDC_OWNER` is the Tinyauth account's email or preferred username; every other Tinyauth account is refused. The five settings are all-or-nothing: a partial set stops the hub at start. The container must be able to reach `HUB_OIDC_ISSUER` for discovery and the token exchange, for example `docker exec pics wget -qO- "$HUB_OIDC_ISSUER/.well-known/openid-configuration"`. The password login and the importer's bearer token keep working, so a Tinyauth outage does not lock you out.
+
 ## Ports
 
 The hub serves two apps ([security.md](security.md#exposure-two-ports-no-proxy-rules) says why).

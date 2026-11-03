@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from platformdirs import user_config_dir, user_data_dir
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -61,16 +61,38 @@ class CopypartySettings(_Base):
     )
 
 
+# Every OIDC setting is needed for owner login through OIDC; the model refuses a partial set.
+OIDC_FIELDS = ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_redirect_url", "oidc_owner")
+
+
 class HubSettings(_Base):
     model_config = SettingsConfigDict(env_prefix="HUB_", toml_table_header=("hub",))
 
     password: str = Field(
         min_length=12,
-        description="Owner login for the cull UI. The importer also sends it as a bearer token. At least 12 characters.",
+        description="Owner password for the cull UI; the importer also sends it as a bearer token. At least 12 characters.",
     )
     secret_key: str = Field(
         min_length=32,
         description="Signs session cookies and photo links. `openssl rand -base64 48`; changing it logs you out.",
+    )
+    # Tinyauth's base URL; owner login through OIDC is on only when all five oidc_ settings are set.
+    oidc_issuer: str | None = Field(
+        None, description="Tinyauth's base URL, e.g. `https://auth.example.com`. Set all five oidc settings or none."
+    )
+    # The client declared in Tinyauth for pics.
+    oidc_client_id: str | None = Field(None, description="OIDC client id declared in Tinyauth, e.g. `pics`.")
+    # That client's secret.
+    oidc_client_secret: str | None = Field(None, description="The client's secret from Tinyauth.")
+    # Where Tinyauth sends the browser back; it must match the address registered in Tinyauth.
+    oidc_redirect_url: str | None = Field(
+        None,
+        description="Browser-visible callback: `<owner app URL>/api/auth/oidc/callback`. It must equal the redirect address registered in Tinyauth.",
+    )
+    # The one Tinyauth account allowed in: its email or preferred username.
+    oidc_owner: str | None = Field(
+        None,
+        description="The Tinyauth account allowed to log in: its email or preferred username. Other Tinyauth accounts are refused.",
     )
     data_dir: Path = Field(
         Path(user_data_dir(APP_NAME)), description="SQLite database, previews and face models. Back this up."
@@ -79,7 +101,7 @@ class HubSettings(_Base):
         "http://localhost:8000", description="Base URL strangers use, for share links and QR codes."
     )
     host: str = Field("127.0.0.1", description="Interface to bind. `0.0.0.0` inside Docker.")
-    port: int = Field(8000, description="Port for the owner app: everything, password-gated. LAN/tailnet.")
+    port: int = Field(8000, description="Port for the owner app: everything, password- or Tinyauth-gated. LAN/tailnet.")
     public_port: int = Field(
         8001,
         description="Port for the guest surface: share pages and the portfolio only — no owner routes exist there. Point a tunnel/Cloudflare at this one; it needs no path allowlist.",
@@ -107,6 +129,19 @@ class HubSettings(_Base):
         "",
         description="Where security alerts go: one or more [Apprise URLs](https://github.com/caronc/apprise/wiki), separated by spaces, e.g. `discord://id/token mailto://user:pass@gmail.com`. Empty: alerts only appear on the Security page.",
     )
+
+    @property
+    def oidc_enabled(self) -> bool:
+        """Owner login through Tinyauth is on only when every OIDC setting is set."""
+        return all(getattr(self, name) for name in OIDC_FIELDS)
+
+    @model_validator(mode="after")
+    def oidc_is_all_or_nothing(self) -> "HubSettings":
+        if not self.oidc_enabled and any(getattr(self, name) for name in OIDC_FIELDS):
+            raise ValueError(
+                "Set all of oidc_issuer, oidc_client_id, oidc_client_secret, oidc_redirect_url and oidc_owner, or none."
+            )
+        return self
 
 
 class ImporterSettings(_Base):

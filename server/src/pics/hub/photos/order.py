@@ -11,8 +11,6 @@ from pics.analysis.bursts import Burst
 from pics.hub.photos.models import Photo
 
 Sort = Literal["best", "time"]
-SORTS: tuple[Sort, ...] = ("best", "time")
-DEFAULT_SORT: Sort = "best"
 
 # The fetch order: capture first, stem and id only so ties are deterministic.
 CAPTURE_ORDER = (Photo.captured_at, Photo.stem, Photo.id)

@@ -11,13 +11,13 @@ from pics.hub.events.models import Event, new_address
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 
-def _names_taken(db: Session, exclude: Event | None = None) -> set[str]:
+def _names_taken(db: Session, exclude: Event) -> set[str]:
     """Every address and alias every *other* event claims. One namespace, so a name can only belong to
     one event: a rename can't quietly steal another event's link, and an alias can't shadow one."""
     names = set()
     for other in db.scalars(select(Event)):
         names |= {other.address} | other.alias_set()
-    return names - ({exclude.address} | exclude.alias_set() if exclude else set())
+    return names - ({exclude.address} | exclude.alias_set())
 
 
 def set_links(event: Event, db: Session, links: dict[str, str]) -> None:

@@ -39,18 +39,31 @@ Metadata can't: social networks strip it on upload. The hidden ownership mark is
 
 It is not DRM. Screenshots, crops, rotations and small contrast or saturation edits defeat it. The visible watermark is the deterrent; the mark is evidence for a takedown. The math is in `hub/share/stegmath.py` (derived from invisible-watermark, MIT; license beside it) and the behavior around it in `hub/share/hidden.py`.
 
+## Owner login
+
+The owner app accepts two ways in. Both write the same signed `pics_session` cookie, checked by `hub/auth.py` on every owner route.
+
+| Way | Settings | Notes |
+|---|---|---|
+| Password | `HUB_PASSWORD` | 12 or more characters. The importer sends the same value as a bearer token. Stays available when Tinyauth is down. |
+| Tinyauth (OIDC) | `HUB_OIDC_ISSUER`, `HUB_OIDC_CLIENT_ID`, `HUB_OIDC_CLIENT_SECRET`, `HUB_OIDC_REDIRECT_URL`, `HUB_OIDC_OWNER` | On only when all five are set; a partial set stops the hub at start. [deploy.md](deploy.md#tinyauth-login-optional) sets it up. |
+
+Tinyauth cannot restrict a client to one account, so the callback accepts a login only when the returned email or preferred username equals `HUB_OIDC_OWNER`. Anyone else is refused and recorded as `login_failed` in the security log, like a wrong password. A successful OIDC login is recorded as `login_ok` and, from a new address, `login_new_ip`.
+
+`HUB_OIDC_REDIRECT_URL` is the browser-visible address of the owner app plus `/api/auth/oidc/callback`; it must be registered in Tinyauth exactly. The round trip keeps its state in a `pics_oidc` cookie: `SameSite=Lax` because the provider returns the browser cross-site, no `Secure` flag for the same reason as the owner cookie below.
+
+Cookie `pics_session`: `SameSite=Strict`, httpOnly, no `Secure` flag, because the owner logs in over plain http on the LAN or tailnet and a `Secure` cookie set there is never sent back.
+
 ## Exposure: two ports, no proxy rules
 
 The hub has no LAN logic, no proxy detection and no hostname or path rules. It runs two apps.
 
 | Port | Surface |
 |---|---|
-| `HUB_PORT` (8000) | Everything: cull UI, settings, apply and `/api/auth/*`. Password-gated and rate-limited. |
-| `HUB_PUBLIC_PORT` (8001) | Guest surface only: `/e/…`, `/api/share/…`, `/api/discoverable`, `/api/profile`, `/api/auth/me` and static files. No owner or login route is compiled in. |
+| `HUB_PORT` (8000) | Everything: cull UI, settings, apply, `/api/auth/*` and the OIDC callback. Password- or Tinyauth-gated and rate-limited. |
+| `HUB_PUBLIC_PORT` (8001) | Guest surface only: `/e/…`, `/api/share/…`, `/api/discoverable`, `/api/profile`, `/api/auth/me` and static files. No owner, login or OIDC route is compiled in. |
 
 "Owner pages stay off the internet" is structural, not a setting. Point your tunnel at `http://pics:8001` and it can only serve guest pages, whatever it forwards. The owner app is reached at the LAN or tailnet address you publish ([deploy.md](deploy.md)). `create_guest_app` in `hub/app.py` lists exactly what the guest surface mounts; tests fail if an owner route appears there or if a non-public route is reachable without login.
-
-Cookie: `SameSite=Strict`, httpOnly, no `Secure` flag, because the owner logs in over plain http on the LAN or tailnet and a `Secure` cookie set there is never sent back. Password: 12 or more characters.
 
 Other defences: strict security headers and a hash-based CSP (from the SvelteKit build, [web.md](web.md)); no published API schema; a size and pixel limit on uploaded selfies; a container that runs read-only as an unprivileged user.
 

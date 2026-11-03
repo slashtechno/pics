@@ -72,7 +72,7 @@ def _entries(photos: list[Photo], options: ExportOptions, storage: Storage, runt
     entries: list[Entry] = []
     used: set[str] = set()
     for photo in photos:
-        if options.jpeg and (best_source(photo)):
+        if options.jpeg and best_source(photo):
             name = _unique(f"{photo.stem}.jpg", photo, used)
             entries.append((name, partial(_jpeg_bytes, photo, options, storage, runtime, event)))
         raw = usable(photo, "raw")

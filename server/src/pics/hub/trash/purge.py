@@ -95,7 +95,7 @@ def purge_incoming_junk(storage: Storage, now: datetime | None = None, days: int
                 storage.delete(join(folder, f.name))
                 deleted += 1
             except StorageError as e:
-                errors.append(f"{f['name']}: {e}")
+                errors.append(f"{f.name}: {e}")
     return deleted, errors
 
 

@@ -174,15 +174,12 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
 
     log = logging.getLogger("uvicorn.error")  # so the reason also shows in the terminal, not just on the page
 
-    @app.exception_handler(HubError)
-    def hub_said_no(_, e: HubError):
+    def refused(_, e):
         log.warning("%s", e)
         return JSONResponse({"detail": str(e)}, status_code=502)
 
-    @app.exception_handler(StorageError)
-    def storage_said_no(_, e: StorageError):
-        log.warning("%s", e)
-        return JSONResponse({"detail": str(e)}, status_code=502)
+    app.add_exception_handler(HubError, refused)
+    app.add_exception_handler(StorageError, refused)
 
     @app.exception_handler(httpx.TransportError)
     def hub_unreachable(_, e: httpx.TransportError):

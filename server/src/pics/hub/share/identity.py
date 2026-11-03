@@ -19,14 +19,17 @@ class Identity:
     url: str
 
 
+def _without_scheme(value: str) -> str:
+    return re.sub(r"^https?://", "", value.strip(), flags=re.IGNORECASE)
+
+
 def website(value: str) -> Identity | None:
-    host = re.sub(r"^https?://", "", value.strip(), flags=re.IGNORECASE).removeprefix("www.").rstrip("/")
+    host = _without_scheme(value).removeprefix("www.").rstrip("/")
     return Identity(host, f"https://{host}") if host else None
 
 
 def instagram(value: str) -> Identity | None:
-    handle = re.sub(r"^https?://", "", value.strip(), flags=re.IGNORECASE)
-    handle = re.sub(r"^(www\.)?instagram\.com/", "", handle, flags=re.IGNORECASE).strip("@/")
+    handle = re.sub(r"^(www\.)?instagram\.com/", "", _without_scheme(value), flags=re.IGNORECASE).strip("@/")
     return Identity(f"@{handle}", f"https://instagram.com/{handle}") if handle else None
 
 

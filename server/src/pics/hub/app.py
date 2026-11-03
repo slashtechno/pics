@@ -12,6 +12,7 @@ import threading
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from PIL import Image
 from sqlalchemy.orm import sessionmaker
+from starlette.middleware.sessions import SessionMiddleware
 
 from pics.analysis import faces
 from pics.config import APP_NAME, CopypartySettings, HubSettings, models_dir
@@ -66,6 +67,19 @@ def create_app(
     sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.settings = settings
     app.state.sessions = sessions
+    # OIDC is an optional second way in, on the owner app only. Its round-trip state lives in a
+    # SameSite=Lax cookie without Secure, like the owner cookie, so it works over plain http on the
+    # LAN and over https. The guest app never gets this middleware or the oauth client.
+    app.state.oauth = None
+    if settings.oidc_enabled:
+        app.add_middleware(
+            SessionMiddleware,
+            secret_key=settings.secret_key,
+            session_cookie="pics_oidc",
+            same_site="lax",
+            https_only=False,
+        )
+        app.state.oauth = auth.make_oauth(settings)
     app.state.storage = open_storage(copyparty_settings)
     app.state.previews = Previews(settings.data_dir)
     app.state.sweeper = PreviewSweeper(sessions, app.state.storage, app.state.previews, background=start_background)

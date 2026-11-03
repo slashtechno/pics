@@ -26,12 +26,17 @@ hub_password = "..."  # the hub's own login, not the copyparty one
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HUB_PASSWORD` | required | Owner login for the cull UI. The importer also sends it as a bearer token. At least 12 characters. |
+| `HUB_PASSWORD` | required | Owner password for the cull UI; the importer also sends it as a bearer token. At least 12 characters. |
 | `HUB_SECRET_KEY` | required | Signs session cookies and photo links. `openssl rand -base64 48`; changing it logs you out. |
+| `HUB_OIDC_ISSUER` | `None` | Tinyauth's base URL, e.g. `https://auth.example.com`. Set all five oidc settings or none. |
+| `HUB_OIDC_CLIENT_ID` | `None` | OIDC client id declared in Tinyauth, e.g. `pics`. |
+| `HUB_OIDC_CLIENT_SECRET` | `None` | The client's secret from Tinyauth. |
+| `HUB_OIDC_REDIRECT_URL` | `None` | Browser-visible callback: `<owner app URL>/api/auth/oidc/callback`. It must equal the redirect address registered in Tinyauth. |
+| `HUB_OIDC_OWNER` | `None` | The Tinyauth account allowed to log in: its email or preferred username. Other Tinyauth accounts are refused. |
 | `HUB_DATA_DIR` | user data folder | SQLite database, previews and face models. Back this up. |
 | `HUB_PUBLIC_URL` | `http://localhost:8000` | Base URL strangers use, for share links and QR codes. |
 | `HUB_HOST` | `127.0.0.1` | Interface to bind. `0.0.0.0` inside Docker. |
-| `HUB_PORT` | `8000` | Port for the owner app: everything, password-gated. LAN/tailnet. |
+| `HUB_PORT` | `8000` | Port for the owner app: everything, password- or Tinyauth-gated. LAN/tailnet. |
 | `HUB_PUBLIC_PORT` | `8001` | Port for the guest surface: share pages and the portfolio only — no owner routes exist there. Point a tunnel/Cloudflare at this one; it needs no path allowlist. |
 | `HUB_WEBSITE` | `` | Your website, e.g. `example.com`. Watermarked on downloads as `example.com` and linked from the home page. |
 | `HUB_INSTAGRAM` | `` | Your Instagram handle, e.g. `@you` or `instagram.com/you`. Watermarked as `@you` and linked from the home page. |

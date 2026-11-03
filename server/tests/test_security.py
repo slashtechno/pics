@@ -148,7 +148,7 @@ def test_the_guest_surface_has_no_owner_routes(hub, guest, event, storage, tmp_p
     assert guest.get("/api/events").status_code == 404  # no owner routes exist here at all
     assert guest.get(f"/api/events/{event['id']}/photos").status_code == 404
     assert guest.post("/api/auth/login", json={"password": OWNER_PW}).status_code in (404, 405)  # no login here
-    assert guest.get("/api/auth/me").json() == {"owner": False, "public_surface": True}
+    assert guest.get("/api/auth/me").json() == {"owner": False, "public_surface": True, "oidc": False}
     assert guest.get("/login", follow_redirects=False).status_code in (302, 307)  # no login form here
 
 
@@ -217,4 +217,8 @@ def test_wrong_credentials_get_a_401_on_an_owner_route(anon):
 def test_an_owner_bearer_token_means_nothing_on_the_guest_app(guest):
     owner_header = {"Authorization": f"Bearer {OWNER_PW}"}
     assert guest.get("/api/events", headers=owner_header).status_code == 404
-    assert guest.get("/api/auth/me", headers=owner_header).json() == {"owner": False, "public_surface": True}
+    assert guest.get("/api/auth/me", headers=owner_header).json() == {
+        "owner": False,
+        "public_surface": True,
+        "oidc": False,
+    }

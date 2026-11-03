@@ -26,7 +26,7 @@ Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`bre
 
 2. Run `uv run --project server pics importer`. It opens the import page in your browser; everything after that happens there. The first run downloads the face model (about 280 MB).
    If it can't connect, `uv run --project server pics check` shows where each setting came from (the file, or an environment variable that overrides it) and whether the hub and Copyparty accept them, without printing any password.
-3. Cull and share from the hub's own address, `http://nas.local:8100`.
+3. Cull and share from the hub's own address, `http://nas.local:8100`. Log in with the hub password, or with Tinyauth when the hub is configured for it ([security.md](docs/security.md#owner-login)).
 
 To run the hub on your Mac instead (development), add a `[hub]` table with `password` (12+ characters) and `secret_key` (`openssl rand -base64 48`), point `hub_url` at `http://127.0.0.1:8000`, and run `uv run --project server pics hub` in another terminal. Let its first start finish before importing, since both use the same model folder.
 

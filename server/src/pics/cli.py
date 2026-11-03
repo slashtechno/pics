@@ -61,8 +61,14 @@ def _settings(*loaders):
     try:
         return [load() for load in loaders]
     except ValidationError as e:
-        missing = ", ".join(".".join(str(p) for p in err["loc"]) for err in e.errors())
-        raise SystemExit(f"Missing or invalid settings: {missing}. Run `pics config` to find the settings file.") from None
+        # Model-level errors have no field location; their own message is the whole answer.
+        problems = [
+            (".".join(str(p) for p in err["loc"]) or err["msg"].removeprefix("Value error, ")).rstrip(".")
+            for err in e.errors()
+        ]
+        raise SystemExit(
+            f"Missing or invalid settings: {', '.join(problems)}. Run `pics config` to find the settings file."
+        ) from None
 
 
 def _check(args: argparse.Namespace) -> None:
@@ -88,8 +94,8 @@ def _run_hub(args: argparse.Namespace) -> None:
     from pics.web import ensure_built
 
     ensure_built()
-    settings = hub_settings()
-    app = create_app(settings, copyparty_settings())
+    settings, copyparty = _settings(hub_settings, copyparty_settings)
+    app = create_app(settings, copyparty)
     # The guest surface runs alongside on its own port: point a tunnel there and no proxy path rules
     # are needed — it has no owner routes to protect.
     guest = uvicorn.Server(
