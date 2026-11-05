@@ -138,7 +138,7 @@ async def oidc_callback(
     except OAuthError as e:  # a wrong or expired state, or the provider refusing: not a server fault
         raise HTTPException(400, "Sign-in failed, start again") from e
     info = token.get("userinfo") or {}
-    if settings.oidc_owner not in (info.get("email"), info.get("preferred_username")):
+    if not {info.get("email"), info.get("preferred_username")} & set(settings.oidc_user_list):
         security.record("login_failed", request.state.client_ip)
         raise HTTPException(403, "Not the owner")
     _record_login(request, security)

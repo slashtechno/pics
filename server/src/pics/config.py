@@ -62,7 +62,7 @@ class CopypartySettings(_Base):
 
 
 # Every OIDC setting is needed for owner login through OIDC; the model refuses a partial set.
-OIDC_FIELDS = ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_redirect_url", "oidc_owner")
+OIDC_FIELDS = ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_redirect_url", "oidc_users")
 
 
 class HubSettings(_Base):
@@ -85,9 +85,9 @@ class HubSettings(_Base):
         None,
         description="Browser-visible callback: `<owner app URL>/api/auth/oidc/callback`. It must equal the redirect address registered in Tinyauth.",
     )
-    oidc_owner: str | None = Field(
+    oidc_users: str | None = Field(
         None,
-        description="The Tinyauth account allowed to log in: its email or preferred username. Other Tinyauth accounts are refused.",
+        description="The Tinyauth accounts allowed to log in, each an email or preferred username, separated by spaces. Each is a full owner. Other Tinyauth accounts are refused.",
     )
     data_dir: Path = Field(
         Path(user_data_dir(APP_NAME)), description="SQLite database, previews and face models. Back this up."
@@ -129,6 +129,10 @@ class HubSettings(_Base):
     def oidc_enabled(self) -> bool:
         """Owner login through Tinyauth is on only when every OIDC setting is set."""
         return all(getattr(self, name) for name in OIDC_FIELDS)
+
+    @property
+    def oidc_user_list(self) -> list[str]:
+        return (self.oidc_users or "").split()
 
     @model_validator(mode="after")
     def oidc_is_all_or_nothing(self) -> "HubSettings":

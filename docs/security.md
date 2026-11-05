@@ -46,9 +46,9 @@ The owner app accepts two ways in. Both write the same signed `pics_session` coo
 | Way | Settings | Notes |
 |---|---|---|
 | Password | `HUB_PASSWORD` | 12 or more characters. The importer sends the same value as a bearer token. Stays available when Tinyauth is down. |
-| Tinyauth (OIDC) | `HUB_OIDC_ISSUER`, `HUB_OIDC_CLIENT_ID`, `HUB_OIDC_CLIENT_SECRET`, `HUB_OIDC_REDIRECT_URL`, `HUB_OIDC_OWNER` | On only when all five are set; a partial set stops the hub at start. [deploy.md](deploy.md#tinyauth-login-optional) sets it up. |
+| Tinyauth (OIDC) | `HUB_OIDC_ISSUER`, `HUB_OIDC_CLIENT_ID`, `HUB_OIDC_CLIENT_SECRET`, `HUB_OIDC_REDIRECT_URL`, `HUB_OIDC_USERS` | On only when all five are set; a partial set stops the hub at start. [deploy.md](deploy.md#tinyauth-login-optional) sets it up. |
 
-Tinyauth cannot restrict a client to one account, so the callback accepts a login only when the returned email or preferred username equals `HUB_OIDC_OWNER`. Anyone else is refused and recorded as `login_failed` in the security log, like a wrong password. A successful OIDC login is recorded as `login_ok` and, from a new address, `login_new_ip`.
+Tinyauth cannot restrict a client to some of its accounts, so the callback accepts a login only when the returned email or preferred username is one of `HUB_OIDC_USERS`. Anyone else is refused and recorded as `login_failed` in the security log, like a wrong password. A successful OIDC login is recorded as `login_ok` and, from a new address, `login_new_ip`.
 
 `HUB_OIDC_REDIRECT_URL` is the browser-visible address of the owner app plus `/api/auth/oidc/callback`; it must be registered in Tinyauth exactly. The round trip keeps its state in a `pics_oidc` cookie: `SameSite=Lax` because the provider returns the browser cross-site, no `Secure` flag for the same reason as the owner cookie below.
 

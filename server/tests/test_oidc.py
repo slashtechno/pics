@@ -13,7 +13,7 @@ OIDC = {
     "oidc_client_id": "pics",
     "oidc_client_secret": "client-secret",
     "oidc_redirect_url": "https://pics.example/api/auth/oidc/callback",
-    "oidc_owner": "owner@example.com",
+    "oidc_users": "owner@example.com second@example.com",
 }
 
 
@@ -85,9 +85,10 @@ def test_the_login_route_starts_the_provider_round_trip_and_keeps_state(oidc_hub
 
 
 @pytest.mark.parametrize(
-    "userinfo", [{"email": OIDC["oidc_owner"]}, {"preferred_username": OIDC["oidc_owner"]}]
+    "userinfo",
+    [{"email": "owner@example.com"}, {"preferred_username": "owner@example.com"}, {"email": "second@example.com"}],
 )
-def test_the_callback_for_the_owner_sets_the_owner_cookie(oidc_hub, userinfo):
+def test_the_callback_for_a_listed_user_sets_the_owner_cookie(oidc_hub, userinfo):
     oidc_hub.app.state.oauth = FakeOAuth(userinfo)
     r = oidc_hub.get("/api/auth/oidc/callback", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/"

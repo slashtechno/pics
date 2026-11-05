@@ -32,7 +32,7 @@ hub_password = "..."  # the hub's own login, not the copyparty one
 | `HUB_OIDC_CLIENT_ID` | `None` | OIDC client id declared in Tinyauth, e.g. `pics`. |
 | `HUB_OIDC_CLIENT_SECRET` | `None` | The client's secret from Tinyauth. |
 | `HUB_OIDC_REDIRECT_URL` | `None` | Browser-visible callback: `<owner app URL>/api/auth/oidc/callback`. It must equal the redirect address registered in Tinyauth. |
-| `HUB_OIDC_OWNER` | `None` | The Tinyauth account allowed to log in: its email or preferred username. Other Tinyauth accounts are refused. |
+| `HUB_OIDC_USERS` | `None` | The Tinyauth accounts allowed to log in, each an email or preferred username, separated by spaces. Each is a full owner. Other Tinyauth accounts are refused. |
 | `HUB_DATA_DIR` | user data folder | SQLite database, previews and face models. Back this up. |
 | `HUB_PUBLIC_URL` | `http://localhost:8000` | Base URL strangers use, for share links and QR codes. |
 | `HUB_HOST` | `127.0.0.1` | Interface to bind. `0.0.0.0` inside Docker. |
