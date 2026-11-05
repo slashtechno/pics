@@ -118,11 +118,20 @@ def login(
     return Me(owner=True)
 
 
+def _redirect_url(request: Request, settings: HubSettings) -> str:
+    """The callback Tinyauth sends the browser back to: the configured address, else the one this request came to.
+    Tinyauth refuses any address it was not given, so a forged Host or X-Forwarded-Proto only breaks the forger's own login."""
+    if settings.oidc_redirect_url:
+        return settings.oidc_redirect_url
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+    return f"{scheme}://{request.headers['host']}/api/auth/oidc/callback"
+
+
 @public_router.get("/oidc/login")
 async def oidc_login(request: Request, settings: HubSettings = Depends(get_settings)):
     if not settings.oidc_enabled:
         raise HTTPException(404)
-    return await request.app.state.oauth.tinyauth.authorize_redirect(request, settings.oidc_redirect_url)
+    return await request.app.state.oauth.tinyauth.authorize_redirect(request, _redirect_url(request, settings))
 
 
 @public_router.get("/oidc/callback")

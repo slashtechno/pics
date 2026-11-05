@@ -61,8 +61,8 @@ class CopypartySettings(_Base):
     )
 
 
-# Every OIDC setting is needed for owner login through OIDC; the model refuses a partial set.
-OIDC_FIELDS = ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_redirect_url", "oidc_users")
+# Every OIDC setting here is needed for owner login through OIDC; the model refuses a partial set.
+OIDC_FIELDS = ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_users")
 
 
 class HubSettings(_Base):
@@ -77,13 +77,13 @@ class HubSettings(_Base):
         description="Signs session cookies and photo links. `openssl rand -base64 48`; changing it logs you out.",
     )
     oidc_issuer: str | None = Field(
-        None, description="Tinyauth's base URL, e.g. `https://auth.example.com`. Set all five oidc settings or none."
+        None, description="Tinyauth's base URL, e.g. `https://auth.example.com`. Set the four oidc settings (the redirect URL is optional) or none."
     )
     oidc_client_id: str | None = Field(None, description="OIDC client id declared in Tinyauth, e.g. `pics`.")
     oidc_client_secret: str | None = Field(None, description="The client's secret from Tinyauth.")
     oidc_redirect_url: str | None = Field(
         None,
-        description="Browser-visible callback: `<owner app URL>/api/auth/oidc/callback`. It must equal the redirect address registered in Tinyauth.",
+        description="Browser-visible callback `<owner app URL>/api/auth/oidc/callback`, when it must be one fixed address. Left empty, it is built from the address the browser opened the app on (https when a proxy sends X-Forwarded-Proto: https), so each address needs registering in Tinyauth.",
     )
     oidc_users: str | None = Field(
         None,

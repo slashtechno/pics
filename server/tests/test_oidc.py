@@ -84,6 +84,28 @@ def test_the_login_route_starts_the_provider_round_trip_and_keeps_state(oidc_hub
     assert "pics_oidc=" in r.headers["set-cookie"]
 
 
+def test_without_a_redirect_url_the_callback_is_the_address_the_browser_used(hub_settings, cp_settings):
+    settings = hub_settings.model_copy(update={**OIDC, "oidc_redirect_url": None})
+    client = TestClient(create_app(settings, cp_settings, start_background=False))
+    client.app.state.oauth.tinyauth.server_metadata = {
+        "_loaded_at": 0,
+        "authorization_endpoint": "https://auth.example/authorize",
+        "token_endpoint": "https://auth.example/token",
+        "issuer": "https://auth.example",
+        "response_types_supported": ["code"],
+        "subject_types_supported": ["public"],
+        "id_token_signing_alg_values_supported": ["RS256"],
+    }
+    r = client.get(
+        "/api/auth/oidc/login",
+        headers={"host": "photos.example", "x-forwarded-proto": "https"},
+        follow_redirects=False,
+    )
+    assert "redirect_uri=https%3A%2F%2Fphotos.example%2Fapi%2Fauth%2Foidc%2Fcallback" in r.headers["location"]
+    r = client.get("/api/auth/oidc/login", headers={"host": "nas.local:8100"}, follow_redirects=False)
+    assert "redirect_uri=http%3A%2F%2Fnas.local%3A8100%2Fapi%2Fauth%2Foidc%2Fcallback" in r.headers["location"]
+
+
 @pytest.mark.parametrize(
     "userinfo",
     [{"email": "owner@example.com"}, {"preferred_username": "owner@example.com"}, {"email": "second@example.com"}],

@@ -28,10 +28,10 @@ hub_password = "..."  # the hub's own login, not the copyparty one
 |---|---|---|
 | `HUB_PASSWORD` | required | Owner password for the cull UI; the importer also sends it as a bearer token. At least 12 characters. |
 | `HUB_SECRET_KEY` | required | Signs session cookies and photo links. `openssl rand -base64 48`; changing it logs you out. |
-| `HUB_OIDC_ISSUER` | `None` | Tinyauth's base URL, e.g. `https://auth.example.com`. Set all five oidc settings or none. |
+| `HUB_OIDC_ISSUER` | `None` | Tinyauth's base URL, e.g. `https://auth.example.com`. Set the four oidc settings (the redirect URL is optional) or none. |
 | `HUB_OIDC_CLIENT_ID` | `None` | OIDC client id declared in Tinyauth, e.g. `pics`. |
 | `HUB_OIDC_CLIENT_SECRET` | `None` | The client's secret from Tinyauth. |
-| `HUB_OIDC_REDIRECT_URL` | `None` | Browser-visible callback: `<owner app URL>/api/auth/oidc/callback`. It must equal the redirect address registered in Tinyauth. |
+| `HUB_OIDC_REDIRECT_URL` | `None` | Browser-visible callback `<owner app URL>/api/auth/oidc/callback`, when it must be one fixed address. Left empty, it is built from the address the browser opened the app on (https when a proxy sends X-Forwarded-Proto: https), so each address needs registering in Tinyauth. |
 | `HUB_OIDC_USERS` | `None` | The Tinyauth accounts allowed to log in, each an email or preferred username, separated by spaces. Each is a full owner. Other Tinyauth accounts are refused. |
 | `HUB_DATA_DIR` | user data folder | SQLite database, previews and face models. Back this up. |
 | `HUB_PUBLIC_URL` | `http://localhost:8000` | Base URL strangers use, for share links and QR codes. |
