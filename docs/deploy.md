@@ -23,10 +23,10 @@ HUB_OIDC_ISSUER=https://auth.example.com
 HUB_OIDC_CLIENT_ID=pics
 HUB_OIDC_CLIENT_SECRET=...
 HUB_OIDC_REDIRECT_URL=http://nas.local:8100/api/auth/oidc/callback
-HUB_OIDC_USERS=you@example.com
+HUB_OIDC_USERS=you
 ```
 
-`HUB_OIDC_USERS` lists the Tinyauth accounts that may log in (each an email or preferred username, separated by spaces); each is a full owner and every other Tinyauth account is refused. The five settings are all-or-nothing: a partial set stops the hub at start. The container must be able to reach `HUB_OIDC_ISSUER` for discovery and the token exchange, for example `docker exec pics wget -qO- "$HUB_OIDC_ISSUER/.well-known/openid-configuration"`. The password login and the importer's bearer token keep working, so a Tinyauth outage does not lock you out.
+`HUB_OIDC_USERS` lists the Tinyauth accounts that may log in (user names, separated by spaces); each is a full owner and every other Tinyauth account is refused. The five settings are all-or-nothing: a partial set stops the hub at start. The container must be able to reach `HUB_OIDC_ISSUER` for discovery and the token exchange, for example `docker exec pics wget -qO- "$HUB_OIDC_ISSUER/.well-known/openid-configuration"`. The password login and the importer's bearer token keep working, so a Tinyauth outage does not lock you out.
 
 ## Ports
 

@@ -13,7 +13,7 @@ OIDC = {
     "oidc_client_id": "pics",
     "oidc_client_secret": "client-secret",
     "oidc_redirect_url": "https://pics.example/api/auth/oidc/callback",
-    "oidc_users": "owner@example.com second@example.com",
+    "oidc_users": "owner second",
 }
 
 
@@ -106,10 +106,7 @@ def test_without_a_redirect_url_the_callback_is_the_address_the_browser_used(hub
     assert "redirect_uri=http%3A%2F%2Fnas.local%3A8100%2Fapi%2Fauth%2Foidc%2Fcallback" in r.headers["location"]
 
 
-@pytest.mark.parametrize(
-    "userinfo",
-    [{"email": "owner@example.com"}, {"preferred_username": "owner@example.com"}, {"email": "second@example.com"}],
-)
+@pytest.mark.parametrize("userinfo", [{"preferred_username": "owner"}, {"preferred_username": "second"}])
 def test_the_callback_for_a_listed_user_sets_the_owner_cookie(oidc_hub, userinfo):
     oidc_hub.app.state.oauth = FakeOAuth(userinfo)
     r = oidc_hub.get("/api/auth/oidc/callback", follow_redirects=False)
@@ -128,6 +125,17 @@ def test_the_callback_refuses_another_tinyauth_account(oidc_hub):
     assert oidc_hub.get("/api/events").status_code == 401
     owner = TestClient(oidc_hub.app, headers={"Authorization": f"Bearer {OWNER_PW}"})
     assert [e["kind"] for e in owner.get("/api/security/events").json()] == ["login_failed"]
+
+
+def test_an_email_in_the_list_no_longer_matches(hub_settings, cp_settings):
+    # The list holds Tinyauth user names, so an email in it matches nothing.
+    settings = hub_settings.model_copy(update={**OIDC, "oidc_users": "owner@example.com"})
+    client = TestClient(create_app(settings, cp_settings, start_background=False))
+    client.app.state.oauth = FakeOAuth({"email": "owner@example.com", "preferred_username": "owner"})
+    r = client.get("/api/auth/oidc/callback", follow_redirects=False)
+    assert r.status_code == 403
+    assert "pics_session" not in r.headers.get("set-cookie", "")
+    assert client.get("/api/events").status_code == 401
 
 
 def test_the_guest_surface_offers_no_oidc_route(guest):

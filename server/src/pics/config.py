@@ -87,7 +87,7 @@ class HubSettings(_Base):
     )
     oidc_users: str | None = Field(
         None,
-        description="The Tinyauth accounts allowed to log in, each an email or preferred username, separated by spaces. Each is a full owner. Other Tinyauth accounts are refused.",
+        description="The Tinyauth user names allowed to log in, separated by spaces. Each is a full owner. Other Tinyauth accounts are refused.",
     )
     data_dir: Path = Field(
         Path(user_data_dir(APP_NAME)), description="SQLite database, previews and face models. Back this up."
