@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { PhotoOut } from './api';
-import { exposureLabel, isVisibleToGuests, refusal, trashLabel } from './labels';
+import { exposureLabel, filesLabel, isVisibleToGuests, refusal, trashLabel } from './labels';
 
 type FileState = 'present' | 'pending' | 'trashed' | 'deleted';
 
@@ -49,5 +49,17 @@ describe('refusal', () => {
 		expect(refusal(rawOnly, 'keep_raw')).toBeNull();
 		expect(refusal(photo(), 'keep_raw')).toContain('no RAW');
 		expect(refusal(photo(), 'reject')).toBeNull();
+	});
+});
+
+describe('filesLabel', () => {
+	test('names the files the photo has', () => {
+		expect(filesLabel(photo())).toBe('JPEG');
+		expect(filesLabel(photo({}, [['raw', 'present']]))).toBe('RAW');
+		expect(filesLabel(photo({}, [['jpeg', 'present'], ['raw', 'pending']]))).toBe('RAW + JPEG');
+	});
+	test('a trashed or purged file no longer counts', () => {
+		expect(filesLabel(photo({}, [['jpeg', 'present'], ['raw', 'trashed']]))).toBe('JPEG');
+		expect(filesLabel(photo({}, [['jpeg', 'deleted'], ['raw', 'trashed']]))).toBeNull();
 	});
 });

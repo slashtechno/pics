@@ -11,7 +11,7 @@
 	import type { Cull } from './cull.svelte';
 	import DecisionBadge from './DecisionBadge.svelte';
 	import { entryPhoto, type Entry } from './entries';
-	import { exposureLabel, trashLabel } from './labels';
+	import { exposureLabel, filesLabel, trashLabel } from './labels';
 
 	let { entry, cull }: { entry: Entry; cull: Cull } = $props();
 	const photo = $derived(entryPhoto(entry));
@@ -35,6 +35,7 @@
 	}
 	const details = $derived(
 		[
+			filesLabel(photo),
 			photo.files.some((f) => f.state === 'pending') && 'Uploading',
 			photo.face_count > 0 && plural(photo.face_count, 'face'),
 			...photo.numbers.map((n) => `#${n}`),

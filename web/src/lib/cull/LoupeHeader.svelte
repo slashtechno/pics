@@ -7,11 +7,12 @@
 	import ZoomIn from '@lucide/svelte/icons/zoom-in';
 	import ZoomOut from '@lucide/svelte/icons/zoom-out';
 	import Kbd from '$lib/components/Kbd.svelte';
+	import Pill from '$lib/components/Pill.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { time } from '$lib/format';
 	import { cn } from '$lib/utils';
 	import type { Cull } from './cull.svelte';
-	import { isInTrash } from './labels';
+	import { filesLabel, isInTrash } from './labels';
 	import PhotoBadges from './PhotoBadges.svelte';
 	import PictureSource from './PictureSource.svelte';
 
@@ -23,6 +24,7 @@
 	<div class="grid min-w-0 flex-1 gap-1">
 		<div class="flex min-w-0 items-baseline gap-2">
 			<strong class="truncate font-mono text-sm">{p.stem}</strong>
+			{#if filesLabel(p)}<Pill>{filesLabel(p)}</Pill>{/if}
 			<PictureSource photo={p} />
 			<span class="truncate text-xs text-muted-foreground">{time(p.captured_at)}<span class="max-sm:hidden">{' · '}{p.camera}</span></span>
 		</div>

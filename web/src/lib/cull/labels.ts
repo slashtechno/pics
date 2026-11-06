@@ -46,6 +46,14 @@ export const isInTrash = (p: PhotoOut) => p.files.some((f) => f.state === 'trash
 /** Every file was culled and the trash has since been emptied: only the preview is left. */
 export const isGone = (p: PhotoOut) => p.files.length > 0 && p.files.every((f) => f.state === 'deleted');
 
+/** Which files the photo has on the NAS right now. Trashed ones don't count: "In trash" says so already, and
+ *  a photo applied as JPEG only should read "JPEG", not still claim a RAW. Null when nothing is left. */
+export function filesLabel(p: PhotoOut): string | null {
+	const has = (kind: string) => p.files.some((f) => f.kind === kind && (f.state === 'present' || f.state === 'pending'));
+	const [jpeg, raw] = [has('jpeg'), has('raw')];
+	return jpeg && raw ? 'RAW + JPEG' : jpeg ? 'JPEG' : raw ? 'RAW' : null;
+}
+
 export const exposureLabel = (p: PhotoOut) => (p.exposure === 'ok' ? null : p.exposure === 'under' ? 'Dark' : 'Bright');
 export const trashLabel = (p: PhotoOut) => (isGone(p) ? 'Deleted' : isInTrash(p) ? 'In trash' : null);
 
