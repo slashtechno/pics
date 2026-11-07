@@ -5,6 +5,8 @@
 	import * as Card from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { plural } from '$lib/format';
@@ -14,6 +16,12 @@
 	let { value = $bindable() }: { value: RuntimeSettings } = $props();
 	let busy = $state(false);
 	const MAX_LINKS = 4; // the watermark stacks them; the server refuses more
+
+	/** The order is the watermark's line order and the footer's: move a link one place up or down. */
+	function move(i: number, by: -1 | 1) {
+		const [link] = value.links.splice(i, 1);
+		value.links.splice(i + by, 0, link);
+	}
 
 	async function save() {
 		busy = true;
@@ -57,7 +65,7 @@
 		</div>
 		<FormField
 			label="Profile links"
-			hint="Your website, Instagram, anything. The text is what the watermark says and the home page shows; the address (https://…) is where the home page links, or empty for plain text. The switch puts it on watermarked photos."
+			hint="Your website, Instagram, anything, in the order the watermark stacks them. The text is what the watermark says and the home page shows; the address (https://…) is where the home page links, or empty for plain text. The switch puts it on watermarked photos."
 		>
 			<div class="grid gap-2">
 				{#each value.links as link, i (i)}
@@ -65,6 +73,8 @@
 						<Input bind:value={link.text} placeholder="@you" maxlength={40} aria-label="Link text" />
 						<Input bind:value={link.url} placeholder="https://instagram.com/you" maxlength={200} aria-label="Link address" />
 						<Switch bind:checked={link.watermark} aria-label="On the watermark" />
+						<Button variant="ghost" size="icon" aria-label="Move up" disabled={i === 0} onclick={() => move(i, -1)}><ArrowUp /></Button>
+						<Button variant="ghost" size="icon" aria-label="Move down" disabled={i === value.links.length - 1} onclick={() => move(i, 1)}><ArrowDown /></Button>
 						<Button variant="ghost" size="icon" aria-label="Remove link" onclick={() => value.links.splice(i, 1)}><X /></Button>
 					</div>
 				{/each}
