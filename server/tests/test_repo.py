@@ -1,6 +1,7 @@
 """Checks on the repo itself: migrations run both ways and match the models, generated files are current."""
 
 import ast
+import json
 from datetime import date
 from pathlib import Path
 
@@ -170,3 +171,18 @@ def test_the_relative_paths_migration_strips_a_nested_volume(tmp_path):
         assert db.get(PhotoFile, 7).path == "2026-10-03 Game/A.JPG"
         assert db.get(PhotoFile, 8).path == "2026-10-03 Game/A.NEF"
         assert db.get(PhotoFile, 8).trash_path == "2026-10-03 Game/8-A.NEF"
+
+
+def test_the_profile_links_migration_turns_website_and_instagram_into_links(tmp_path):
+    migrate(tmp_path)
+    dbmate(tmp_path, "rollback")  # back to one website + one Instagram
+    engine = make_engine(tmp_path)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO runtime_settings (id, website, instagram) VALUES (1, 'https://www.example.com/', 'instagram.com/you')"))
+    migrate(tmp_path)
+    with engine.begin() as conn:
+        links = conn.execute(text("SELECT links FROM runtime_settings")).scalar_one()
+    assert json.loads(links) == [
+        {"text": "example.com", "url": "https://example.com", "watermark": True},
+        {"text": "@you", "url": "https://instagram.com/you", "watermark": True},
+    ]

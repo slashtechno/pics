@@ -32,8 +32,6 @@ class Event(Base):
     is_canary: Mapped[bool] = mapped_column(default=False)  # decoy; see hub/security/canary.py
     deleted: Mapped[bool] = mapped_column(default=False)  # deleted gallery: hidden, files in trash; the purge finishes it
     watermark: Mapped[bool] = mapped_column(default=True)
-    watermark_website: Mapped[bool] = mapped_column(default=True)  # which identity lines the mark carries
-    watermark_instagram: Mapped[bool] = mapped_column(default=True)
     hidden_mark: Mapped[bool] = mapped_column(default=False)  # invisible fingerprint in guest downloads
     reduce_downloads: Mapped[bool] = mapped_column(default=True)  # strangers get a smaller copy; off: full size
     notice: Mapped[str] = mapped_column(default="")  # shown under the gallery title; markdown subset, share/notice.py

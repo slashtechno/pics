@@ -32,8 +32,6 @@ class EventPatch(BaseModel):
     gallery: bool | None = None
     cover_photo_id: int | None = None  # a shared, unrejected photo of this event; 0 goes back to automatic
     watermark: bool | None = None
-    watermark_website: bool | None = None
-    watermark_instagram: bool | None = None
     hidden_mark: bool | None = None
     reduce_downloads: bool | None = None
     notice: str | None = Field(None, max_length=MAX_NOTICE)  # "" clears it under the gallery title
@@ -52,8 +50,6 @@ class EventOut(BaseModel):
     cover_photo_id: int | None  # the photo the owner picked; null: the event picks its own
     cover: int | None  # the photo showing there now: the pick, else the newest one guests may see
     watermark: bool
-    watermark_website: bool
-    watermark_instagram: bool
     hidden_mark: bool
     reduce_downloads: bool
     notice: str  # the raw text you typed, for the editor; guests get it rendered (share/notice.py)
@@ -85,8 +81,6 @@ def event_out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         cover_photo_id=event.cover_photo_id,
         cover=cover.id if cover else None,
         watermark=event.watermark,
-        watermark_website=event.watermark_website,
-        watermark_instagram=event.watermark_instagram,
         hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,
         notice=event.notice,

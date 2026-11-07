@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from platformdirs import user_config_dir, user_data_dir
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -32,6 +32,31 @@ hub_password = "..."  # the hub's own login, not the copyparty one
 def models_dir(data_dir: Path | None = None) -> Path:
     """Where the face model lives: under the hub's data dir, or the user's own data dir for the importer."""
     return (data_dir or Path(user_data_dir(APP_NAME))) / "models"
+
+
+MAX_LINKS = 4  # the watermark stacks them; more would shrink every line to nothing
+
+
+class ProfileLink(BaseModel):
+    """One of the owner's profile links: a line of the watermark and a link in the guest footer."""
+
+    text: str = Field(min_length=1, max_length=40)  # what both show, e.g. `@you` or `example.com`
+    url: str = Field("", max_length=200)  # where the footer links; empty: plain text
+    watermark: bool = True
+    # TODO: let each event choose which links its watermark carries (today it is this one switch for every event).
+
+    @field_validator("text", "url")
+    @classmethod
+    def _stripped(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("url")
+    @classmethod
+    def _web_address(cls, value: str) -> str:
+        # Guests click this: anything but http(s) (javascript:, data:) would run in their browser.
+        if value and not value.lower().startswith(("http://", "https://")):
+            raise ValueError("a link's URL must start with http:// or https://")
+        return value
 
 
 class _Base(BaseSettings):
@@ -101,13 +126,10 @@ class HubSettings(_Base):
         8001,
         description="Port for the guest surface: share pages and the portfolio only — no owner routes exist there. Point a tunnel/Cloudflare at this one; it needs no path allowlist.",
     )
-    website: str = Field(
-        "",
-        description="Your website, e.g. `example.com`. Watermarked on downloads as `example.com` and linked from the home page.",
-    )
-    instagram: str = Field(
-        "",
-        description="Your Instagram handle, e.g. `@you` or `instagram.com/you`. Watermarked as `@you` and linked from the home page.",
+    links: list[ProfileLink] = Field(
+        [],
+        max_length=MAX_LINKS,
+        description='Your profile links, at most 4, as JSON: `[{"text": "example.com", "url": "https://example.com", "watermark": true}]`. `text` is the watermark line and the home-page link text, `url` is where the home page links (empty: plain text), `watermark: false` keeps it off the photos.',
     )
     artist: str = Field("", description="Written to the EXIF Artist/Copyright tags of public downloads.")
     trash_days: int = Field(

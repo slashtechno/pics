@@ -16,7 +16,7 @@ from pics.hub.events.models import Event
 from pics.hub.photos.covers import cover_photo
 from pics.hub.photos.models import Photo
 from pics.hub.settings.effective import effective
-from pics.hub.share import access, identity
+from pics.hub.share import access
 from pics.hub.share.access import visible
 
 
@@ -33,11 +33,15 @@ class DiscoverableEvent(BaseModel):
 discoverable_router = APIRouter(prefix="/discoverable", tags=["share"])
 
 
+class PublicLink(BaseModel):
+    text: str
+    url: str  # empty: show the text without a link
+
+
 class ProfileOut(BaseModel):
     """The owner's public identity, for the home page links. Nothing secret, and shown to guests only."""
 
-    website: dict[str, str] | None
-    instagram: dict[str, str] | None
+    links: list[PublicLink]
 
 
 profile_router = APIRouter(prefix="/profile", tags=["share"])
@@ -45,7 +49,7 @@ profile_router = APIRouter(prefix="/profile", tags=["share"])
 
 @profile_router.get("")
 def public_profile(db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)) -> ProfileOut:
-    return ProfileOut(**identity.profile(effective(db, settings)))
+    return ProfileOut(links=[PublicLink(text=link.text, url=link.url) for link in effective(db, settings).links])
 
 
 @discoverable_router.get("")

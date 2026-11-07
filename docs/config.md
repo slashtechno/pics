@@ -38,8 +38,7 @@ hub_password = "..."  # the hub's own login, not the copyparty one
 | `HUB_HOST` | `127.0.0.1` | Interface to bind. `0.0.0.0` inside Docker. |
 | `HUB_PORT` | `8000` | Port for the owner app: everything, password- or Tinyauth-gated. LAN/tailnet. |
 | `HUB_PUBLIC_PORT` | `8001` | Port for the guest surface: share pages and the portfolio only — no owner routes exist there. Point a tunnel/Cloudflare at this one; it needs no path allowlist. |
-| `HUB_WEBSITE` | `` | Your website, e.g. `example.com`. Watermarked on downloads as `example.com` and linked from the home page. |
-| `HUB_INSTAGRAM` | `` | Your Instagram handle, e.g. `@you` or `instagram.com/you`. Watermarked as `@you` and linked from the home page. |
+| `HUB_LINKS` | `[]` | Your profile links, at most 4, as JSON: `[{"text": "example.com", "url": "https://example.com", "watermark": true}]`. `text` is the watermark line and the home-page link text, `url` is where the home page links (empty: plain text), `watermark: false` keeps it off the photos. |
 | `HUB_ARTIST` | `` | Written to the EXIF Artist/Copyright tags of public downloads. |
 | `HUB_TRASH_DAYS` | `14` | Days culled files stay restorable in the trash before they're deleted for good. 0: only when you press Empty trash. |
 | `HUB_BACKUPS_KEEP` | `7` | Daily database snapshots kept in `<data dir>/backups`. 0: no automatic snapshots. |

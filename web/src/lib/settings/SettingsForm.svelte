@@ -4,12 +4,16 @@
 	import FormField from '$lib/components/FormField.svelte';
 	import * as Card from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
+	import { Switch } from '$lib/components/ui/switch';
+	import Plus from '@lucide/svelte/icons/plus';
+	import X from '@lucide/svelte/icons/x';
 	import { plural } from '$lib/format';
 	import { notify } from '$lib/toast';
 	import { saveSettings, type RuntimeSettings } from './api';
 
 	let { value = $bindable() }: { value: RuntimeSettings } = $props();
 	let busy = $state(false);
+	const MAX_LINKS = 4; // the watermark stacks them; the server refuses more
 
 	async function save() {
 		busy = true;
@@ -28,19 +32,13 @@
 	<Card.Header>
 		<Card.Title>Settings</Card.Title>
 		<Card.Description>
-			Saving takes over all four from the hub's config (the file or environment): from then on they live in the
+			Saving takes over all of them from the hub's config (the file or environment): from then on they live in the
 			hub's database and the config no longer controls them. Losing the database reverts to the config.
 			Passwords, URLs, alert webhooks and security behaviour stay in the config for good.
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid gap-4">
 		<div class="grid gap-4 sm:grid-cols-2">
-			<FormField label="Website" hint="Watermarked on downloads as `example.com`, and linked from the home page.">
-				<Input bind:value={value.website} placeholder="example.com" maxlength={120} />
-			</FormField>
-			<FormField label="Instagram" hint="Watermarked as `@you`, and linked from the home page. The @ is added for you.">
-				<Input bind:value={value.instagram} placeholder="you" maxlength={120} />
-			</FormField>
 			<FormField
 				label="Artist"
 				hint="Becomes the EXIF Artist + © tags of guest downloads and Instagram exports."
@@ -57,6 +55,28 @@
 				<Input type="number" min={0} max={90} bind:value={value.backups_keep} />
 			</FormField>
 		</div>
+		<FormField
+			label="Profile links"
+			hint="Your website, Instagram, anything. The text is what the watermark says and the home page shows; the address (https://…) is where the home page links, or empty for plain text. The switch puts it on watermarked photos."
+		>
+			<div class="grid gap-2">
+				{#each value.links as link, i (i)}
+					<div class="flex items-center gap-2">
+						<Input bind:value={link.text} placeholder="@you" maxlength={40} aria-label="Link text" />
+						<Input bind:value={link.url} placeholder="https://instagram.com/you" maxlength={200} aria-label="Link address" />
+						<Switch bind:checked={link.watermark} aria-label="On the watermark" />
+						<Button variant="ghost" size="icon" aria-label="Remove link" onclick={() => value.links.splice(i, 1)}><X /></Button>
+					</div>
+				{/each}
+				{#if value.links.length < MAX_LINKS}
+					<div>
+						<Button variant="outline" size="sm" onclick={() => value.links.push({ text: '', url: '', watermark: true })}>
+							<Plus />Add link
+						</Button>
+					</div>
+				{/if}
+			</div>
+		</FormField>
 		<div><Button disabled={busy} onclick={save}>{busy ? 'Saving…' : 'Save'}</Button></div>
 	</Card.Content>
 </Card.Root>

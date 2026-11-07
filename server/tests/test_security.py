@@ -195,8 +195,12 @@ def test_login_cookie_grants_owner(anon):
 def test_the_profile_endpoint_tells_guests_who_to_credit(guest):
     """On the public surface, where the home page lives."""
     body = guest.get("/api/profile").json()
-    assert body["website"]["display"] == "example.com" and body["website"]["url"].startswith("https://")
-    assert body["instagram"]["display"] == "@tester" and "instagram.com/" in body["instagram"]["url"]
+    assert body == {
+        "links": [
+            {"text": "example.com", "url": "https://example.com"},
+            {"text": "@tester", "url": "https://instagram.com/tester"},
+        ]
+    }
 
 
 def test_a_negative_events_limit_is_refused(hub):

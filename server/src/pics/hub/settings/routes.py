@@ -1,4 +1,4 @@
-"""Settings the owner changes without redeploying: website, Instagram, artist, trash and snapshot days.
+"""Settings the owner changes without redeploying: profile links, artist, trash and snapshot days.
 
 An overlay over config.py / env: the `runtime_settings` table holds only overrides, every column
 nullable, because the database is disposable — losing it reverts to the deploy-time values. No
@@ -34,8 +34,9 @@ def change_settings(
     if db.scalar(select(Event.id).where(Event.hidden_mark).limit(1)):
         hidden.payload_for(body.artist)  # an event marks its downloads with this name: it must still fit
     row = db.get(RuntimeSettings, 1) or RuntimeSettings(id=1)
+    values = body.model_dump()
     for key in RUNTIME_KEYS:
-        setattr(row, key, getattr(body, key))
+        setattr(row, key, values[key])
     db.merge(row)
     db.commit()
     watermark.cache_clear()  # the mark is cached per line set: clear it so a change shows up at once

@@ -44,6 +44,6 @@ export async function savePhoto(address: string, photo: string): Promise<void> {
 export const discoverable = () =>
 	discoverableEventsApiDiscoverableGet({ throwOnError: true }) as unknown as Promise<DiscoverableEvent[]>;
 
-/** The owner's website + Instagram, for the home page links. Either may be unset. */
+/** The owner's profile links, for the home page footer. */
 export const profile = () =>
 	publicProfileApiProfileGet({ throwOnError: true }) as unknown as Promise<ProfileOut>;

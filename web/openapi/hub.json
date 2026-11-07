@@ -539,14 +539,6 @@
           "watermark": {
             "title": "Watermark",
             "type": "boolean"
-          },
-          "watermark_instagram": {
-            "title": "Watermark Instagram",
-            "type": "boolean"
-          },
-          "watermark_website": {
-            "title": "Watermark Website",
-            "type": "boolean"
           }
         },
         "required": [
@@ -561,8 +553,6 @@
           "cover_photo_id",
           "cover",
           "watermark",
-          "watermark_website",
-          "watermark_instagram",
           "hidden_mark",
           "reduce_downloads",
           "notice",
@@ -709,28 +699,6 @@
               }
             ],
             "title": "Watermark"
-          },
-          "watermark_instagram": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Watermark Instagram"
-          },
-          "watermark_website": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Watermark Website"
           }
         },
         "title": "EventPatch",
@@ -1271,43 +1239,66 @@
         "title": "PresentPhoto",
         "type": "object"
       },
-      "ProfileOut": {
-        "description": "The owner's public identity, for the home page links. Nothing secret, and shown to guests only.",
+      "ProfileLink": {
+        "description": "One of the owner's profile links: a line of the watermark and a link in the guest footer.",
         "properties": {
-          "instagram": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Instagram"
+          "text": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
           },
-          "website": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Website"
+          "url": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Url",
+            "type": "string"
+          },
+          "watermark": {
+            "default": true,
+            "title": "Watermark",
+            "type": "boolean"
           }
         },
         "required": [
-          "website",
-          "instagram"
+          "text"
+        ],
+        "title": "ProfileLink",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "description": "The owner's public identity, for the home page links. Nothing secret, and shown to guests only.",
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/PublicLink"
+            },
+            "title": "Links",
+            "type": "array"
+          }
+        },
+        "required": [
+          "links"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "PublicLink": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "url"
+        ],
+        "title": "PublicLink",
         "type": "object"
       },
       "Registered": {
@@ -1456,14 +1447,6 @@
           "watermark": {
             "title": "Watermark",
             "type": "boolean"
-          },
-          "watermark_instagram": {
-            "title": "Watermark Instagram",
-            "type": "boolean"
-          },
-          "watermark_website": {
-            "title": "Watermark Website",
-            "type": "boolean"
           }
         },
         "required": [
@@ -1478,8 +1461,6 @@
           "cover_photo_id",
           "cover",
           "watermark",
-          "watermark_website",
-          "watermark_instagram",
           "hidden_mark",
           "reduce_downloads",
           "notice",
@@ -1505,23 +1486,22 @@
             "title": "Backups Keep",
             "type": "integer"
           },
-          "instagram": {
-            "title": "Instagram",
-            "type": "string"
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileLink"
+            },
+            "maxItems": 4,
+            "title": "Links",
+            "type": "array"
           },
           "trash_days": {
             "minimum": 0.0,
             "title": "Trash Days",
             "type": "integer"
-          },
-          "website": {
-            "title": "Website",
-            "type": "string"
           }
         },
         "required": [
-          "website",
-          "instagram",
+          "links",
           "artist",
           "trash_days",
           "backups_keep"

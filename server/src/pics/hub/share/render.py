@@ -10,7 +10,7 @@ from PIL import Image
 
 from pics.hub.events.models import Event
 from pics.hub.settings.effective import RuntimeOut
-from pics.hub.share import hidden, identity
+from pics.hub.share import hidden
 from pics.hub.share.watermark import watermark
 
 REDUCED_EDGE = 2400  # long edge of every reduced copy: guest downloads and reduced exports (docs/storage.md)
@@ -36,10 +36,9 @@ def render(img: Image.Image, mark: Image.Image | None, artist: str, reduced: boo
 def render_for_event(
     img: Image.Image, event: Event, runtime: RuntimeOut, reduced: bool, *, stamp: bool, hidden_mark: bool
 ) -> bytes:
-    """`render` with the event's identity lines in a visible watermark when `stamp`, and its hidden mark
+    """`render` with the owner's `watermark` links in a visible watermark when `stamp`, and its hidden mark
     when `hidden_mark`. Guests get what the event is set to; an export can choose either way."""
-    lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram)
-    mark = watermark(tuple(lines)) if stamp else None
+    mark = watermark(tuple(link.text for link in runtime.links if link.watermark)) if stamp else None
     body = render(img, mark, runtime.artist, reduced)
     return hidden.embed(body, hidden.payload_for(runtime.artist)) if hidden_mark else body
 

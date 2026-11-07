@@ -15,22 +15,15 @@
 	import { newAddress, updateEvent, type EventOut, type EventPatch } from './api';
 	import AddressSection from './AddressSection.svelte';
 	import ShareLink from './ShareLink.svelte';
-	import { profile, type ProfileOut } from '$lib/share/api';
 
 	let { event = $bindable(), sharedCount, total }: { event: EventOut; sharedCount: number; total: number } = $props();
 
 	let confirmRotate = $state(false);
 
-	let who = $state<ProfileOut | null>(null);
 	let notice = $state('');
 
 	$effect(() => {
 		notice = event.notice;
-	});
-
-	// Only the watermark hints use this; without it they fall back to "set it on the settings page".
-	$effect(() => {
-		profile().then((a) => (who = a), () => {});
 	});
 
 	// The generated EventOut types `visibility` as a plain string.
@@ -127,25 +120,9 @@
 			<SettingSwitch
 				bind:checked={event.watermark}
 				label="Watermark downloads"
-				hint="Stamps your identity in the photo's corner. Choose which lines below; set the values on the settings page."
+				hint="Stamps your profile links in the photo's corner. Choose which links, and add them, on the settings page."
 				onchange={(v) => save({ watermark: v })}
 			/>
-			{#if event.watermark}
-				<div class="-mt-2 ml-6 grid gap-1.5 border-l pl-4">
-					<SettingSwitch
-						bind:checked={event.watermark_website}
-						label="Website"
-						hint={who?.website ? who.website.display : 'Set a website on the settings page'}
-						onchange={(v) => save({ watermark_website: v })}
-					/>
-					<SettingSwitch
-						bind:checked={event.watermark_instagram}
-						label="Instagram"
-						hint={who?.instagram ? who.instagram.display : 'Set an Instagram handle on the settings page'}
-						onchange={(v) => save({ watermark_instagram: v })}
-					/>
-				</div>
-			{/if}
 			<SettingSwitch
 				bind:checked={event.hidden_mark}
 				label="Hidden ownership mark"

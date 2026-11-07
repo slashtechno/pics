@@ -3,15 +3,14 @@
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from pics.config import HubSettings
+from pics.config import MAX_LINKS, HubSettings, ProfileLink
 from pics.hub.settings.models import RuntimeSettings
 
-RUNTIME_KEYS = ("website", "instagram", "artist", "trash_days", "backups_keep")
+RUNTIME_KEYS = ("links", "artist", "trash_days", "backups_keep")
 
 
 class RuntimeOut(BaseModel):
-    website: str
-    instagram: str
+    links: list[ProfileLink] = Field(max_length=MAX_LINKS)
     artist: str
     trash_days: int = Field(ge=0)
     backups_keep: int = Field(ge=0)

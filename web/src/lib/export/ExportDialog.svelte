@@ -92,7 +92,7 @@
 			<div class="grid gap-3">
 				<h3 class="text-sm font-medium">JPEG <span class="font-normal text-muted-foreground">· starts from this event's settings</span></h3>
 				<SettingSwitch bind:checked={reduce} label="Reduce to 2400 px" hint="Smaller files, JPEG quality 85. Off keeps the full size at quality 95." />
-				<SettingSwitch bind:checked={watermark} label="Visible watermark" hint="Your website and Instagram, bottom right." />
+				<SettingSwitch bind:checked={watermark} label="Visible watermark" hint="Your profile links, bottom right." />
 				<SettingSwitch bind:checked={hiddenMark} label="Hidden ownership mark" hint="Invisible; `pics verify` can name this event from a copy." />
 				<p class="text-xs text-muted-foreground" aria-live="polite">
 					{redrawn

@@ -22,7 +22,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from pics.config import CopypartySettings, HubSettings
+from pics.config import CopypartySettings, HubSettings, ProfileLink
 from pics.hub.app import create_app, create_guest_app
 from pics.storage import Storage, open_storage
 
@@ -131,8 +131,7 @@ def hub_settings(tmp_path) -> HubSettings:
         password=OWNER_PW,
         secret_key="test-secret-key-that-is-long-enough-to-pass",
         data_dir=tmp_path / "hub",
-        website="example.com",
-        instagram="@tester",
+        links=[ProfileLink(text="example.com", url="https://example.com"), ProfileLink(text="@tester", url="https://instagram.com/tester")],
         artist="Tester",
     )
 

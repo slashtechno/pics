@@ -1,4 +1,4 @@
-"""The visible watermark: the owner's identity lines (hub/share/identity.py) as one transparent PNG that
+"""The visible watermark: the owner's profile links (config.ProfileLink) as one transparent PNG that
 scales onto a photo, drawn in Pillow's bundled font so it needs no font files.
 """
 
@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 TEXT_HEIGHT = 160  # px at render size; the whole mark is scaled down onto each photo
 TRACKING = TEXT_HEIGHT * 0.045  # letter-spacing; tracked type reads as a credit, not as a label
 STROKE = max(2, TEXT_HEIGHT // 36)  # hairline outline: legibility without looking stuck on
-GAP = TEXT_HEIGHT // 6  # between lines, e.g. website above Instagram
+GAP = TEXT_HEIGHT // 6  # between lines, e.g. one link above the next
 SHADOW_OFFSET = TEXT_HEIGHT // 10  # drop shadow offset, and the blur radius scales off it
 SHADOW_OPACITY = 150  # of 255; the mark itself is further faded by render.MARK_OPACITY
 PAD = STROKE + SHADOW_OFFSET * 2  # keeps outline and shadow inside the canvas

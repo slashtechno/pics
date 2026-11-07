@@ -28,7 +28,7 @@ Within a visible event, a guest sees a photo only if you marked it Shared (rejec
 | Size | 2400 px at JPEG quality 85; full size at quality 95 when the event's "smaller downloads" is off | The camera file, untouched | Your choice: 2400 px at quality 85, or full size at quality 95 |
 | Camera metadata (GPS, serial numbers) | Always stripped | Kept | Stripped |
 | © tag and EXIF Artist | Written when Artist is set in Settings | Not written | Written when Artist is set |
-| Visible watermark | When the event has it on; the lines (your website, your @instagram) are set per event | Never | Your choice, starting from the event's |
+| Visible watermark | When the event has it on; the lines are your profile links marked for the watermark in Settings | Never | Your choice, starting from the event's |
 | Hidden mark | When the event has it on | Never | Your choice, starting from the event's |
 
 On-screen views carry none of this. Selfies are embedded in memory and discarded; only the search's IP and result count are logged.
