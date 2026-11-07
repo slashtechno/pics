@@ -1,8 +1,9 @@
 """What the hub and the importer need from wherever photos are kept, and the rules every backend keeps.
 
-Paths are plain strings like `/photos/2026-10-03 Game/DSC_0001.JPG`; the database stores them as given, so
-a new backend maps them to its own keys and nothing in the database changes. To add a backend, see
-"Adding a backend" in docs/storage.md.
+A backend is handed full paths like `/photos/2026-10-03 Game/DSC_0001.JPG`. The database never holds one: it
+stores paths relative to a volume (`2026-10-03 Game/DSC_0001.JPG`), and `at`, `at_trash` and `relative` are the
+only places the volume's name is added or removed. So renaming a volume changes configuration, never data.
+To add a backend, see "Adding a backend" in docs/storage.md.
 """
 
 import posixpath
@@ -53,6 +54,23 @@ class Storage(ABC):
         self.root = root
         self.trash_root = trash_root
         self.mount = mount  # a local folder where `root` is visible, if any
+
+    # Between the database's relative paths and the full paths a backend takes
+
+    def at(self, relative: str) -> str:
+        """The full path of a file or folder on the photos volume."""
+        return join(self.root, relative)
+
+    def at_trash(self, relative: str) -> str:
+        """The full path of a file or folder on the trash volume."""
+        return join(self.trash_root, relative)
+
+    def relative(self, path: str) -> str:
+        """A photos-volume path as the database stores it: without the volume."""
+        prefix = self.root.rstrip("/") + "/"
+        if not path.startswith(prefix):
+            raise StorageError(f"{path} is not on the photos volume {self.root}")
+        return path.removeprefix(prefix)
 
     # What a backend implements
 
@@ -121,7 +139,8 @@ class Storage(ABC):
         return h.hexdigest()
 
     def stored_path(self, local: Path) -> str | None:
-        """Where a local file is stored already, if it sits inside `mount`: it is indexed in place, not uploaded."""
+        """Where a local file is stored already (relative to the photos volume), if it sits inside `mount`: it is
+        indexed in place, not uploaded."""
         if self.mount and local.resolve().is_relative_to(self.mount.resolve()):
-            return join(self.root, local.resolve().relative_to(self.mount.resolve()).as_posix())
+            return local.resolve().relative_to(self.mount.resolve()).as_posix()
         return None

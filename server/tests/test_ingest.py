@@ -27,8 +27,7 @@ def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, storag
     raw = next(f for f in files_of(hub, event["id"]) if f["kind"] == "raw")
     # The NAS move happened, then the hub died before recording it
     storage.move(
-        paths["raw"],
-        trash_path(cp_settings.root, cp_settings.trash_root, SimpleNamespace(id=raw["id"], path=paths["raw"])),
+        storage.at(paths["raw"]), storage.at_trash(trash_path(SimpleNamespace(id=raw["id"], path=paths["raw"])))
     )
 
     result = hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()
@@ -65,10 +64,10 @@ def test_reporting_an_upload_twice_changes_nothing(hub, event, hub_settings):
     pid = register(hub, event["id"], kinds=("jpeg",))
     fid = files_of(hub, event["id"], pid)[0]["id"]
     for _ in range(2):
-        assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "/photos/ev/DSC_1.jpeg"}).status_code == 204
+        assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": "ev/DSC_1.jpeg"}).status_code == 204
     with db_of(hub_settings) as db:
         row = db.get(PhotoFile, fid)
-        assert (row.state, row.path, row.trash_path) == (FileState.present, "/photos/ev/DSC_1.jpeg", None)
+        assert (row.state, row.path, row.trash_path) == (FileState.present, "ev/DSC_1.jpeg", None)
 
 
 def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp_path):
@@ -81,10 +80,10 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp
     # upload and mark the JPEG properly; upload the RAW but crash before the mark
     local = tmp_path / "HALF.jpg"
     local.write_bytes(jpeg_bytes())
-    jpeg_path = storage.upload(local, join(event["folder"], jpeg["name"])).path
+    jpeg_path = storage.relative(storage.upload(local, join(storage.at(event["folder"]), jpeg["name"])).path)
     local2 = tmp_path / "HALF.raw"
     local2.write_bytes(b".")  # the row was registered as 1 byte, and size is part of the match
-    storage.upload(local2, join(event["folder"], raw["name"]))
+    storage.upload(local2, join(storage.at(event["folder"]), raw["name"]))
     hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": jpeg_path})
 
     forecast = hub.get(f"/api/events/{event['id']}/pending").json()
@@ -136,7 +135,7 @@ def test_ingest_attaches_nothing_to_a_deleted_or_canary_event(hub, event, hub_se
         flag_event(hub_settings, event["id"], deleted=False, is_canary=False)
         flag_event(hub_settings, event["id"], **flag)
         assert hub.post(f"/api/ingest/photos/{pid}/files", json=new_file).status_code == 404
-        assert hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": "/x"}).status_code == 404
+        assert hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": "x"}).status_code == 404
         with pytest.raises(AssertionError):  # register() asserts a 200
             register(hub, event["id"], stem="NEW", sha="new")
 
@@ -152,3 +151,10 @@ def test_a_face_embedding_must_be_512_float32s(hub, event):
         assert ingest(hub, event["id"], stem="F", sha="f", kinds=("jpeg",), faces=face(bad)).status_code == 422, bad
     good = ingest(hub, event["id"], stem="F", sha="f", kinds=("jpeg",), faces=face(base64.b64encode(bytes(2048)).decode()))
     assert good.status_code == 200, good.text
+
+
+def test_a_full_path_is_refused_so_an_old_importer_cannot_write_one_back(hub, event):
+    pid = register(hub, event["id"], kinds=("jpeg",))
+    fid = files_of(hub, event["id"], pid)[0]["id"]
+    for path in ("/photos/ev/DSC_1.jpeg", "../DSC_1.jpeg"):
+        assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": path}).status_code == 422

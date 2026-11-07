@@ -44,8 +44,8 @@ def _pending_by_arrival(
     the importer owns it (it will finish the move and the mark) or the sweep takes it as junk."""
     pending = [f for p in photos for f in p.files if f.state == FileState.pending]
     on_nas = {}
-    for path, size in storage.walk(event.folder):
-        on_nas.setdefault((Path(path).name, size), path)
+    for path, size in storage.walk(storage.at(event.folder)):
+        on_nas.setdefault((Path(path).name, size), storage.relative(path))
     arrived = {}
     for f in pending:
         path = on_nas.get((f.name, f.size))

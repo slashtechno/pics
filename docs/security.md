@@ -35,7 +35,7 @@ On-screen views carry none of this. Selfies are embedded in memory and discarded
 
 ## Proving a photo is yours
 
-Metadata can't: social networks strip it on upload. The hidden ownership mark is an invisible fingerprint in the pixels, per event, off by default, with a switch in Share. It rides guest downloads and any export you turn it on for. If a guest re-uploads a download as-is, including to Instagram, `pics verify <file>` names the event.
+Metadata can't: social networks strip it on upload. The hidden ownership mark is an invisible copy of your Artist name (Settings; the same text as the © tag) in the pixels. It is switched on per event in Share, off by default, and rides guest downloads and any export you turn it on for. If a guest re-uploads a download as-is, including to Instagram, `pics verify <file>` says whether it is yours. It says whose photo it is, not which event. The name must fit 32 bytes: the hub refuses the switch, or an Artist change, that wouldn't. Changing the Artist name later means older photos no longer verify.
 
 It is not DRM. Screenshots, crops, rotations and small contrast or saturation edits defeat it. The visible watermark is the deterrent; the mark is evidence for a takedown. The math is in `hub/share/stegmath.py` (derived from invisible-watermark, MIT; license beside it) and the behavior around it in `hub/share/hidden.py`.
 

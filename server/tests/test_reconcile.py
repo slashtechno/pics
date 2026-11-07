@@ -18,7 +18,9 @@ def pair_on_the_nas(hub, event, storage, tmp_path, **kwargs) -> int:
     raw = make_raw_for(make_photo(tmp_path / "other" / "CAM.jpg", color=BLUE, size=(1600, 1067)))
     pid = register(hub, event["id"], stem="CAM", kinds=("jpeg", "raw"), **kwargs)
     for f in files_of(hub, event["id"], pid):
-        path = storage.upload(camera if f["kind"] == "jpeg" else raw, join(event["folder"], f["name"])).path
+        path = storage.relative(
+            storage.upload(camera if f["kind"] == "jpeg" else raw, join(storage.at(event["folder"]), f["name"])).path
+        )
         assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": path}).status_code == 204
     return pid
 

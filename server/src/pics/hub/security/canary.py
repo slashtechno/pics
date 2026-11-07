@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from pics.hub.events.models import Event
 
 
-def ensure_canary(db: Session, root: str) -> None:
+def ensure_canary(db: Session) -> None:
     if db.scalar(select(Event).where(Event.is_canary)):
         return
     # Looks like an ordinary, live event so a reader of a leaked database would want to try it
@@ -19,7 +19,7 @@ def ensure_canary(db: Session, root: str) -> None:
         Event(
             name="Spring formal",
             date=date(2026, 4, 18),
-            folder=f"{root}/.canary",
+            folder=".canary",
             visibility="link",
             is_canary=True,
         )

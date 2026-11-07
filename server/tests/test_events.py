@@ -29,8 +29,8 @@ def test_one_address_that_a_name_can_take_over(hub, anon, event):
     assert anon.get("/api/share/finals").status_code == 200
 
 
-def test_event_folder_is_readable_and_unique(hub, event, cp_settings):
-    assert event["folder"] == f"{cp_settings.root}/2026-10-03 Championship  game"
+def test_event_folder_is_readable_and_unique(hub, event):
+    assert event["folder"] == "2026-10-03 Championship  game"
     again = hub.post("/api/events", json={"name": "Championship / game", "date": "2026-10-03"}).json()
     assert again["folder"].endswith(" 2")
 
@@ -64,7 +64,7 @@ def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, s
     r = hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
     assert r.status_code == 200, r.text
     assert r.json() == {"moved": 2, "left": 0, "errors": []}
-    assert storage.list_files(event["folder"]) == []  # gone from the photos volume
+    assert storage.list_files(storage.at(event["folder"])) == []  # gone from the photos volume
     assert hub.get("/api/trash").json()["file_count"] == 2  # waiting in the trash, with its grace
     assert preview_dir.exists()  # previews live until the purge finishes the gallery off
     assert hub.get(f"/api/events/{event['id']}/photos").status_code == 404  # hidden from the owner

@@ -43,7 +43,7 @@ def delete_event(
     if pending:
         raise HTTPException(409, f"{pending} files are still uploading; let the import finish, then try again")
     moves = [
-        Move(f.id, f.name, f.size, f.path, trash_path(storage.root, storage.trash_root, f), True)
+        Move(f.id, f.name, f.size, f.path, trash_path(f), True)
         for p in photos
         for f in p.files
         if f.state == FileState.present
@@ -84,7 +84,7 @@ def restore_event(
     photos = event_photos(db, event)
 
     def to_restore():
-        return [m for m in make_plan(photos, storage.root, storage.trash_root).moves if not m.to_trash]
+        return [m for m in make_plan(photos).moves if not m.to_trash]
 
     _, _, errors = execute_moves(to_restore(), db, storage)
     if not to_restore():

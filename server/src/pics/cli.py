@@ -216,6 +216,8 @@ def _gen(args: argparse.Namespace) -> None:
 
 
 def _verify(args: argparse.Namespace) -> None:
+    from pics.config import hub_settings
     from pics.hub.share.verify import verify
 
-    verify(args.images, _existing_hub_data_dir())
+    _existing_hub_data_dir()
+    verify(args.images, hub_settings())

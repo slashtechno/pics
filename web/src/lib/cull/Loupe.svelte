@@ -2,6 +2,7 @@
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 		import { Button } from '$lib/components/ui/button';
+	import { detailOf } from '$lib/api/client';
 	import { appear } from '$lib/motion';
 	import { notify } from '$lib/toast';
 	import { modal } from '$lib/viewer/modal';
@@ -18,6 +19,14 @@
 
 	let { cull }: { cull: Cull } = $props();
 	const p = $derived(cull.current!);
+
+	/** The <img> only says "failed"; asking again gets the server's reason (it answers errors as JSON). */
+	async function fullFailed(id: number, rev: string | undefined) {
+		const r = await fetch(fullUrl(id, rev)).catch(() => null);
+		if (r?.ok) return void r.body?.cancel(); // it loaded this time
+		const reason = r ? detailOf(await r.json().catch(() => null)) : "Can't reach the hub";
+		notify('error', "Couldn't load the full size; showing the fitted picture", reason);
+	}
 	// The next and previous photos' previews, so arrowing through doesn't flash blank.
 	$effect(() => {
 		preload([-1, 1].map((d) => step(cull.frameOrder, cull.photos, cull.cursor, d)).map((id) => {
@@ -56,7 +65,7 @@
 				alt={p.stem}
 				bind:zoomed={cull.zoom}
 				resetKey={cull.burst.length > 1 ? cull.burst[0].id : p.id}
-				onfullerror={() => notify('info', 'Full size is not on the NAS yet; showing the fitted picture')}
+				onfullerror={() => fullFailed(p.id, p.preview_rev)}
 			/>
 		{/if}
 		</div>

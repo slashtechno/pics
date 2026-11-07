@@ -11,7 +11,7 @@ from pathlib import Path
 from pics.analysis.files import find_pairs
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
-from pics.storage import Storage, join
+from pics.storage import Storage
 
 FOLDER = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+)$")  # "2026-10-03 Championship game", as the hub names them
 
@@ -19,7 +19,7 @@ FOLDER = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+)$")  # "2026-10-03 Championship g
 def reindex(mount: Path, hub: HubClient, storage: Storage, models_dir: Path) -> None:
     known = {e["folder"] for e in hub.events()}
     for folder in sorted(p for p in mount.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
-        if join(storage.root, folder.name) in known:
+        if folder.name in known:
             print(f"skip {folder.name}: already an event")
             continue
         if not find_pairs(folder):

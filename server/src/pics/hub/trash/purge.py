@@ -38,7 +38,7 @@ def purge(db: Session, storage: Storage, previews: Previews, files: list[PhotoFi
     deleted, errors = 0, []
     for f in files:
         try:
-            storage.delete(f.trash_path)
+            storage.delete(storage.at_trash(f.trash_path))
         except StorageError as e:
             errors.append(f"{f.name}: {e}")
             continue

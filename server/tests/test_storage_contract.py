@@ -117,5 +117,5 @@ def test_a_file_inside_the_mount_is_already_stored_one_outside_is_not(backend, t
     outside.write_bytes(b"x")
     assert backend.stored_path(inside) is None  # no mount configured
     backend.mount = mount
-    assert backend.stored_path(inside) == join(backend.root, "ev", "a.jpg")
+    assert backend.stored_path(inside) == "ev/a.jpg"
     assert backend.stored_path(outside) is None

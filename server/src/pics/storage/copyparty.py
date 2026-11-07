@@ -117,4 +117,6 @@ class Copyparty(Storage):
         if r.is_success:
             return
         detail = r.read().decode(errors="replace").strip()[:200]
-        raise CopypartyError(f"{r.request.method} {r.request.url.path}: {r.status_code} {detail}")
+        if detail.startswith("<"):
+            detail = ""  # copyparty's error pages are HTML; the status says it
+        raise CopypartyError(f"{r.request.method} {r.request.url.path}: {r.status_code} {detail}".strip())

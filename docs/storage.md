@@ -16,7 +16,7 @@ Nothing outside `server/src/pics/storage/` talks to a backend. Everything else u
 | `storage/base.py` | The interface, the typed listing entry, the one error type (`StorageError`), `join()`, and the rules every backend shares: the delete guard, `exists`, `read`, `stored_checksum`, `stored_path` |
 | `storage/copyparty.py` | The copyparty backend |
 
-Paths are plain strings like `/photos/<event>/<file>`. The database stores them as given, so a new backend maps them to its own keys and no migration is needed.
+A backend is handed full paths like `/photos/<event>/<file>`, but the database stores them relative to the volume (`<event>/<file>`); `Storage.at`, `at_trash` and `relative` are the only places the volume name is added or removed. So a new backend maps paths to its own keys, and renaming a volume changes configuration, never data.
 
 ## Import never leaves a broken file under a real name
 

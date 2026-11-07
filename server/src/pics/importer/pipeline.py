@@ -95,7 +95,7 @@ def run_import(
 
         def nas_dest(local: Path) -> str:
             """Where this card file goes: the event folder, the chosen sub-folder, the mirrored card folders."""
-            return dest_dir(event["folder"], subfolder, folder, local, mirror)
+            return dest_dir(storage.at(event["folder"]), subfolder, folder, local, mirror)
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
         job = _Job(hub, storage, stored_path or storage.stored_path, models_dir, uploads, status)
@@ -269,7 +269,7 @@ def _upload_worker(uploads: queue.Queue, hub: HubClient, storage: Storage, statu
             path = (item.resumed and _stored_copy(item, item.dest_dir, storage)) or _upload_verified(
                 item, item.dest_dir, storage
             )
-            hub.mark_uploaded(item.file_id, path)
+            hub.mark_uploaded(item.file_id, storage.relative(path))
             with _status_lock:  # `+=` isn't atomic across the upload threads
                 status.uploaded += 1
         except Exception as e:

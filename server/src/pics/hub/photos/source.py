@@ -23,6 +23,10 @@ def usable(photo: Photo, kind: str) -> PhotoFile | None:
     return f if f and f.state == FileState.present else None
 
 
+def _read(photo: Photo, kind: str, storage: Storage) -> bytes:
+    return storage.read(storage.at(usable(photo, kind).path))
+
+
 def best_source(photo: Photo) -> Source | None:
     return choose_source(usable(photo, "jpeg") is not None, usable(photo, "raw") is not None)
 
@@ -31,9 +35,9 @@ def open_best(photo: Photo, storage: Storage, edge: int | None) -> tuple[Image.I
     """The photo's picture, upright and no larger than `edge` (None: full size), with where it came from."""
     source = best_source(photo)
     if source == "camera_jpeg":
-        return open_jpeg(storage.read(usable(photo, "jpeg").path), edge), source
+        return open_jpeg(_read(photo, "jpeg", storage), edge), source
     if source == "raw_embedded":
-        return open_embedded(storage.read(usable(photo, "raw").path), edge), source
+        return open_embedded(_read(photo, "raw", storage), edge), source
     raise NoSource(photo.stem)
 
 
@@ -42,8 +46,8 @@ def best_jpeg_file(photo: Photo, storage: Storage) -> tuple[bytes, Source]:
     JPEG with the RAW's orientation, capture time, camera and place copied onto it (it has none of its own)."""
     source = best_source(photo)
     if source == "camera_jpeg":
-        return storage.read(usable(photo, "jpeg").path), source
+        return _read(photo, "jpeg", storage), source
     if source == "raw_embedded":
-        data = storage.read(usable(photo, "raw").path)
+        data = _read(photo, "raw", storage)
         return extract_tagged_embedded_jpeg(data, read_metadata_bytes(data).embedded_tag), source
     raise NoSource(photo.stem)

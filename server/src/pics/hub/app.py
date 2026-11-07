@@ -7,9 +7,11 @@ what a tunnel forwards is all a stranger can ever reach — the boundary is stru
 in a proxy config. See docs/security.md.
 """
 
+import logging
 import threading
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from PIL import Image
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
@@ -21,6 +23,7 @@ from pics.hub.backup import start_backups
 from pics.hub.db import make_engine, migrate
 from pics.hub.events.routes import router as events_router
 from pics.hub.export.routes import router as export_router
+from pics.hub.health import router as health_router
 from pics.hub.ingest.routes import router as ingest_router
 from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.photos.routes import router as photos_router
@@ -31,6 +34,7 @@ from pics.hub.security.guards import SecurityHeaders
 from pics.hub.security.log import SecurityLog
 from pics.hub.security.routes import router as security_router
 from pics.hub.settings.routes import router as settings_router
+from pics.hub.share.hidden import MarkError
 from pics.hub.share.portfolio import discoverable_router, profile_router
 from pics.hub.share.routes import router as share_router
 from pics.hub.stats import geo
@@ -39,13 +43,16 @@ from pics.hub.stats.routes import router as stats_router
 from pics.hub.trash.galleries import router as galleries_router
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
-from pics.storage import open_storage
+from pics.storage import StorageError, open_storage
 from pics.web import mount_spa
 
 # Every API path a stranger may reach, on either surface. Declared once, here, next to the split it
 # describes: `test_every_non_public_route_requires_login` fails on any owner route outside this list,
 # and `test_every_route_on_the_guest_surface_is_a_public_one` fails if the guest app grows one.
 PUBLIC_API_PREFIXES = ("/api/auth/", "/api/share/", "/api/discoverable", "/api/profile")
+
+
+log = logging.getLogger(__name__)
 
 
 def _bare_app(title: str, behind_tunnel: bool = False) -> FastAPI:
@@ -64,6 +71,17 @@ def create_app(
     engine = make_engine(settings.data_dir)
 
     app = _bare_app(f"{APP_NAME} hub")
+
+    @app.exception_handler(StorageError)
+    def storage_failed(_: Request, e: StorageError):
+        # Owner surface only: the message names folders on the NAS, which a guest must never read.
+        log.warning("storage: %s", e)
+        return JSONResponse({"detail": f"The NAS storage failed: {e}"}, status_code=502)
+
+    @app.exception_handler(MarkError)
+    def mark_unsayable(_: Request, e: MarkError):
+        return JSONResponse({"detail": str(e)}, status_code=422)
+
     sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.settings = settings
     app.state.sessions = sessions
@@ -88,7 +106,7 @@ def create_app(
     app.state.stats = Stats(sessions)
     app.state.stats.prune()
     with sessions() as db:
-        ensure_canary(db, copyparty_settings.root)
+        ensure_canary(db)
     if start_background:
         start_purger(sessions, app.state.storage, app.state.previews, settings)
         app.state.sweeper.sweep()  # startup: also what heals a crash between a file move and its rebuild
@@ -111,6 +129,7 @@ def create_app(
         stats_router,
         settings_router,
         profile_router,
+        health_router,
     ):
         owner.include_router(router)
     app.include_router(public)

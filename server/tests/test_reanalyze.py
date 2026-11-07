@@ -179,9 +179,9 @@ def drop_by_hand(storage, event, tmp_path):
     raw = make_raw_for(pair)
     extra = make_photo(tmp_path / "late" / "DSC_0100.JPG", color=(200, 10, 200), when=CARD_START + timedelta(minutes=6))
     return {
-        storage.upload(pair, join(event["folder"], "DSC_0099.JPG")).path,
-        storage.upload(raw, join(event["folder"], "DSC_0099.NEF")).path,
-        storage.upload(extra, join(event["folder"], "extra", "DSC_0100.JPG")).path,
+        storage.relative(storage.upload(pair, join(storage.at(event["folder"]), "DSC_0099.JPG")).path),
+        storage.relative(storage.upload(raw, join(storage.at(event["folder"]), "DSC_0099.NEF")).path),
+        storage.relative(storage.upload(extra, join(storage.at(event["folder"]), "extra", "DSC_0100.JPG")).path),
     }
 
 
@@ -206,7 +206,7 @@ def test_new_files_are_registered_in_place_and_known_photos_are_left_alone(
     assert sorted(p["numbers"] == ["99"] for i, p in after.items() if i not in before) == [True, True]
     stored = {f["path"] for p in api.get(f"/api/ingest/events/{event['id']}/present").json() for f in p["files"]}
     assert by_hand <= stored
-    assert [f.name for f in storage.list_files(event["folder"])].count(
+    assert [f.name for f in storage.list_files(storage.at(event["folder"]))].count(
         "DSC_0099.JPG"
     ) == 1  # nothing was uploaded again
 
@@ -236,7 +236,7 @@ def test_a_copy_of_an_imported_photo_is_reported_not_registered_again(card, live
     known = len(api.get(f"/api/events/{event['id']}/photos").json())
     copy = tmp_path / "copy.JPG"
     copy.write_bytes((card / "100NIKON" / "DSC_0002.JPG").read_bytes())
-    path = storage.upload(copy, join(event["folder"], "copy-of-0002.JPG")).path
+    path = storage.relative(storage.upload(copy, join(storage.at(event["folder"]), "copy-of-0002.JPG")).path)
 
     result = reanalyze(event["id"], hub_client(live_hub), storage, MODELS, say=lambda line: None)
 
@@ -254,7 +254,9 @@ def test_a_file_the_hub_thinks_is_still_uploading_but_is_already_stored_is_marke
     assert [f["state"] for f in files_of(api, event["id"])] == ["pending"]
     local = tmp_path / "DSC_7.jpeg"
     local.write_bytes(data)
-    path = storage.upload(local, join(event["folder"], "DSC_7.jpeg")).path  # it landed, but the report never did
+    path = storage.relative(
+        storage.upload(local, join(storage.at(event["folder"]), "DSC_7.jpeg")).path
+    )  # it landed, but the report never did
 
     result = reanalyze(event["id"], hub_client(live_hub), storage, MODELS, say=lambda line: None)
 

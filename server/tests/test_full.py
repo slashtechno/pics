@@ -11,7 +11,7 @@ from tests.helpers import files_of, register
 
 def put(hub, storage, event, pid, **sources):
     for f in files_of(hub, event["id"], pid):
-        path = storage.upload(sources[f["kind"]], join(event["folder"], f["name"])).path
+        path = storage.relative(storage.upload(sources[f["kind"]], join(storage.at(event["folder"]), f["name"])).path)
         assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": path}).status_code == 204
 
 

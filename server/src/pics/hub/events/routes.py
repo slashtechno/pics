@@ -14,8 +14,9 @@ from pics.hub.events.links import set_links
 from pics.hub.events.models import Event, new_address
 from pics.hub.events.schemas import EventIn, EventOut, EventPatch, event_out
 from pics.hub.photos.models import Photo
+from pics.hub.settings.effective import effective
+from pics.hub.share import hidden
 from pics.hub.share.access import visible
-from pics.storage import join
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -41,15 +42,15 @@ def create_event(
     storage=Depends(get_storage),
 ) -> EventOut:
     if body.folder:
-        folder = join(storage.root, body.folder)
+        folder = body.folder
         if db.scalar(select(Event).where(Event.folder == folder)):
             raise HTTPException(409, "An event already uses that folder")
     else:
         # Folder names stay readable in copyparty: "2026-10-03 Championship game"
         base = f"{body.date.isoformat()} {re.sub(r'[^\w\- ]+', '', body.name).strip() or 'event'}"
-        folder, n = join(storage.root, base), 2
+        folder, n = base, 2
         while db.scalar(select(Event).where(Event.folder == folder)):
-            folder, n = join(storage.root, f"{base} {n}"), n + 1
+            folder, n = f"{base} {n}", n + 1
     event = Event(name=body.name.strip(), date=body.date, folder=folder)
     db.add(event)
     db.commit()
@@ -82,6 +83,8 @@ def update_event(
     settings: HubSettings = Depends(get_settings),
 ) -> EventOut:
     patch = body.model_dump(exclude_none=True)
+    if patch.get("hidden_mark"):
+        hidden.payload_for(effective(db, settings).artist)  # refuse now, not at the first download
     links = {k: patch.pop(k) for k in ("address", "aliases") if k in patch}
     if links:
         set_links(event, db, links)

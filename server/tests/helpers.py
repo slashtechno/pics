@@ -74,7 +74,7 @@ def store(hub, storage, tmp_path, event, pid, color=GREY, jpeg=None) -> dict[str
     for f in files_of(hub, event["id"], pid):
         local = tmp_path / f["name"]
         local.write_bytes(jpeg or jpeg_bytes(color))
-        paths[f["kind"]] = storage.upload(local, join(event["folder"], f["name"])).path
+        paths[f["kind"]] = storage.relative(storage.upload(local, join(storage.at(event["folder"]), f["name"])).path)
         assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": paths[f["kind"]]}).status_code == 204
     return paths
 

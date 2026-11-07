@@ -90,7 +90,7 @@ def test_a_raw_you_asked_for_that_a_photo_does_not_have_is_skipped(hub, event, s
 def test_the_hidden_mark_is_the_exports_choice_not_the_events(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], stem="MARKED", sha="mk", shared=False)
     store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())
-    expected = [(hidden.payload_for(event["id"], event["folder"]), "event"), (hidden.payload_for(999, "x"), "other")]
+    expected = [(hidden.payload_for("Tester"), "event"), (hidden.payload_for("Someone Else"), "other")]
     hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": False})
     assert hidden.match(export(hub, event, ids=str(pid), hidden_mark=True).content, expected) is not None
     one_in_zip = export_zip(hub, event, ids=str(pid), raw=True, hidden_mark=True)
@@ -155,7 +155,9 @@ def test_a_pair_whose_jpeg_was_trashed_exports_the_raws_embedded_jpeg(hub, event
     raw = make_raw_for(make_photo(tmp_path / "other" / "CAM.jpg", color=(30, 30, 200), size=(1600, 1067)))
     pid = register(hub, event["id"], stem="CAM", kinds=("jpeg", "raw"), decision="keep_raw")
     for f in files_of(hub, event["id"], pid):
-        path = storage.upload(camera if f["kind"] == "jpeg" else raw, join(event["folder"], f["name"])).path
+        path = storage.relative(
+            storage.upload(camera if f["kind"] == "jpeg" else raw, join(storage.at(event["folder"]), f["name"])).path
+        )
         assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": path}).status_code == 204
 
     assert Image.open(io.BytesIO(export(hub, event, ids=str(pid)).content)).size == (1600, 1067)  # the camera JPEG

@@ -77,7 +77,7 @@ def _entries(photos: list[Photo], options: ExportOptions, storage: Storage, runt
             entries.append((name, partial(_jpeg_bytes, photo, options, storage, runtime, event)))
         raw = usable(photo, "raw")
         if options.raw and raw:
-            entries.append((_unique(f"raw/{raw.name}", photo, used), partial(storage.read, raw.path)))
+            entries.append((_unique(f"raw/{raw.name}", photo, used), partial(storage.read, storage.at(raw.path))))
     return entries
 
 
@@ -148,6 +148,10 @@ def export(
         name = PurePosixPath(name).name
         media = "image/jpeg" if name.endswith(".jpg") else "application/octet-stream"
         return Response(make(), media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    # Read the first file now: once the zip starts streaming, the status is sent and a failure can only cut it short.
+    first_name, make_first = entries[0]
+    first = [make_first()]
+    entries[0] = (first_name, first.pop)  # pop: the bytes are freed once written, not held for the whole download
     filename = re.sub(r"[^A-Za-z0-9._-]+", "-", event.name).strip("-") + ".zip"
     return StreamingResponse(
         _zip(entries),

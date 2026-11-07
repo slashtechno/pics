@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, errorMessage } from '$lib/api/client';
-	import { me } from '$lib/auth/api';
+	import { health, me } from '$lib/auth/api';
 	import OwnerNav from '$lib/auth/OwnerNav.svelte';
 	import Callout from '$lib/components/Callout.svelte';
 	import LoadingList from '$lib/components/LoadingList.svelte';
@@ -41,10 +41,23 @@
 	$effect(() => {
 		checkLogin();
 	});
+
+	// Asked once the owner is in; fixing the cause and reloading clears it. A failed check just shows no banner.
+	let storageDown = $state(false);
+	$effect(() => {
+		if (ready) health().then((h) => (storageDown = !h.storage_ok), () => {});
+	});
 </script>
 
 {#if ready}
 	<OwnerNav />
+	{#if storageDown}
+		<PageShell>
+			<Callout tone="error" title="The hub can't read the photo storage">
+				Thumbnails still show, but zooming, exporting and applying decisions will fail. Check that copyparty is running and that COPYPARTY_ROOT, COPYPARTY_PASSWORD and the account's permissions are right.
+			</Callout>
+		</PageShell>
+	{/if}
 	{@render children()}
 {:else if publicSurface && page.url.pathname === '/'}
 	<Portfolio />

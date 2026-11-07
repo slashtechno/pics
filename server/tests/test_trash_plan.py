@@ -13,8 +13,8 @@ def photo(decision, *files):
             name=f"DSC_1.{k}",
             size=10,
             state=s,
-            path=f"/photos/ev/DSC_1.{k}",
-            trash_path=f"/photos-trash/ev/{i}-DSC_1.{k}" if s == T else None,
+            path=f"ev/DSC_1.{k}",
+            trash_path=f"ev/{i}-DSC_1.{k}" if s == T else None,
         )
         for i, (k, s) in enumerate(files, start=10)
     ]
@@ -22,7 +22,7 @@ def photo(decision, *files):
 
 
 def moves(*photos):
-    return sorted((m.name, m.to_trash) for m in make_plan(list(photos), "/photos", "/photos-trash").moves)
+    return sorted((m.name, m.to_trash) for m in make_plan(list(photos)).moves)
 
 
 def test_each_decision_drops_the_right_files():
@@ -45,20 +45,20 @@ def test_never_strips_a_kept_photo_of_its_last_file():
 
 
 def test_files_still_uploading_wait():
-    plan = make_plan([photo(Decision.reject, ("jpeg", W), ("raw", P))], "/photos", "/photos-trash")
+    plan = make_plan([photo(Decision.reject, ("jpeg", W), ("raw", P))])
     assert (plan.waiting, [m.name for m in plan.moves]) == (1, ["DSC_1.raw"])
 
 
-def test_trash_path_is_in_the_trash_volume_and_unique():
-    plan = make_plan([photo(Decision.reject, ("raw", P))], "/photos", "/photos-trash")
-    assert plan.moves[0].dest == "/photos-trash/ev/10-DSC_1.raw"
+def test_trash_path_mirrors_the_folder_and_is_unique():
+    plan = make_plan([photo(Decision.reject, ("raw", P))])
+    assert plan.moves[0].dest == "ev/10-DSC_1.raw"
 
 
 def test_a_decision_that_keeps_a_still_uploading_file_holds_the_photo():
     # "RAW only" while the RAW is uploading: the present JPEG must NOT be trashed yet
-    plan = make_plan([photo(Decision.keep_raw, ("jpeg", P), ("raw", W))], "/photos", "/photos-trash")
+    plan = make_plan([photo(Decision.keep_raw, ("jpeg", P), ("raw", W))])
     assert (plan.waiting, plan.moves) == (1, [])
     # "JPEG only" while the JPEG is uploading: same hold
-    plan = make_plan([photo(Decision.keep_jpeg, ("jpeg", W), ("raw", P))], "/photos", "/photos-trash")
+    plan = make_plan([photo(Decision.keep_jpeg, ("jpeg", W), ("raw", P))])
     assert (plan.waiting, plan.moves) == (1, [])
 

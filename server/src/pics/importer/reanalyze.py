@@ -48,7 +48,7 @@ def _register_new(event_id: int, folder: str, new: list[str], hub: HubClient, st
         where: dict[Path, str] = {}
         for path in new:
             local = Path(tmp) / path.removeprefix(folder).strip("/")
-            storage.download(path, local)
+            storage.download(storage.at(path), local)
             where[local] = path
         run_import(Path(tmp), event_id, hub, storage, models_dir, status, stored_path=where.get)
     return status
@@ -68,7 +68,8 @@ def reanalyze(
     folder = hub.event(event_id)["folder"]
     known = hub.present_files(event_id)  # taken before registering, so a new photo isn't also measured again
     known_paths = {f.path for photo in known for f in photo.files}
-    new = [path for path, _ in storage.walk(folder) if path not in known_paths and _is_photo(path, folder)]
+    found = (storage.relative(path) for path, _ in storage.walk(storage.at(folder)))
+    new = [path for path in found if path not in known_paths and _is_photo(path, folder)]
     if new:
         say(f"{len(new)} files in {folder} the hub has no path for: fetching them to look")
         status = _register_new(event_id, folder, new, hub, storage, models_dir)
@@ -90,7 +91,7 @@ def reanalyze(
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 local = Path(tmp) / stored_file.path.rsplit("/", 1)[1]
-                storage.download(stored_file.path, local)
+                storage.download(storage.at(stored_file.path), local)
                 is_jpeg = source == "camera_jpeg"
                 raw_meta = None if is_jpeg else read_metadata([local])[local]
                 a = analyze_photo(local if is_jpeg else None, None if is_jpeg else local, raw_meta, models_dir)

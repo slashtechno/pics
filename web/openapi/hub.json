@@ -886,6 +886,19 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Health": {
+        "properties": {
+          "storage_ok": {
+            "title": "Storage Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "storage_ok"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
       "KnownFile": {
         "properties": {
           "file_id": {
@@ -2588,6 +2601,27 @@
         "summary": "Event Stats",
         "tags": [
           "stats"
+        ]
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "health"
         ]
       }
     },

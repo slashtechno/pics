@@ -11,7 +11,7 @@ export class ApiError extends Error {
 	}
 }
 
-function detailOf(body: unknown): string {
+export function detailOf(body: unknown): string {
 	if (body && typeof body === 'object' && 'detail' in body) {
 		const d = (body as { detail: unknown }).detail;
 		if (typeof d === 'string') return d;

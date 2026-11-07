@@ -12,6 +12,7 @@ import pics.hub.models  # noqa: F401  registers every table on Base.metadata
 from pics.gen import generate
 from pics.hub import db as dbmod
 from pics.hub.backup import daily_backup
+from pics.hub.db import MIGRATIONS_DIR as MIGRATIONS
 from pics.hub.db import Base, dbmate, make_engine, migrate
 
 
@@ -105,3 +106,67 @@ def test_the_address_merge_keeps_links_that_were_already_handed_out(tmp_path, mo
         rows = dict(conn.execute(text("SELECT name, share_token || '|' || aliases FROM events")).all())
     assert rows["Named"] == "named-2026|RaNd0m-ToKen,old-one"
     assert rows["Bare"] == "An0ther-ToKen|"
+
+
+def test_the_relative_paths_migration_strips_a_nested_volume(tmp_path):
+    from datetime import date as day
+
+    from sqlalchemy.orm import Session
+
+    from pics.hub.events.models import Event
+    from pics.hub.photos.models import FileState, Photo, PhotoFile
+
+    migrate(tmp_path)
+    engine = make_engine(tmp_path)
+    with Session(engine) as db:
+        db.add(Event(id=1, name="Game", date=day(2026, 10, 3), folder="/apps/pics/photos/2026-10-03 Game"))
+        db.add(Event(id=2, name="Canary", date=day(2026, 10, 3), folder="/apps/pics/photos/.canary"))
+        db.add(
+            Photo(
+                id=1,
+                event_id=1,
+                stem="A",
+                camera="",
+                serial="",
+                camera_rating=0,
+                rating=0,
+                exposure="",
+                mean_luma=0,
+                sharpness=0,
+                dhash=0,
+            )
+        )
+        db.add(
+            PhotoFile(
+                id=7,
+                photo_id=1,
+                kind="jpeg",
+                name="A.JPG",
+                size=1,
+                sha256="s1",
+                state=FileState.present,
+                path="/apps/pics/photos/2026-10-03 Game/A.JPG",
+            )
+        )
+        db.add(
+            PhotoFile(
+                id=8,
+                photo_id=1,
+                kind="raw",
+                name="A.NEF",
+                size=1,
+                sha256="s2",
+                state=FileState.trashed,
+                path="/apps/pics/photos/2026-10-03 Game/A.NEF",
+                trash_path="/apps/pics/trash/2026-10-03 Game/8-A.NEF",
+            )
+        )
+        db.commit()
+    sql = next(MIGRATIONS.glob("*_relative_paths.sql")).read_text().split("-- migrate:down")[0]
+    with engine.begin() as conn:
+        conn.connection.executescript(sql)
+    with Session(engine) as db:
+        assert {e.folder for e in db.query(Event)} == {"2026-10-03 Game", ".canary"}
+        assert db.get(PhotoFile, 7).path == "2026-10-03 Game/A.JPG"
+        assert db.get(PhotoFile, 8).path == "2026-10-03 Game/A.NEF"
+        assert db.get(PhotoFile, 8).trash_path == "2026-10-03 Game/8-A.NEF"

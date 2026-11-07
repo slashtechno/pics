@@ -1,9 +1,9 @@
 """Turn cull decisions into file moves. Pure: no I/O, so it's easy to test and to show before acting."""
 
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
-from pics.storage import join
 
 # Which file kinds each decision sends to the trash
 DROPS: dict[Decision, set[str]] = {
@@ -20,8 +20,8 @@ class Move:
     file_id: int
     name: str
     size: int
-    src: str
-    dest: str
+    src: str  # relative to the volume it leaves: the photos volume, or the trash volume when restoring
+    dest: str  # relative to the volume it enters
     to_trash: bool  # False: restoring from trash
 
 
@@ -46,14 +46,13 @@ def keeps_something(photo: Photo) -> bool:
     return any(f.kind not in DROPS[photo.decision] for f in photo.files if f.state != FileState.deleted)
 
 
-def trash_path(root: str, trash_root: str, f: PhotoFile) -> str:
+def trash_path(f: PhotoFile) -> str:
     # Mirror the folder inside the trash volume, and prefix the file id so two files can never collide.
-    rel = f.path.removeprefix(root).lstrip("/")
-    folder, _, name = rel.rpartition("/")
-    return join(trash_root, folder, f"{f.id}-{name}")
+    folder, _, name = f.path.rpartition("/")
+    return str(PurePosixPath(folder) / f"{f.id}-{name}")
 
 
-def make_plan(photos: list[Photo], root: str, trash_root: str) -> Plan:
+def make_plan(photos: list[Photo]) -> Plan:
     moves, waiting = [], 0
     for photo in photos:
         if not keeps_something(photo):
@@ -67,7 +66,7 @@ def make_plan(photos: list[Photo], root: str, trash_root: str) -> Plan:
             if f.state == FileState.pending:
                 waiting += 1
             elif drop and f.state == FileState.present and not held:
-                moves.append(Move(f.id, f.name, f.size, f.path, trash_path(root, trash_root, f), True))
+                moves.append(Move(f.id, f.name, f.size, f.path, trash_path(f), True))
             elif not drop and f.state == FileState.trashed:
                 moves.append(Move(f.id, f.name, f.size, f.trash_path, f.path, False))
     return Plan(moves, waiting)

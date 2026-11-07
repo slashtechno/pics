@@ -64,7 +64,7 @@ class EmptyOut(BaseModel):
 
 
 def _plan(event: Event, db: Session, storage: Storage) -> Plan:
-    return make_plan(event_photos(db, event), storage.root, storage.trash_root)
+    return make_plan(event_photos(db, event))
 
 
 @router.get("/events/{event_id}/plan")

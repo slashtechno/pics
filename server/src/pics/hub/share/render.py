@@ -41,7 +41,7 @@ def render_for_event(
     lines = identity.watermark_lines(runtime, event.watermark_website, event.watermark_instagram)
     mark = watermark(tuple(lines)) if stamp else None
     body = render(img, mark, runtime.artist, reduced)
-    return hidden.embed(body, hidden.payload_for(event.id, event.folder)) if hidden_mark else body
+    return hidden.embed(body, hidden.payload_for(runtime.artist)) if hidden_mark else body
 
 
 def _stamp(img: Image.Image, mark: Image.Image) -> Image.Image:

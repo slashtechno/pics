@@ -22,7 +22,7 @@ class Event(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
     date: Mapped[date]
-    folder: Mapped[str] = mapped_column(unique=True)  # copyparty path new uploads go to
+    folder: Mapped[str] = mapped_column(unique=True)  # the event's folder inside the photos volume, new uploads go here
     # The column is still named share_token: SQLite can't rename a UNIQUE column without rebuilding `events`.
     address: Mapped[str] = mapped_column("share_token", unique=True, default=new_address)
     visibility: Mapped[str] = mapped_column(default="private")  # private | link | discoverable; the access law is share/access.py

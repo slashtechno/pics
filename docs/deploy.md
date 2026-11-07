@@ -35,6 +35,10 @@ The hub serves two apps ([security.md](security.md#exposure-two-ports-no-proxy-r
 - Owner access: the port you publish. `-p <tailnet-or-lan-ip>:8100:8000` reaches the whole app from your LAN and, at the Pi's tailnet address, from anywhere on your tailnet, with no `tailscale serve`. Publishing to that address keeps it off `0.0.0.0` (the whole home network).
 - Public access: point a tunnel or Cloudflare at `http://pics:8001`, one hostname and one service. It serves only guest pages and the portfolio.
 
+## Renaming a volume
+
+Change `COPYPARTY_ROOT` and `COPYPARTY_TRASH_ROOT` and restart: the database stores paths relative to them, so nothing else needs fixing. If the hub can't list its photos volume, every owner page says so.
+
 ## Backups
 
 

@@ -8,12 +8,15 @@ docs/config.md documents the deploy-time keys; `pics gen` generates it from conf
 """
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
 from pics.hub.deps import get_db, get_settings
+from pics.hub.events.models import Event
 from pics.hub.settings.effective import RUNTIME_KEYS, RuntimeOut, effective
 from pics.hub.settings.models import RuntimeSettings
+from pics.hub.share import hidden
 from pics.hub.share.watermark import watermark
 
 router = APIRouter(tags=["settings"])
@@ -28,6 +31,8 @@ def show_settings(db: Session = Depends(get_db), settings: HubSettings = Depends
 def change_settings(
     body: RuntimeOut, db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)
 ) -> RuntimeOut:
+    if db.scalar(select(Event.id).where(Event.hidden_mark).limit(1)):
+        hidden.payload_for(body.artist)  # an event marks its downloads with this name: it must still fit
     row = db.get(RuntimeSettings, 1) or RuntimeSettings(id=1)
     for key in RUNTIME_KEYS:
         setattr(row, key, getattr(body, key))

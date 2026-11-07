@@ -2,14 +2,26 @@
 
 import base64
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 import numpy as np
-from pydantic import BaseModel, field_validator
+from pydantic import AfterValidator, BaseModel, field_validator
 
 from pics.analysis.preview import Source
 
 EMBEDDING_BYTES = 512 * 4  # float32[512]
+
+
+def _relative(path: str) -> str:
+    """The database holds paths relative to a volume. An importer that still sends full ones would write them back."""
+    if path.startswith("/") or ".." in path.split("/"):
+        raise ValueError(
+            "send the path relative to the photos volume (2026-10-03 Game/DSC_0001.JPG); update the importer"
+        )
+    return path
+
+
+RelativePath = Annotated[str, AfterValidator(_relative)]
 
 
 class FileIn(BaseModel):
@@ -17,7 +29,7 @@ class FileIn(BaseModel):
     name: str
     size: int
     sha256: str
-    path: str | None = None  # set when the file is already on the NAS (indexed in place)
+    path: RelativePath | None = None  # set when the file is already on the NAS (indexed in place)
 
 
 class FaceIn(BaseModel):
@@ -103,4 +115,4 @@ class KnownFile(BaseModel):
 
 
 class UploadedIn(BaseModel):
-    path: str
+    path: RelativePath
