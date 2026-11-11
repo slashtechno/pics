@@ -100,8 +100,7 @@ class Storage(ABC):
 
     @abstractmethod
     def move(self, src: str, dest: str) -> None:
-        """Creates missing folders. Raises if `dest` exists. A move that fails leaves `src` as it was and no
-        truncated `dest`; a backend that can't remove one says where it is."""
+        """Creates missing folders. Raises if `dest` exists."""
 
     @abstractmethod
     def _delete(self, path: str) -> None:
@@ -116,9 +115,13 @@ class Storage(ABC):
             raise StorageError(f"refusing to delete outside the trash volume: {path}")
         self._delete(clean)
 
-    def exists(self, path: str) -> bool:
+    def size(self, path: str) -> int | None:
+        """The file's size in bytes, or None if it isn't there."""
         folder, _, name = path.rpartition("/")
-        return any(f.name == name for f in self.list_files(folder))
+        return next((f.size for f in self.list_files(folder) if f.name == name), None)
+
+    def exists(self, path: str) -> bool:
+        return self.size(path) is not None
 
     def read(self, path: str) -> bytes:
         with self.stream(path) as chunks:

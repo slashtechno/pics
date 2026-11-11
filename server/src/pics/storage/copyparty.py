@@ -102,35 +102,29 @@ class Copyparty(Storage):
             yield r.iter_bytes(CHUNK)
 
     def move(self, src: str, dest: str) -> None:
+        """Between two filesystems copyparty copies, and a full disk (a 5xx) leaves a truncated `dest` with `src`
+        intact, so every retry would be refused as "destination exists". Remove it where this account may delete
+        (the trash volume); elsewhere say where it is. A refusal (4xx) or a `dest` that isn't smaller than `src`
+        is never touched, so a file that was already there can't be deleted by this."""
         with _transport():
             r = self._http.post(quote(src), params={"move": dest})
-        if r.status_code >= 500:
-            self._clear_partial_copy(src, dest, r)
+        if r.status_code >= 500 and self._is_truncated_copy(src, dest):
+            try:
+                self.delete(dest)
+            except StorageError as e:
+                raise CopypartyError(
+                    f"the move failed ({r.status_code}) and left a partial file at {dest} that couldn't be removed "
+                    f"({e}): remove it in copyparty, then try again"
+                ) from e
+            raise CopypartyError(f"the move failed ({r.status_code}), likely a full disk; the partial copy was removed, so it is safe to try again")
         self._check(r)
 
-    def _clear_partial_copy(self, src: str, dest: str, failed: httpx.Response) -> None:
-        """Between two filesystems copyparty copies, and a full disk leaves a truncated `dest` with `src` intact;
-        every retry would then be refused as "destination exists". Remove it where this account may delete (the
-        trash volume). Elsewhere it can't, so say where the file is. A refusal (4xx) never gets here, so a file
-        that was already at `dest` is never touched."""
+    def _is_truncated_copy(self, src: str, dest: str) -> bool:
         try:
-            have, partial = self._size(src), self._size(dest)
+            src_size, dest_size = self.size(src), self.size(dest)
         except CopypartyError:
-            return  # can't look: the move's own error is the one to report
-        if have is None or partial is None or partial == have:
-            return
-        try:
-            self.delete(dest)
-        except StorageError:
-            raise CopypartyError(
-                f"the move failed ({failed.status_code}) and left a partial file at {dest}, which this account "
-                "can't delete: remove it in copyparty, then try again"
-            ) from None
-        raise CopypartyError(f"the move failed ({failed.status_code}), likely a full disk; the partial copy was removed, so it is safe to try again")
-
-    def _size(self, path: str) -> int | None:
-        folder, _, name = path.rpartition("/")
-        return next((f.size for f in self.list_files(folder) if f.name == name), None)
+            return False  # can't look: the move's own error is the one to report
+        return src_size is not None and dest_size is not None and dest_size < src_size
 
     def _delete(self, path: str) -> None:
         with _transport():

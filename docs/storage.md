@@ -10,7 +10,7 @@
 
 Copyparty is the upload door because the no-delete account is enforced by a different process than pics, so a bug in pics can't bypass it, and the NAS already runs it. Resumable upload isn't part of the reason: the backend does one whole-file `PUT`, and the importer retries a failed file. Replacing it means moving that rule to something else pics can't reach (a read-only mount plus a commit step under another user), which is more to run than copyparty. The options and library checks are recorded in [dumps/2026-11-10-copyparty-alternatives.md](dumps/2026-11-10-copyparty-alternatives.md), for reference only.
 
-The volumes can sit on any drive ([deploy.md](deploy.md#renaming-a-volume)). Keep photos and trash on the same filesystem so a cull is a rename. Across filesystems copyparty copies instead, which works; if the disk fills partway, the backend removes the truncated copy it left in the trash, and for a restore into photos (where the account can't delete) the error names the file to remove in copyparty ([details](dumps/2026-11-10-storage-plan.md#verified-against-a-real-copyparty-2026-11-10)).
+The volumes can sit on any drive ([deploy.md](deploy.md#renaming-a-volume)). Keep photos and trash on the same filesystem so a cull is a rename. Across filesystems copyparty copies instead, which works; if the disk fills partway, a truncated copy left in the trash is removed, and for a restore into photos the error names the file to delete in copyparty ([details](dumps/2026-11-10-storage-plan.md#verified-against-a-real-copyparty-2026-11-10)).
 
 ## Where storage code lives
 
