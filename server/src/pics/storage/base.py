@@ -100,7 +100,8 @@ class Storage(ABC):
 
     @abstractmethod
     def move(self, src: str, dest: str) -> None:
-        """Creates missing folders. Raises if `dest` exists."""
+        """Creates missing folders. Raises if `dest` exists. A move that fails leaves `src` as it was and no
+        truncated `dest`; a backend that can't remove one says where it is."""
 
     @abstractmethod
     def _delete(self, path: str) -> None:
