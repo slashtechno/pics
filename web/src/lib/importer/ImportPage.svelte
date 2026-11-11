@@ -32,7 +32,7 @@
 	import StepCard from './StepCard.svelte';
 
 	let hubUrl = $state('');
-	let cards = $state<Source[]>([]);
+	let detected = $state<Source[]>([]);
 	let events = $state<HubEvent[]>([]);
 	let recents = $state<string[]>(loadRecents());
 	let scanned = $state<ScanOut | null>(null);
@@ -48,12 +48,12 @@
 	$effect(() => {
 		const reachable = info();
 		reachable.catch(() => {
-			error = 'The import page runs on the computer with the memory card: start it there with `pics importer`.';
+			error = 'The import page runs on the computer with the photos: start it there with `pics importer`.';
 		});
 		Promise.all([reachable, sources(), hubEvents(), getStatus()])
 			.then(([i, s, e, st]) => {
 				hubUrl = i.hub_url;
-				cards = s;
+				detected = s;
 				events = e;
 				if (st.phase && st.phase !== 'idle') status = st;
 				ready = true;
@@ -61,7 +61,7 @@
 			.catch((e) => (error ||= errorMessage(e)));
 	});
 
-	// Poll for new cards while choosing, and for progress while importing. An import that has finished
+	// Poll for newly detected cards while choosing, and for progress while importing. An import that has finished
 	// (or the page before it is ready) can't act on the answer, so don't keep the timer then.
 	$effect(() => {
 		if (!ready || (status && !running)) return;
@@ -74,7 +74,7 @@
 				if (status) {
 					const next = await getStatus().catch(() => null);
 					if (next && status) status = next; // `status` is null again if the page was reset meanwhile
-				} else cards = await sources().catch(() => cards);
+				} else detected = await sources().catch(() => detected);
 			} finally {
 				waiting = false;
 			}
@@ -131,11 +131,11 @@
 	{:else if status}
 		<StepCard title={running ? 'Importing' : 'Import'}>
 			<ImportProgress {status} {hubUrl} onstop={stop} />
-			{#if !running}<div><Button variant="outline" onclick={reset}>Import another card</Button></div>{/if}
+			{#if !running}<div><Button variant="outline" onclick={reset}>Import another folder</Button></div>{/if}
 		</StepCard>
 	{:else if ready}
-		<StepCard step={1} title="Choose a memory card">
-			<SourcePicker sources={cards} {recents} onpick={pick} />
+		<StepCard step={1} title="Choose a folder or card">
+			<SourcePicker sources={detected} {recents} onpick={pick} />
 			{#if scanned}
 				<Callout tone="info">
 					<b class="break-all">{scanned.path}</b>
@@ -155,14 +155,14 @@
 				<form class="grid gap-4" onsubmit={(e) => (e.preventDefault(), go())}>
 				<p class="text-sm text-muted-foreground">
 					Photos are analysed here, then uploaded to the NAS. Ones already imported (in any event) are skipped.
-					Nothing on the card is changed.
+					Nothing in the source folder is changed.
 				</p>
 				<FormField label="Inside a sub-folder (optional)">
 					<Input placeholder="empty — straight into the event’s folder" bind:value={subfolder} />
 				</FormField>
 				<SettingSwitch
 					bind:checked={mirror}
-					label="Keep the card’s folder names (optional)"
+					label="Keep the source folder names (optional)"
 					hint="e.g. 100NIKON, inside the sub-folder above"
 				/>
 				<div><Button type="submit" size="lg" disabled={eventId === null}>Start import</Button></div>

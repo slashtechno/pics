@@ -1,5 +1,7 @@
 # Importing and analysis
 
+The source is any folder of photos: a memory card, or a copy already on your disk. Nothing in it is changed. Running a folder again is safe: files already imported are skipped by checksum, and unfinished uploads resume ([storage.md](storage.md#files-still-uploading)).
+
 Per photo, in `importer/pipeline.py` (the analysis itself is `analysis/photo.py`): pair RAW and JPEG by name, read metadata, hash, analyse a 1920 px working image, register with the hub (culling can start now), then upload. Uploads run three at a time alongside analysis.
 
 | Signal | How | Where |

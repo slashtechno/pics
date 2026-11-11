@@ -26,7 +26,7 @@ class FileState(StrEnum):
     pending = "pending"  # importer registered it; upload not finished
     present = "present"  # at `path` on the NAS
     trashed = "trashed"  # at `trash_path` in the trash volume; restorable until purged
-    deleted = "deleted"  # purged from the trash. The row stays so re-importing the card skips it.
+    deleted = "deleted"  # purged from the trash. The row stays so re-importing the files skips it.
 
 
 UNRATED_STARS = 3  # what a photo nobody rated counts as when ordering and filtering (web/src/lib/stars.ts says the same)
@@ -75,7 +75,7 @@ class PhotoFile(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     photo_id: Mapped[int] = mapped_column(ForeignKey("photos.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str]  # "jpeg" | "raw"
-    name: Mapped[str]  # filename on the memory card
+    name: Mapped[str]  # filename as imported
     size: Mapped[int]
     sha256: Mapped[str] = mapped_column(unique=True)  # the duplicate check: one file, one row, ever
     state: Mapped[FileState] = mapped_column(default=FileState.pending)

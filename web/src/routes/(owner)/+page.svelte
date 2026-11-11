@@ -50,7 +50,7 @@
 		<LoadingList rows={3} class="h-28" />
 	{:else if events?.length === 0}
 		<EmptyState title="No events yet" icon={CalendarPlus}>
-			Create one here, or import a memory card with the import page on your Mac.
+			Create one here, or import photos with the import page on your Mac.
 			{#snippet action()}
 				<Button onclick={() => (creating = true)}><Plus />Create your first event</Button>
 			{/snippet}

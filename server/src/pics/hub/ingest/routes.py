@@ -131,7 +131,7 @@ def replace_analysis(
 
 @router.post("/photos/{photo_id}/files")
 def add_files(photo_id: int, files: list[FileIn], db: Session = Depends(get_db)) -> list[RegisteredFile]:
-    """Files a pair gained after its photo was registered (e.g. a JPEG added to the card later).
+    """Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).
     No faces or analysis: the photo already has them."""
     photo = db.get(Photo, photo_id)
     if not photo or photo.event.deleted or photo.event.is_canary:

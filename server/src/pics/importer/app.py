@@ -1,4 +1,4 @@
-"""The import page's API. Runs on the machine with the memory card and binds to localhost only."""
+"""The import page's API. Runs on the machine with the photos and binds to localhost only."""
 
 import logging
 import sys
@@ -50,7 +50,7 @@ class StartIn(BaseModel):
     path: str
     event_id: int
     subfolder: str = ""  # where inside the event's NAS folder these files go; "" = straight in
-    mirror: bool = False  # also keep the card's own folder names, inside that sub-folder
+    mirror: bool = False  # also keep the source folder's own folder names, inside that sub-folder
 
 
 class Info(BaseModel):
@@ -92,7 +92,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
     @api.get("/browse")
     def browse(path: str = "") -> BrowseOut:
         """Directories of one folder, for the picker. Empty: the home folder. The app binds to
-        localhost only, so this stays on the machine with the card; no other guard needed."""
+        localhost only, so this stays on the machine with the photos; no other guard needed."""
         folder = Path(path).expanduser() if path else Path.home()
         if not folder.is_dir():
             raise HTTPException(404, f"No folder at {folder}")

@@ -2,10 +2,16 @@
 
 | copyparty volume | Holds | Service account | Why |
 |---|---|---|---|
-| `/photos` | One folder per event, files as named on the card | `rwm`, no delete | Without `d`, copyparty refuses deletes, renames instead of overwriting, and won't move onto an existing file. No bug in pics can destroy a photo here. |
+| `/photos` | One folder per event, files as named at the source | `rwm`, no delete | Without `d`, copyparty refuses deletes, renames instead of overwriting, and won't move onto an existing file. No bug in pics can destroy a photo here. |
 | `/photos-trash` | Culled files, same folder layout, prefixed with a file id | `rwmd` | The only place pics may delete. Files reach it only through an owner-confirmed action: an apply, or deleting a gallery. |
 
 `Storage.delete()` in `storage/base.py` also refuses any path outside the trash volume (after resolving `..`), before copyparty would, so no backend can skip that rule. The rules every backend keeps are tested against a real copyparty in `server/tests/test_storage_contract.py`; copyparty's own permission checks are in `test_copyparty_safety.py`.
+
+## Why copyparty, and where the volumes live
+
+Copyparty is the upload door because the no-delete account is enforced by a different process than pics, so a bug in pics can't bypass it, and the NAS already runs it. Resumable upload isn't part of the reason: the backend does one whole-file `PUT`, and the importer retries a failed file. Replacing it means moving that rule to something else pics can't reach (a read-only mount plus a commit step under another user), which is more to run than copyparty. The options and library checks are recorded in [dumps/2026-11-10-copyparty-alternatives.md](dumps/2026-11-10-copyparty-alternatives.md), for reference only.
+
+The volumes can sit on any drive ([deploy.md](deploy.md#renaming-a-volume)). Keep photos and trash on the same filesystem so a cull is a rename; across filesystems a move stops being one, and what copyparty does then isn't documented, so the contract tests are what settle it.
 
 ## Where storage code lives
 
@@ -28,13 +34,13 @@ A file with the same name as one already there (a second camera, a wrapped file 
 
 A photo's files are registered before they're uploaded, so a file the hub knows but the NAS doesn't hold yet is `pending`. Decisions don't touch pending files: applying a cull just reports how many are still waiting, and a decision that *keeps* a still-uploading file holds that photo's other files too — nothing is trashed until what the decision keeps is actually on the NAS. Once an upload lands, the next apply carries the decision out.
 
-If an import was stopped or crashed and won't be resumed: the import page's next run of the same card resumes the upload by itself (it skips whatever is already there). To drop the unfinished uploads instead, the event's "Free up space" sheet has **Forget the unfinished uploads** — that also removes photos left with no file at all, and an event left empty. The folder copy of a file whose hub row was dropped mid-upload is the one case the importer can't clean up; it names the path to delete by hand in copyparty.
+If an import was stopped or crashed and won't be resumed: the import page's next run of the same folder resumes the upload by itself (it skips whatever is already there). To drop the unfinished uploads instead, the event's "Free up space" sheet has **Forget the unfinished uploads** — that also removes photos left with no file at all, and an event left empty. The folder copy of a file whose hub row was dropped mid-upload is the one case the importer can't clean up; it names the path to delete by hand in copyparty.
 
 A deleted gallery waits in the trash like everything else: restore it from the events page until the trash empties.
 
 ## Duplicates
 
-Every file's SHA-256 is recorded. Importing the same file again, into any event, is skipped. Files purged from the trash keep their record, so a re-imported card doesn't bring rejects back.
+Every file's SHA-256 is recorded. Importing the same file again, into any event, is skipped. Files purged from the trash keep their record, so re-importing the same photos doesn't bring rejects back.
 
 ## Decisions and the trash
 
@@ -56,7 +62,7 @@ A "RAW only" photo is shared from the JPEG the camera embeds in the RAW. On a Ni
 
 | If this stops halfway | Running it again |
 |---|---|
-| Import (card pulled, hub or wifi down) | Skips files already registered, finishes unfinished uploads, and recognises a file that was stored but never reported, so it isn't uploaded twice |
+| Import (interrupted: card pulled, drive unplugged, hub or wifi down) | Skips files already registered, finishes unfinished uploads, and recognises a file that was stored but never reported, so it isn't uploaded twice |
 | Apply | Moves what's left; a move that already happened before a crash is recorded, not retried |
 | Empty trash or the trash purge | Deletes what's left; a file already gone counts as deleted |
 | The `_incoming` junk sweep | A file already moved is not seen again; a second junk file with the same name lands beside the first under a numbered suffix, and both age out on the trash volume |

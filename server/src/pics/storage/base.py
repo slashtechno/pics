@@ -76,7 +76,7 @@ class Storage(ABC):
 
     @abstractmethod
     def new_checksum(self) -> Checksum:
-        """A fresh hash in the format `upload()` reports, so the importer can hash a card file in one read."""
+        """A fresh hash in the format `upload()` reports, so the importer can hash a local file in one read."""
 
     @abstractmethod
     def list_files(self, folder: str) -> list[StoredFile]:

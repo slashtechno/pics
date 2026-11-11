@@ -73,7 +73,7 @@
 			</p>
 		{/if}
 		<p>
-			A future run of the same card uploads the forgotten ones again like new files. Stop the import first
+			A future run of the same folder uploads the forgotten ones again like new files. Stop the import first
 			if it's still running.
 		</p>
 	{:else}

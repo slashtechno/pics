@@ -2832,7 +2832,7 @@
     },
     "/api/ingest/photos/{photo_id}/files": {
       "post": {
-        "description": "Files a pair gained after its photo was registered (e.g. a JPEG added to the card later).\nNo faces or analysis: the photo already has them.",
+        "description": "Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).\nNo faces or analysis: the photo already has them.",
         "operationId": "add_files_api_ingest_photos__photo_id__files_post",
         "parameters": [
           {

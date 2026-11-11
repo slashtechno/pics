@@ -43,7 +43,7 @@
 			{/each}
 		</div>
 	{:else if !browsing}
-		<p class="text-sm text-muted-foreground">No memory card found. Insert one, or browse below.</p>
+		<p class="text-sm text-muted-foreground">No memory card found. Insert one, or browse below for any folder.</p>
 	{/if}
 
 	{#if recents.length && !browsing}

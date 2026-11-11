@@ -13,7 +13,7 @@
 	let confirmingStop = $state(false);
 	const cullUrl = $derived(`${hubUrl.replace(/\/$/, '')}/events/${status.event_id}`);
 	const PHASES: Record<string, string> = {
-		scanning: 'Reading the card and checking for duplicates…',
+		scanning: 'Reading the folder and checking for duplicates…',
 		analyzing: 'Finding faces, numbers, bursts and exposure…',
 		uploading: 'Finishing uploads to the NAS…',
 		done: 'Import finished',
@@ -38,14 +38,14 @@
 	{#if status.phase === 'stopped'}
 		<Callout tone="warn">
 			Stopped early. Uploaded photos are imported as usual; the rest stays pending on the hub — a next run
-			of this card resumes it, or “Forget unfinished uploads” on the event's cull page drops it instead.
+			of the same folder resumes it, or “Forget unfinished uploads” on the event's cull page drops it instead.
 		</Callout>
 	{/if}
 	{#if running && onstop}
 		<div><Button variant="outline" onclick={() => (confirmingStop = true)}>Stop the import</Button></div>
 	{/if}
 	{#if running}
-		<Callout tone="warn">Don't eject the card or let this computer sleep until uploads finish.</Callout>
+		<Callout tone="warn">Don't eject the card or drive, or let this computer sleep until uploads finish.</Callout>
 	{/if}
 	{#if status.event_id && (status.phase === 'analyzing' || status.phase === 'uploading' || status.phase === 'done')}
 		<div>
@@ -57,7 +57,7 @@
 	{#if status.errors?.length}
 		<Callout tone="error" title={plural(status.errors.length, 'problem')}>
 			<ul class="my-1 list-disc pl-5 font-mono text-xs">{#each status.errors as err, i (i)}<li>{err}</li>{/each}</ul>
-			<p>Importing the same card again retries anything that didn't finish.</p>
+			<p>Importing the same folder again retries anything that didn't finish.</p>
 		</Callout>
 	{/if}
 </div>
@@ -69,5 +69,5 @@
 	destructive
 	onconfirm={() => ((confirmingStop = false), onstop?.())}
 >
-	<p>Photos already uploaded stay imported. A later run of this card picks up the rest.</p>
+	<p>Photos already uploaded stay imported. A later run of this folder picks up the rest.</p>
 </ConfirmDialog>

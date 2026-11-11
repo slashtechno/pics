@@ -304,7 +304,7 @@
   "paths": {
     "/api/import/browse": {
       "get": {
-        "description": "Directories of one folder, for the picker. Empty: the home folder. The app binds to\nlocalhost only, so this stays on the machine with the card; no other guard needed.",
+        "description": "Directories of one folder, for the picker. Empty: the home folder. The app binds to\nlocalhost only, so this stays on the machine with the photos; no other guard needed.",
         "operationId": "browse_api_import_browse_get",
         "parameters": [
           {

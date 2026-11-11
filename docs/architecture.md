@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  card[Memory card] --> importer
+  source[Folder of photos] --> importer
   subgraph Mac
     importer[Importer<br/>analysis + upload]
   end
@@ -19,14 +19,14 @@ flowchart LR
 
 | Piece | Runs on | Does |
 |---|---|---|
-| Importer (`pics importer`) | The machine with the memory card | Finds photos, analyses them, registers them with the hub, uploads originals to copyparty |
+| Importer (`pics importer`) | The machine with the photos (a card reader or any folder on that machine) | Finds photos, analyses them, registers them with the hub, uploads originals to copyparty |
 | Hub (`pics hub`) | The NAS, in Docker ([deploy.md](deploy.md)) | Database, cull UI, apply/trash, public share pages, selfie matching |
 | copyparty | The NAS | Stores every photo; the hub and importer use a service account that can't delete photos |
 | Web app (`web/`) | Browser | One SvelteKit build serves both the hub's pages and the import page |
 
 ## Why it's split this way
 
-Analysis is heavy and the Pi is slow, so it runs on the Mac while reading the card. Share pages must be up when the Mac sleeps, so the hub lives on the NAS. Both halves share `server/src/pics/analysis/`.
+Analysis is heavy and the Pi is slow, so it runs on the Mac while reading the photos. Share pages must be up when the Mac sleeps, so the hub lives on the NAS. Both halves share `server/src/pics/analysis/`.
 
 The backend is one Python package (FastAPI) because face recognition, OCR and RAW handling are Python libraries, and the hub needs the importer's face code to match selfies. The web app's client is generated from the hub's OpenAPI schema (`web/openapi/`).
 

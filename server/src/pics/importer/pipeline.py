@@ -94,7 +94,7 @@ def run_import(
         known = hub.known([h[0] for h in hashes.values()])
 
         def nas_dest(local: Path) -> str:
-            """Where this card file goes: the event folder, the chosen sub-folder, the mirrored card folders."""
+            """Where this source file goes: the event folder, the chosen sub-folder, the mirrored source folders."""
             return dest_dir(storage.at(event["folder"]), subfolder, folder, local, mirror)
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
@@ -111,7 +111,7 @@ def run_import(
             seen = [known.get(hashes[p][0]) for _, p in pair.files]
             try:
                 pair_dest = {p: nas_dest(p) for _, p in pair.files}
-            except ValueError as e:  # a card folder we refuse to mirror; the other pairs carry on
+            except ValueError as e:  # a source folder we refuse to mirror; the other pairs carry on
                 status.errors.append(f"{pair.stem}: {e}")
                 continue
             if any(seen):
@@ -248,8 +248,8 @@ def safe_dir(name: str, what: str = "sub-folder") -> str:
 
 
 def dest_dir(event_folder: str, subfolder: str, source_root: Path, local: Path, mirror: bool) -> str:
-    """Where a card file lands: the event folder, the chosen sub-folder inside it, and — with `mirror` —
-    the card's own folder names below `source_root`, mirrored. Typed or mirrored names must be plain:
+    """Where a source file lands: the event folder, the chosen sub-folder inside it, and — with `mirror` —
+    the source's own folder names below `source_root`, mirrored. Typed or mirrored names must be plain:
     no traversal, nothing starting with '.' or '_' (copyparty's own dirs, like _incoming)."""
     rel = ""
     if mirror:
