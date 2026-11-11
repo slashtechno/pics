@@ -336,14 +336,14 @@ wheels = [
 
 [[package]]
 name = "copyparty"
-version = "1.20.24"
+version = "1.20.26"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/e0/8a141a0e4d1ff512e3330de5c2eae9e94484956fea4d3a1d1834e1e0fa10/copyparty-1.20.24.tar.gz", hash = "sha256:95dcf932dc04dd773921d1d1aace35a58912cbe7f9b9081e9ee66e0fca54d8ff", size = 1368747, upload-time = "2026-09-19T21:35:57.434Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5d/c7/135022ae843a8ad8b96212b4d0616826b07a3052edeee3533cebcee1d248/copyparty-1.20.26.tar.gz", hash = "sha256:6ecf20b612e1e59f2fce54ee31fb47278747769036504c21720e75b5d2799725", size = 1374605, upload-time = "2026-10-14T23:27:02.575Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/99/59/6fd71b70e4f270405b9c847b261f1dfe9375fb3351bdf71aa2fae071ac0d/copyparty-1.20.24-py3-none-any.whl", hash = "sha256:6fe82d0a776cfdc50d3328716f4e8c7424aaf5be16724b79ddc5e9fb54b84063", size = 1252453, upload-time = "2026-09-19T21:35:55.06Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/e9/1d5acf5b80b9b599c093e6552172542f72dd0871b2c844f273d0a4be0ae6/copyparty-1.20.26-py3-none-any.whl", hash = "sha256:7e51a2576699c089fe6ad74dfd59db02575eb4211af8870372b10a63caf611cb", size = 1256328, upload-time = "2026-10-14T23:27:00.171Z" },
 ]
 
 [[package]]
@@ -1123,7 +1123,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "copyparty", specifier = ">=1.20.24" },
+    { name = "copyparty", specifier = ">=1.20.26" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.16.10" },
 ]

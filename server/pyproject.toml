@@ -41,7 +41,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "copyparty>=1.20.24",
+    "copyparty>=1.20.26",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
 ]

@@ -5,13 +5,12 @@
 | `/photos` | One folder per event, files as named at the source | `rwm`, no delete | Without `d`, copyparty refuses deletes, renames instead of overwriting, and won't move onto an existing file. No bug in pics can destroy a photo here. |
 | `/photos-trash` | Culled files, same folder layout, prefixed with a file id | `rwmd` | The only place pics may delete. Files reach it only through an owner-confirmed action: an apply, or deleting a gallery. |
 
-`Storage.delete()` in `storage/base.py` also refuses any path outside the trash volume (after resolving `..`), before copyparty would, so no backend can skip that rule. The rules every backend keeps are tested against a real copyparty in `server/tests/test_storage_contract.py`; copyparty's own permission checks are in `test_copyparty_safety.py`.
 
 ## Why copyparty, and where the volumes live
 
 Copyparty is the upload door because the no-delete account is enforced by a different process than pics, so a bug in pics can't bypass it, and the NAS already runs it. Resumable upload isn't part of the reason: the backend does one whole-file `PUT`, and the importer retries a failed file. Replacing it means moving that rule to something else pics can't reach (a read-only mount plus a commit step under another user), which is more to run than copyparty. The options and library checks are recorded in [dumps/2026-11-10-copyparty-alternatives.md](dumps/2026-11-10-copyparty-alternatives.md), for reference only.
 
-The volumes can sit on any drive ([deploy.md](deploy.md#renaming-a-volume)). Keep photos and trash on the same filesystem so a cull is a rename; across filesystems a move stops being one, and what copyparty does then isn't documented, so the contract tests are what settle it.
+The volumes can sit on any drive ([deploy.md](deploy.md#renaming-a-volume)). Keep photos and trash on the same filesystem so a cull is a rename. Across filesystems copyparty copies instead, which works, but a full trash leaves a truncated file under its final name that blocks that photo's apply until it's deleted by hand ([details](dumps/2026-11-10-storage-plan.md#verified-against-a-real-copyparty-2026-11-10)).
 
 ## Where storage code lives
 
