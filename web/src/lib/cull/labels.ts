@@ -65,7 +65,6 @@ export function refusal(p: PhotoOut, d: Decision): string | null {
 }
 
 export type FilterId =
-	| 'all'
 	| 'undecided'
 	| 'flagged'
 	| 'camera'
@@ -78,7 +77,6 @@ export type FilterId =
 	| 'bursts';
 
 export const FILTERS: { id: FilterId; label: string; test: (p: PhotoOut) => boolean }[] = [
-	{ id: 'all', label: 'All', test: () => true },
 	{ id: 'undecided', label: 'Undecided', test: (p) => p.decision === 'undecided' },
 	{ id: 'flagged', label: 'Flagged exposure', test: (p) => p.exposure !== 'ok' },
 	{ id: 'camera', label: 'Rated in camera', test: (p) => p.camera_rating > 0 },
@@ -90,3 +88,9 @@ export const FILTERS: { id: FilterId; label: string; test: (p: PhotoOut) => bool
 	{ id: 'unshared', label: 'Unshared', test: isUnshared },
 	{ id: 'bursts', label: 'Bursts only', test: (p) => p.burst_size > 1 }
 ];
+
+/** The photos that pass any of the chosen filters ("JPEG only" + "Keep both" shows both kinds); none chosen means all. */
+export function applyFilters(photos: PhotoOut[], ids: readonly FilterId[]): PhotoOut[] {
+	const tests = FILTERS.filter((f) => ids.includes(f.id)).map((f) => f.test);
+	return tests.length === 0 ? photos : photos.filter((p) => tests.some((test) => test(p)));
+}

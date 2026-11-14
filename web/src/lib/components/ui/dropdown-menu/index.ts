@@ -1,3 +1,4 @@
+import CheckboxItem from "./dropdown-menu-checkbox-item.svelte";
 import Content from "./dropdown-menu-content.svelte";
 import Item from "./dropdown-menu-item.svelte";
 import Portal from "./dropdown-menu-portal.svelte";
@@ -8,6 +9,7 @@ import Root from "./dropdown-menu.svelte";
 
 export {
 	Root,
+	CheckboxItem,
 	Content,
 	Item,
 	Portal,
@@ -16,6 +18,7 @@ export {
 	Trigger,
 	//
 	Root as DropdownMenu,
+	CheckboxItem as DropdownMenuCheckboxItem,
 	Content as DropdownMenuContent,
 	Item as DropdownMenuItem,
 	Portal as DropdownMenuPortal,

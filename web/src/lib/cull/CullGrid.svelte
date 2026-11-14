@@ -45,7 +45,7 @@
 	<EmptyState title="Nothing here" icon={Images}>
 		No photos match this filter.
 		{#snippet action()}
-			<Button variant="outline" onclick={() => cull.setFilter('all')}>Show all photos</Button>
+			<Button variant="outline" onclick={() => cull.clearFilters()}>Show all photos</Button>
 		{/snippet}
 	</EmptyState>
 {:else}

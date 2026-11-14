@@ -8,7 +8,7 @@ import { restoreSteps, snapshotOf, UndoStack, type Restore, type Snapshot } from
 import { step, stepGroup } from './navigation';
 import { Selection } from './selection.svelte';
 import { Staging } from './staging.svelte';
-import { FILTERS, DECISIONS, hasJpeg, isKept, refusal, type FilterId } from './labels';
+import { FILTERS, DECISIONS, applyFilters, hasJpeg, isKept, refusal, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
 import { exportUrl, UNTOUCHED_JPEG, type ExportScope } from '$lib/export/api';
@@ -20,7 +20,8 @@ type Patch = { decision?: Decision; rating?: number; shared?: boolean };
 /** Everything the cull screen knows and does. Components read it; only methods here change it. */
 export class Cull {
 	photos = $state<PhotoOut[]>([]);
-	filter = $state<FilterId>('all');
+	/** The chosen filters; a photo shows if it passes any of them, and none chosen shows everything. */
+	filters = $state<FilterId[]>([]);
 	cursor = $state<number | null>(null); // photo id
 	/** The hand-picked set; the getters below keep `cull.picking`, `cull.selection` and the rest readable. */
 	private pick = new Selection({
@@ -64,7 +65,7 @@ export class Cull {
 
 	constructor(public eventId: number) {}
 
-	filtered = $derived(this.photos.filter(FILTERS.find((f) => f.id === this.filter)!.test));
+	filtered = $derived(applyFilters(this.photos, this.filters));
 	entries = $derived(buildEntries(this.filtered, this.expanded));
 	/** One id per grid tile: what the grid's arrow keys and shift-ranges walk. A collapsed burst is its cover. */
 	order = $derived(this.entries.map((e) => entryPhoto(e).id));
@@ -108,8 +109,18 @@ export class Cull {
 		return this.load();
 	}
 
-	setFilter(id: FilterId) {
-		this.filter = id;
+	/** Add the filter to the chosen ones, or drop it if it is already chosen. */
+	toggleFilter(id: FilterId) {
+		this.filters = this.filters.includes(id) ? this.filters.filter((f) => f !== id) : [...this.filters, id];
+		this.refilter();
+	}
+
+	clearFilters() {
+		this.filters = [];
+		this.refilter();
+	}
+
+	private refilter() {
 		this.pick.keepOnly(this.filtered);
 		this.keepCursorListed();
 	}

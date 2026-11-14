@@ -4,31 +4,39 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import type { Cull } from './cull.svelte';
-	import { FILTERS, type FilterId } from './labels';
+	import { FILTERS } from './labels';
 
 	let { cull }: { cull: Cull } = $props();
-	const current = $derived(FILTERS.find((f) => f.id === cull.filter)!);
+	const chosen = $derived(FILTERS.filter((f) => cull.filters.includes(f.id)));
+	/** One filter reads by name, several as a count; the shown total is how many photos pass any of them. */
+	const summary = $derived(chosen.length === 0 ? 'All' : chosen.length === 1 ? chosen[0].label : `${chosen.length} filters`);
 </script>
 
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} variant={cull.filter === 'all' ? 'outline' : 'default'} size="sm" aria-label="Filter photos">
+			<Button {...props} variant={chosen.length === 0 ? 'outline' : 'default'} size="sm" aria-label="Filter photos">
 				<ListFilter />
-				<span class="truncate">{current.label}</span>
-				<span class="text-xs tabular-nums opacity-60">{cull.counts[current.id]}</span>
+				<span class="truncate">{summary}</span>
+				<span class="text-xs tabular-nums opacity-60">{cull.filtered.length}</span>
 				<ChevronDown class="opacity-60" />
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="start" class="min-w-52">
-		<DropdownMenu.RadioGroup value={cull.filter} onValueChange={(v) => cull.setFilter(v as FilterId)}>
-			{#each FILTERS as f (f.id)}
-				<DropdownMenu.RadioItem value={f.id} disabled={f.id !== 'all' && cull.counts[f.id] === 0} closeOnSelect>
-					{f.label}
-					<span class="ml-auto pr-3 text-xs tabular-nums text-muted-foreground">{cull.counts[f.id]}</span>
-				</DropdownMenu.RadioItem>
-			{/each}
-		</DropdownMenu.RadioGroup>
+		<DropdownMenu.Item disabled={chosen.length === 0} onSelect={() => cull.clearFilters()}>
+			All
+			<span class="ml-auto pr-3 text-xs tabular-nums text-muted-foreground">{cull.photos.length}</span>
+		</DropdownMenu.Item>
+		{#each FILTERS as f (f.id)}
+			<DropdownMenu.CheckboxItem
+				checked={cull.filters.includes(f.id)}
+				onCheckedChange={() => cull.toggleFilter(f.id)}
+				disabled={cull.counts[f.id] === 0 && !cull.filters.includes(f.id)}
+			>
+				{f.label}
+				<span class="ml-auto pr-3 text-xs tabular-nums text-muted-foreground">{cull.counts[f.id]}</span>
+			</DropdownMenu.CheckboxItem>
+		{/each}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

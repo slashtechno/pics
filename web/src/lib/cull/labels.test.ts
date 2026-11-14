@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { PhotoOut } from './api';
-import { exposureLabel, filesLabel, isVisibleToGuests, refusal, trashLabel } from './labels';
+import { applyFilters, exposureLabel, filesLabel, isVisibleToGuests, refusal, trashLabel } from './labels';
 
 type FileState = 'present' | 'pending' | 'trashed' | 'deleted';
 
@@ -61,5 +61,23 @@ describe('filesLabel', () => {
 	test('a trashed or purged file no longer counts', () => {
 		expect(filesLabel(photo({}, [['jpeg', 'present'], ['raw', 'trashed']]))).toBe('JPEG');
 		expect(filesLabel(photo({}, [['jpeg', 'deleted'], ['raw', 'trashed']]))).toBeNull();
+	});
+});
+
+describe('applyFilters', () => {
+	const both = photo({ id: 1, decision: 'keep_both' });
+	const jpeg = photo({ id: 2, decision: 'keep_jpeg' });
+	const raw = photo({ id: 3, decision: 'keep_raw' });
+	const all = [both, jpeg, raw];
+	const ids = (list: PhotoOut[]) => list.map((p) => p.id);
+
+	test('no filter chosen shows everything', () => {
+		expect(applyFilters(all, [])).toEqual(all);
+	});
+	test('one filter shows what passes it', () => {
+		expect(ids(applyFilters(all, ['keep_jpeg']))).toEqual([2]);
+	});
+	test('several filters show photos that pass any of them, in the original order', () => {
+		expect(ids(applyFilters(all, ['keep_jpeg', 'keep_both']))).toEqual([1, 2]);
 	});
 });
