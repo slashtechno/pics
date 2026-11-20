@@ -12,7 +12,8 @@
 	import { time } from '$lib/format';
 	import { cn } from '$lib/utils';
 	import type { Cull } from './cull.svelte';
-	import { filesLabel, hasTrashedFile } from './labels';
+	import { KEY } from './keyboard';
+	import { filesLabel, isInTrash, trashLabel } from './labels';
 	import PhotoBadges from './PhotoBadges.svelte';
 	import PictureSource from './PictureSource.svelte';
 
@@ -25,25 +26,20 @@
 		<div class="flex min-w-0 items-baseline gap-2">
 			<strong class="truncate font-mono text-sm">{p.stem}</strong>
 			{#if filesLabel(p)}<Pill>{filesLabel(p)}</Pill>{/if}
+			{#if trashLabel(p)}<Pill class="max-sm:hidden">{trashLabel(p)}</Pill>{/if}
 			<PictureSource photo={p} />
 			<span class="truncate text-xs text-muted-foreground">{time(p.captured_at)}<span class="max-sm:hidden">{' · '}{p.camera}</span></span>
 		</div>
 		<div class="max-sm:hidden"><PhotoBadges photo={p} stagedShared={cull.stagedShared} cover={cull.coverPhotoId === p.id} /></div>
-		{#if hasTrashedFile(p)}
-			<span class="flex items-center gap-2 text-xs text-muted-foreground">
-				<span class="max-sm:hidden">{filesLabel(p) ? 'A file is in the trash.' : 'In the trash.'}</span>
-				<Button variant="outline" size="sm" onclick={() => cull.decide('keep_both')}>Restore</Button>
-				<span class="max-sm:hidden">Brings every file back once you apply in Free up space{p.decision === 'reject' ? ', unshared' : ''}.</span>
-			</span>
-		{/if}
 	</div>
 	<div class="flex shrink-0 items-center gap-1">
 		<Button
 			variant="ghost"
 			size="sm"
+			disabled={isInTrash(p)}
 			aria-pressed={cull.stagedShared.get(p.id) ?? p.shared}
-			aria-label="Shared with guests (S) — staged, apply to save"
-			title="Shared with guests (S) — staged; press A to save"
+			aria-label="Shared with guests ({KEY.stage}) — staged, apply to save"
+			title="Shared with guests ({KEY.stage}) — staged; press {KEY.saveSharing} to save"
 			class={cn('relative', cull.stagedShared.get(p.id) ?? p.shared ? 'text-shared' : '')}
 			onclick={() => cull.stageShare()}
 		>
@@ -56,9 +52,10 @@
 		<Button
 			variant="ghost"
 			size="sm"
+			disabled={isInTrash(p)}
 			aria-pressed={cull.coverIsPicked && cull.coverPhotoId === p.id}
-			aria-label="Use as the event's cover (C)"
-			title="Use as the event's cover (C); on the cover already: back to the event's own choice"
+			aria-label="Use as the event's cover ({KEY.cover})"
+			title="Use as the event's cover ({KEY.cover}); on the cover already: back to the event's own choice"
 			class={cn(cull.coverIsPicked && cull.coverPhotoId === p.id && 'text-primary')}
 			onclick={() => cull.toggleCover()}
 		>
@@ -76,12 +73,12 @@
 				onclick={() => cull.toggleSingleFrame()}
 			>
 				<Columns2 /><span class="max-lg:sr-only">{cull.singleFrame ? 'Burst' : 'One frame'}</span>
-				<Kbd class="max-md:hidden">F</Kbd>
+				<Kbd class="max-md:hidden">{KEY.singleFrame}</Kbd>
 			</Button>
 		{/if}
 		<Button variant="ghost" size="sm" aria-label={cull.zoom ? 'Fit to screen' : 'Zoom to 100%'} onclick={() => (cull.zoom = !cull.zoom)}>
 			{#if cull.zoom}<ZoomOut />{:else}<ZoomIn />{/if}<span class="max-lg:sr-only">{cull.zoom ? 'Fit' : 'Zoom'}</span>
-			<Kbd class="max-md:hidden">Z</Kbd>
+			<Kbd class="max-md:hidden">{KEY.zoom}</Kbd>
 		</Button>
 		<Button variant="ghost" size="sm" aria-label="Close" onclick={() => cull.closeLoupe()}>
 			<X /><Kbd class="max-md:hidden">Esc</Kbd>

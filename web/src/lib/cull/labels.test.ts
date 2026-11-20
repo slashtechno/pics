@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { PhotoOut } from './api';
-import { applyFilters, exposureLabel, filesLabel, isVisibleToGuests, refusal, trashLabel } from './labels';
+import { applyFilters, choices, exposureLabel, leaveInTrashDecision, filesLabel, isVisibleToGuests, refusal, trashLabel } from './labels';
 
 type FileState = 'present' | 'pending' | 'trashed' | 'deleted';
 
@@ -56,6 +56,34 @@ describe('refusal', () => {
 		expect(refusal(inTrash, 'reject')).toBeNull();
 		expect(refusal(inTrash, 'undecided')).toContain('Restore it first');
 		expect(refusal(photo({}, [['jpeg', 'present'], ['raw', 'trashed']]), 'keep_jpeg')).toBeNull(); // a live photo can still undo JPEG only
+	});
+});
+
+describe('choices', () => {
+	const trashed = (decision: PhotoOut['decision'] = 'reject') => photo({ decision }, [['jpeg', 'trashed'], ['raw', 'deleted']]);
+
+	test('photos all in the trash are offered Restore and Leave in trash, and nothing else', () => {
+		const set = choices([trashed(), trashed()]);
+		expect(set.map((c) => [c.label, c.decision, c.disabled])).toEqual([['Restore', 'keep_both', false], ['Leave in trash', 'reject', false]]);
+		expect(choices([trashed('keep_both')])[0].pressed).toBe(true);
+	});
+
+	test('in a mixed set Restore counts only the photos in the trash, and a button is off only if every photo refuses it', () => {
+		const set = choices([photo(), trashed(), trashed('keep_both')]);
+		expect(set.map((c) => c.label).slice(-1)).toEqual(['Restore']); // one to restore: the other is already coming back
+		expect(choices([photo(), trashed(), trashed()]).slice(-1)[0].label).toBe('Restore 2');
+		expect(set.find((c) => c.id === 'keep_raw')?.disabled).toBe(true); // a JPEG-only photo and two in the trash: every one refuses it
+		expect(set.find((c) => c.id === 'keep_jpeg')?.disabled).toBe(false);
+		const oneFileTrashed = photo({ decision: 'keep_jpeg' }, [['jpeg', 'present'], ['raw', 'trashed']]);
+		expect(choices([oneFileTrashed]).slice(-1)[0]).toMatchObject({ id: 'restore', label: 'Restore' }); // live, so it still has every decision, plus the way to bring the RAW back
+	});
+});
+
+describe('leaveInTrashDecision', () => {
+	test('takes a restore back to what is still on the NAS', () => {
+		expect(leaveInTrashDecision(photo({}, [['jpeg', 'trashed'], ['raw', 'deleted']]))).toBe('reject');
+		expect(leaveInTrashDecision(photo({}, [['jpeg', 'present'], ['raw', 'trashed']]))).toBe('keep_jpeg');
+		expect(leaveInTrashDecision(photo({}, [['jpeg', 'trashed'], ['raw', 'present']]))).toBe('keep_raw');
 	});
 });
 

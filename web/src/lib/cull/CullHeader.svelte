@@ -16,8 +16,7 @@
 
 <PageHeader title={event.name}>
 	{#snippet description()}
-		{day(event.date)} · {plural(cull.live.length, 'photo')} · {cull.counts.undecided} undecided{#if cull.photos.length > cull.live.length}
-		· {cull.photos.length - cull.live.length} in trash{/if}
+		{day(event.date)} · {plural(cull.live.length, 'photo')} · {cull.counts.undecided} undecided{#if cull.photos.length > cull.live.length}{' · '}{cull.photos.length - cull.live.length} in trash{/if}
 		{#if cull.pendingFiles}
 			<span class="ml-2 inline-flex items-center gap-1.5">
 				<LoaderCircle class="size-3.5 animate-spin" />Uploading {plural(cull.pendingFiles, 'file')}…

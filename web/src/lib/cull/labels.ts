@@ -70,6 +70,54 @@ export function refusal(p: PhotoOut, d: Decision): string | null {
 	return null;
 }
 
+/** The photos a Restore would change: a file of theirs is in the trash and they are not already set to bring it back. */
+export const restorable = (photos: PhotoOut[]) => photos.filter((p) => hasTrashedFile(p) && p.decision !== 'keep_both');
+
+/** The decision that takes a restore back: it matches what is still on the NAS, so applying moves nothing. Reject when nothing is. */
+export function leaveInTrashDecision(p: PhotoOut): Decision {
+	const on = (kind: string) => p.files.some((f) => f.kind === kind && (f.state === 'present' || f.state === 'pending'));
+	return on('jpeg') && on('raw') ? 'keep_both' : on('jpeg') ? 'keep_jpeg' : on('raw') ? 'keep_raw' : 'reject';
+}
+
+/** One button of a decision bar. `restore` is Keep all under the name a photo in the trash needs. */
+export type Choice = { id: Decision | 'restore' | 'leave'; decision: Decision; label: string; key: string | null; dot: string; explain: string; pressed: boolean; disabled: boolean };
+
+/**
+ * The buttons for deciding these photos, in one place for the loupe and for a picked set. A button is disabled only
+ * when every photo refuses it (`Cull.decide` skips the refusers one by one). Photos that are all in the trash take
+ * just two decisions, so those are all it offers; in a mixed set, Restore is one more button that touches only the
+ * photos with a file in the trash.
+ */
+export function choices(targets: PhotoOut[]): Choice[] {
+	const all = (d: Decision) => targets.length > 0 && targets.every((p) => p.decision === d);
+	const decision = (d: Decision): Choice => ({
+		id: d,
+		decision: d,
+		label: DECISIONS[d].short,
+		key: DECISIONS[d].key,
+		dot: DECISIONS[d].dot,
+		explain: DECISIONS[d].explain,
+		pressed: all(d),
+		disabled: !targets.length || targets.every((p) => refusal(p, d) !== null)
+	});
+	const restore = (label: string, key: string | null, pressed: boolean): Choice => ({
+		...decision('keep_both'),
+		id: 'restore',
+		label,
+		key,
+		pressed,
+		explain: 'Brings every file back from the trash when you apply'
+	});
+	if (targets.length && targets.every(isInTrash))
+		return [
+			restore('Restore', DECISIONS.keep_both.key, all('keep_both')),
+			{ ...decision('reject'), id: 'leave', label: 'Leave in trash', explain: 'Keeps it in the trash' }
+		];
+	const base = (Object.keys(DECISIONS) as Decision[]).map(decision);
+	const n = restorable(targets).length;
+	return n ? [...base, restore(n > 1 ? `Restore ${n}` : 'Restore', null, false)] : base;
+}
+
 export type FilterId =
 	| 'undecided'
 	| 'flagged'

@@ -36,7 +36,10 @@ def test_a_photo_in_the_trash_takes_only_a_restore(hub, event, storage, tmp_path
 
     for edit in ({"decision": "keep_jpeg"}, {"decision": "undecided"}, {"rating": 4}, {"shared": True}):
         assert hub.patch(f"/api/photos/{pid}", json=edit).status_code == 400, edit
-    assert hub.patch(f"/api/photos/{pid}", json={"decision": "keep_both"}).status_code == 204  # the restore
+    assert hub.post("/api/photos/bulk", json={"photo_ids": [pid], "decision": "undecided"}).json() == {"changed": 0, "skipped": 1}  # a set is held to the same rule
+    assert hub.post("/api/photos/bulk", json={"photo_ids": [pid], "decision": "keep_both"}).json() == {"changed": 1, "skipped": 0}  # and restores
+    assert hub.patch(f"/api/photos/{pid}", json={"decision": "keep_both"}).status_code == 204
     assert hub.patch(f"/api/photos/{pid}", json={"decision": "reject"}).status_code == 204  # and changing your mind
     hub.patch(f"/api/photos/{pid}", json={"decision": "keep_both"})
-    assert hub.get(f"/api/events/{event['id']}/plan").json()["restore_count"] == 2
+    plan = hub.get(f"/api/events/{event['id']}/plan").json()
+    assert (plan["restore_count"], plan["restoring"]) == (2, [pid])  # which photos, so the owner can take one back

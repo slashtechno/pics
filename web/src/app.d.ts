@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** Set on the history entry a full-screen viewer pushed (`lib/viewer/history.ts`). */
+			viewer?: true;
+		}
 		// interface Platform {}
 	}
 }

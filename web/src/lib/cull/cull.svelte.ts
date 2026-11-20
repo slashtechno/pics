@@ -9,7 +9,7 @@ import { step, stepGroup } from './navigation';
 import { Selection } from './selection.svelte';
 import { Staging } from './staging.svelte';
 import { reconcile, type Resume } from './resume';
-import { FILTERS, DECISIONS, applyFilters, hasJpeg, IN_TRASH_REFUSAL, isInTrash, isKept, refusal, type FilterId } from './labels';
+import { FILTERS, DECISIONS, applyFilters, hasJpeg, IN_TRASH_REFUSAL, isInTrash, isKept, leaveInTrashDecision, refusal, restorable, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
 import { exportUrl, UNTOUCHED_JPEG, type ExportScope } from '$lib/export/api';
@@ -80,6 +80,8 @@ export class Cull {
 	/** What the "mark undecided as JPEG only" and "share kept" bulk actions would change: the photos the filter shows. */
 	jpegCandidates = $derived(this.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)));
 	shareCandidates = $derived(this.filtered.filter((p) => isKept(p) && !p.shared));
+	/** What "Restore" in the bulk menu would bring back: only under the In trash filter, so a click can't undo the decisions already applied to the rest of the event. */
+	restoreCandidates = $derived(this.filters.includes('trash') ? restorable(this.filtered) : []);
 	/** The photos with a file on the NAS: what the header counts. The rest are the "In trash" filter's. */
 	live = $derived(this.photos.filter((p) => !isInTrash(p)));
 	/** What choosing each filter would list, so a filter's number is always the number of tiles it shows. */
@@ -190,6 +192,7 @@ export class Cull {
 	 *  itself — the event goes back to choosing its own newest. */
 	toggleCover() {
 		if (this.cursor === null) return;
+		if (this.current && isInTrash(this.current)) return notify('error', IN_TRASH_REFUSAL);
 		this.onCover?.(this.coverIsPicked && this.cursor === this.coverPhotoId ? null : this.cursor);
 	}
 
@@ -353,13 +356,10 @@ export class Cull {
 	/** What a key acts on: the hand-picked set while picking, else the photo under the cursor — so
 	 *  "the current photo" means one thing here. A star is the exception: it is about the frame you are
 	 *  looking at, and rating a whole set from one keypress is not something you would see coming. */
-	private targets(): PhotoOut[] {
-		if (this.picking) return this.selectedPhotos; // an empty set is an empty target, never the unseen cursor
-		return this.current ? [this.current] : [];
-	}
+	targets = $derived<PhotoOut[]>(this.picking ? this.selectedPhotos : this.current ? [this.current] : []); // an empty set is an empty target, never the unseen cursor
 
 	decide(decision: Decision) {
-		const targets = this.targets();
+		const targets = this.targets;
 		if (!targets.length) return;
 		const allowed = targets.filter((p) => !refusal(p, decision));
 		if (allowed.length) void this.change(allowed, { decision }, !this.picking && this.autoAdvance, DECISIONS[decision].short);
@@ -367,6 +367,20 @@ export class Cull {
 		// One photo says why it can't. A set just counts them: the bar lists which ones were left.
 		if (targets.length === 1) notify('error', refusal(targets[0], decision)!);
 		else notify('info', `${targets.length - allowed.length} of ${plural(targets.length, 'photo')} can't be “${DECISIONS[decision].short}”`);
+	}
+
+	/** Bring back the photos in the trash among these (the set or the photo under the cursor by default). Everything else is left alone. */
+	restoreFromTrash(photos: PhotoOut[] = this.targets) {
+		void this.change(restorable(photos), { decision: 'keep_both' }, false, 'Restore');
+	}
+
+	/** Take a restore back before it is applied: each photo goes back to the decision that matches what is on the NAS now. */
+	async leaveInTrash(photos: PhotoOut[]) {
+		const groups: Partial<Record<Decision, PhotoOut[]>> = {};
+		for (const p of photos) (groups[leaveInTrashDecision(p)] ??= []).push(p);
+		await this.asOneStep('Leave in trash', photos, async () => {
+			for (const [decision, group] of Object.entries(groups)) await this.change(group, { decision: decision as Decision }, false);
+		});
 	}
 
 	rate(rating: number) {

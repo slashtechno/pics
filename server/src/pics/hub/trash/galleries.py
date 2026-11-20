@@ -42,7 +42,7 @@ def delete_event(
         if pending:
             raise HTTPException(409, f"{pending} files are still uploading; let the import finish, then try again")
         moves = [
-            Move(f.id, f.name, f.size, f.path, trash_path(f), True)
+            Move(p.id, f.id, f.name, f.size, f.path, trash_path(f), True)
             for p in photos
             for f in p.files
             if f.state == FileState.present

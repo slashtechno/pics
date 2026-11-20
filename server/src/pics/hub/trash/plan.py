@@ -19,6 +19,7 @@ DROPS: dict[Decision, set[str]] = {
 
 @dataclass
 class Move:
+    photo_id: int
     file_id: int
     name: str
     size: int
@@ -40,6 +41,11 @@ class Plan:
     def restore_count(self) -> int:
         return sum(not m.to_trash for m in self.moves)
 
+    @property
+    def restoring(self) -> list[int]:
+        """The photos with a file coming back, so the owner can see which and take one back."""
+        return sorted({m.photo_id for m in self.moves if not m.to_trash})
+
 
 def keeps_something(photo: Photo) -> bool:
     """A "keep" decision must leave at least one file; the API refuses e.g. "JPEG only" on a RAW-only photo."""
@@ -53,7 +59,7 @@ LIVE_STATES = (FileState.pending, FileState.present)  # a file that is on the NA
 
 def in_trash(photo: Photo) -> bool:
     """Nothing of it is left on the NAS. Such a photo is frozen (the one thing to do with it is restore it) and is not
-    counted in an event's figures. `live_photo()` is the same rule for a query; the web's `isCulled` is the same again."""
+    counted in an event's figures. `live_photo()` is the same rule for a query; the web's `isInTrash` is the same again."""
     return not any(f.state in LIVE_STATES for f in photo.files)
 
 
@@ -82,7 +88,7 @@ def make_plan(photos: list[Photo]) -> Plan:
             if f.state == FileState.pending:
                 waiting += 1
             elif drop and f.state == FileState.present and not held:
-                moves.append(Move(f.id, f.name, f.size, f.path, trash_path(f), True))
+                moves.append(Move(photo.id, f.id, f.name, f.size, f.path, trash_path(f), True))
             elif not drop and f.state == FileState.trashed:
-                moves.append(Move(f.id, f.name, f.size, f.trash_path, f.path, False))
+                moves.append(Move(photo.id, f.id, f.name, f.size, f.trash_path, f.path, False))
     return Plan(moves, waiting)

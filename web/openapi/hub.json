@@ -1204,6 +1204,13 @@
             "title": "Restore Count",
             "type": "integer"
           },
+          "restoring": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Restoring",
+            "type": "array"
+          },
           "trash_bytes": {
             "title": "Trash Bytes",
             "type": "integer"
@@ -1221,6 +1228,7 @@
           "trash_count",
           "trash_bytes",
           "restore_count",
+          "restoring",
           "waiting"
         ],
         "title": "PlanOut",

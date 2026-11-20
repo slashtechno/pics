@@ -26,7 +26,7 @@
 	<DropdownMenu.Content align="start" class="min-w-52">
 		<DropdownMenu.Item disabled={chosen.length === 0} onSelect={() => cull.clearFilters()}>
 			All
-			<span class="ml-auto pr-3 text-xs tabular-nums text-muted-foreground">{cull.photos.length}</span>
+			<span class="ml-auto pr-3 text-xs tabular-nums text-muted-foreground">{cull.live.length}</span>
 		</DropdownMenu.Item>
 		{#each FILTERS as f (f.id)}
 			<DropdownMenu.CheckboxItem

@@ -33,6 +33,7 @@ class PlanOut(BaseModel):
     trash_count: int
     trash_bytes: int
     restore_count: int
+    restoring: list[int]  # ids of the photos those files belong to
     waiting: int  # still uploading
 
 
@@ -66,6 +67,7 @@ def show_plan(
     return PlanOut(
         trash_count=plan.trash_count,
         restore_count=plan.restore_count,
+        restoring=plan.restoring,
         waiting=plan.waiting,
         trash_bytes=sum(m.size for m in plan.moves if m.to_trash),
     )

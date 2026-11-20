@@ -12,6 +12,7 @@
 	import { SORTS } from '$lib/sort';
 	import type { Cull } from './cull.svelte';
 	import FilterMenu from './FilterMenu.svelte';
+	import { KEY } from './keyboard';
 
 	let { cull, onhelp }: { cull: Cull; onhelp: () => void } = $props();
 
@@ -20,6 +21,13 @@
 	let open = $state(false);
 	const toJpeg = $derived(cull.jpegCandidates.length);
 	const toShare = $derived(cull.shareCandidates.length);
+	const toRestore = $derived(cull.restoreCandidates.length);
+	// Restoring needs no dialog either: nothing moves until you apply.
+	const bulk = $derived([
+		{ label: `Mark ${toJpeg} undecided as JPEG only`, count: toJpeg, run: () => (open = true) },
+		{ label: `Stage ${toShare} kept for sharing`, count: toShare, run: () => cull.shareAllKept() },
+		{ label: `Restore ${toRestore} from the trash`, count: toRestore, run: () => cull.restoreFromTrash(cull.restoreCandidates) }
+	]);
 
 	async function run() {
 		open = false;
@@ -44,12 +52,9 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="start">
-				<DropdownMenu.Item disabled={!toJpeg} onSelect={() => (open = true)}>
-					Mark {toJpeg} undecided as JPEG only
-				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={!toShare} onSelect={() => cull.shareAllKept()}>
-					Stage {toShare} kept for sharing
-				</DropdownMenu.Item>
+				{#each bulk as item (item.label)}
+					<DropdownMenu.Item disabled={!item.count} onSelect={item.run}>{item.label}</DropdownMenu.Item>
+				{/each}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<SettingSwitch compact bind:checked={cull.autoAdvance}>
@@ -57,7 +62,7 @@
 		</SettingSwitch>
 		<SegmentedControl compact label="Sort order" options={SORTS} value={cull.sort} onchange={(s) => cull.setSort(s)} />
 		<Button variant="ghost" size="sm" class="ml-auto max-md:hidden" onclick={onhelp}>
-			<Keyboard />Shortcuts <Kbd>?</Kbd>
+			<Keyboard />Shortcuts <Kbd>{KEY.help}</Kbd>
 		</Button>
 	</div>
 </div>

@@ -14,8 +14,9 @@
 	import { isOp, outcome } from '$lib/trash/ops';
 	import { fileOps } from '$lib/trash/ops.svelte';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
-	import { applyPlan, getPlan, type PlanOut } from './api';
+	import { applyPlan, getPlan, thumbUrl, type PlanOut } from './api';
 	import type { Cull } from './cull.svelte';
+	import { leaveInTrashDecision } from './labels';
 
 	let { cull }: { cull: Cull } = $props();
 
@@ -64,6 +65,9 @@
 		return () => clearTimeout(t);
 	});
 
+	// The photos whose files come back on apply. The server decides which (`make_plan`); this only looks them up.
+	// A photo already put back (Leave in trash) drops out at once instead of waiting for the next plan.
+	const coming = $derived(plan ? cull.photos.filter((p) => plan!.restoring.includes(p.id) && p.decision !== leaveInTrashDecision(p)) : []);
 	const nothing = $derived(!plan || (plan.trash_count === 0 && plan.restore_count === 0));
 	const pending = $derived(plan ? plan.trash_count + plan.restore_count : 0);
 	const summary = $derived.by(() => {
@@ -96,17 +100,17 @@
 	<Sheet.Trigger>
 		{#snippet child({ props })}
 			<Button {...props} variant="outline">
-				<HardDrive />Free up space
+				<HardDrive />Apply decisions
 				{#if mine}<Badge>{mine.done}/{mine.total}</Badge>{:else if pending}<Badge>{pending}</Badge>{/if}
 			</Button>
 		{/snippet}
 	</Sheet.Trigger>
 	<Sheet.Content side="right" class="data-[side=right]:w-full sm:max-w-md">
 		<Sheet.Header>
-			<Sheet.Title>Free up space</Sheet.Title>
+			<Sheet.Title>Apply decisions</Sheet.Title>
 			<Sheet.Description>
 				Culled files move to the trash first. They are deleted for good when the trash empties. To get one back,
-				change its decision and apply again.
+				restore it (under the In trash filter) and apply again; until then it is listed here, where you can leave it in the trash.
 			</Sheet.Description>
 		</Sheet.Header>
 		<div class="grid content-start gap-4 overflow-y-auto px-4 pb-4">
@@ -131,6 +135,25 @@
 					{/if}
 				</Button>
 			</div>
+			{#if coming.length}
+				<div class="grid gap-2">
+					<div class="flex items-center justify-between gap-2">
+						<h3 class="text-sm font-medium">Coming back ({coming.length})</h3>
+						{#if coming.length > 1}
+							<Button variant="ghost" size="sm" onclick={() => cull.leaveInTrash(coming)}>Leave all in trash</Button>
+						{/if}
+					</div>
+					<ul class="grid max-h-60 gap-1 overflow-y-auto">
+						{#each coming as p (p.id)}
+							<li class="flex items-center gap-2 text-sm">
+								<img src={thumbUrl(p.id, p.preview_rev)} alt="" class="h-9 w-12 shrink-0 rounded object-cover" />
+								<span class="min-w-0 flex-1 truncate font-mono">{p.stem}</span>
+								<Button variant="outline" size="sm" onclick={() => cull.leaveInTrash([p])}>Leave in trash</Button>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 			{#if last}
 				{#if last.errors.length && dismissed !== last.id}
 					<Callout tone="warn" title="Some files couldn't be moved" ondismiss={() => (dismissed = last.id)}>

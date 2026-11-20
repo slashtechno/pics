@@ -2,6 +2,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { plural } from '$lib/format';
 	import type { Cull } from './cull.svelte';
+	import { KEY } from './keyboard';
 
 	let { cull }: { cull: Cull } = $props();
 	const pending = $derived(cull.stagedShared.size);
@@ -17,7 +18,7 @@
 			{#if toShare}<b class="text-shared">{toShare} to share</b>{/if}
 			{#if pending > toShare}{#if toShare}· {/if}{pending - toShare} to unshare{/if}
 		</span>
-		<Button size="sm" onclick={() => cull.applySharing()}>Save sharing<kbd class="ml-1 text-[10px]">A</kbd></Button>
+		<Button size="sm" onclick={() => cull.applySharing()}>Save sharing<kbd class="ml-1 text-[10px]">{KEY.saveSharing}</kbd></Button>
 		<Button size="sm" variant="ghost" onclick={() => cull.discardShare()}>Discard</Button>
 	</div>
 {/if}
