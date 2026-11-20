@@ -13,6 +13,7 @@
 	import BurstCompare from './BurstCompare.svelte';
 	import type { Cull } from './cull.svelte';
 	import DecisionBar from './DecisionBar.svelte';
+	import { isInTrash } from './labels';
 	import Filmstrip from './Filmstrip.svelte';
 	import { step } from './navigation';
 	import LoupeHeader from './LoupeHeader.svelte';
@@ -82,6 +83,6 @@
 		{/each}
 	</div>
 
-	<DecisionBar {cull} />
+	{#if !isInTrash(cull.current!)}<DecisionBar {cull} />{/if}
 	<Filmstrip {cull} />
 </div>

@@ -14,6 +14,7 @@ from pics.hub.photos.models import Decision, Photo
 from pics.hub.photos.order import Sort
 from pics.hub.share.access import visible
 from pics.hub.share.notice import MAX_NOTICE
+from pics.hub.trash.plan import live_photo
 
 EventName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]  # delete asks you to retype it
 
@@ -55,19 +56,22 @@ class EventOut(BaseModel):
     notice: str  # the raw text you typed, for the editor; guests get it rendered (share/notice.py)
     sort: Sort
     share_url: str  # {public_url}/e/{address}: the one link to hand out, name or random string
-    photo_count: int
+    photo_count: int  # photos with a file still on the NAS: what the cull screen lists
+    trashed_count: int  # photos with nothing left on it (rejected and applied): only a restore does anything to them
     undecided_count: int
     shared_count: int
     deleted: bool
 
 
 def event_out(event: Event, db: Session, settings: HubSettings) -> EventOut:
+    live = live_photo()
     counts = dict(
         db.execute(
-            select(Photo.decision, func.count()).where(Photo.event_id == event.id).group_by(Photo.decision)
+            select(Photo.decision, func.count()).where(Photo.event_id == event.id, live).group_by(Photo.decision)
         ).all()
     )
-    shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
+    shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, live, visible()))
+    trashed = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, ~live))
     picked = cover(db, event)
     return EventOut(
         id=event.id,
@@ -87,6 +91,7 @@ def event_out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         sort=event.sort,
         share_url=f"{settings.public_url.rstrip('/')}/e/{event.address}",
         photo_count=sum(counts.values()),
+        trashed_count=trashed,
         undecided_count=counts.get(Decision.undecided, 0),
         shared_count=shared,
         deleted=event.deleted,

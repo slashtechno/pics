@@ -12,7 +12,7 @@
 	import { time } from '$lib/format';
 	import { cn } from '$lib/utils';
 	import type { Cull } from './cull.svelte';
-	import { filesLabel, isInTrash } from './labels';
+	import { filesLabel, hasTrashedFile } from './labels';
 	import PhotoBadges from './PhotoBadges.svelte';
 	import PictureSource from './PictureSource.svelte';
 
@@ -29,11 +29,11 @@
 			<span class="truncate text-xs text-muted-foreground">{time(p.captured_at)}<span class="max-sm:hidden">{' · '}{p.camera}</span></span>
 		</div>
 		<div class="max-sm:hidden"><PhotoBadges photo={p} stagedShared={cull.stagedShared} cover={cull.coverPhotoId === p.id} /></div>
-		{#if isInTrash(p)}
-			<span class="flex items-center gap-2 text-xs text-muted-foreground max-sm:hidden">
-				{filesLabel(p) ? 'A file is in the trash.' : 'In the trash.'}
+		{#if hasTrashedFile(p)}
+			<span class="flex items-center gap-2 text-xs text-muted-foreground">
+				<span class="max-sm:hidden">{filesLabel(p) ? 'A file is in the trash.' : 'In the trash.'}</span>
 				<Button variant="outline" size="sm" onclick={() => cull.decide('keep_both')}>Restore</Button>
-				Brings every file back once you apply in Free up space{p.decision === 'reject' ? ', unshared' : ''}.
+				<span class="max-sm:hidden">Brings every file back once you apply in Free up space{p.decision === 'reject' ? ', unshared' : ''}.</span>
 			</span>
 		{/if}
 	</div>

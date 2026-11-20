@@ -52,6 +52,10 @@ export class UndoStack {
 		if (this.entries.length > this.limit) this.entries.shift();
 	}
 
+	clear() {
+		this.entries = [];
+	}
+
 	pop(): UndoEntry | undefined {
 		return this.entries.pop();
 	}

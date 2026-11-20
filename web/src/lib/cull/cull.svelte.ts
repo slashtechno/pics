@@ -9,7 +9,7 @@ import { step, stepGroup } from './navigation';
 import { Selection } from './selection.svelte';
 import { Staging } from './staging.svelte';
 import { reconcile, type Resume } from './resume';
-import { FILTERS, DECISIONS, applyFilters, hasJpeg, isKept, refusal, type FilterId } from './labels';
+import { FILTERS, DECISIONS, applyFilters, hasJpeg, IN_TRASH_REFUSAL, isInTrash, isKept, refusal, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
 import { exportUrl, UNTOUCHED_JPEG, type ExportScope } from '$lib/export/api';
@@ -80,7 +80,10 @@ export class Cull {
 	/** What the "mark undecided as JPEG only" and "share kept" bulk actions would change: the photos the filter shows. */
 	jpegCandidates = $derived(this.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)));
 	shareCandidates = $derived(this.filtered.filter((p) => isKept(p) && !p.shared));
-	counts = $derived(Object.fromEntries(FILTERS.map((f) => [f.id, this.photos.filter(f.test).length])));
+	/** The photos with a file on the NAS: what the header counts. The rest are the "In trash" filter's. */
+	live = $derived(this.photos.filter((p) => !isInTrash(p)));
+	/** What choosing each filter would list, so a filter's number is always the number of tiles it shows. */
+	counts = $derived(Object.fromEntries(FILTERS.map((f) => [f.id, applyFilters(this.photos, [f.id]).length])));
 	pendingFiles = $derived(this.photos.reduce((n, p) => n + p.files.filter((f) => f.state === 'pending').length, 0));
 	/** Every frame of the current photo's burst, regardless of filter, for side-by-side comparison. */
 	burst = $derived(
@@ -367,13 +370,16 @@ export class Cull {
 	}
 
 	rate(rating: number) {
-		if (this.current) void this.change([this.current], { rating }, false, 'rating');
+		if (!this.current) return;
+		if (isInTrash(this.current)) return notify('error', IN_TRASH_REFUSAL);
+		void this.change([this.current], { rating }, false, 'rating');
 	}
 
 	/** K: keep the current frame, reject the rest of its burst. */
 	async keepOnlyThis() {
 		const p = this.current;
 		if (!p || this.burst.length < 2) return notify('info', 'K works on bursts: this photo is on its own');
+		if (isInTrash(p)) return notify('error', IN_TRASH_REFUSAL);
 		const frames = this.burst;
 		const others = frames.filter((f) => f.id !== p.id);
 		// One undo entry for the whole burst, and one even if the second request fails: what the first one changed is undoable too.
@@ -455,6 +461,11 @@ export class Cull {
 	}
 
 	/** ⌘Z: put back what the last edit changed (decision, rating, shared), as the fewest requests. */
+	/** Files moved: what an undo would put back may now be in the trash, where a photo only takes a restore. */
+	filesMoved() {
+		this.undos.clear();
+	}
+
 	async undo() {
 		const entry = this.undos.pop();
 		if (!entry) return notify('info', 'Nothing to undo');

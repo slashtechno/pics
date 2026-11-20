@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from sqlalchemy import exists
+
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
 
 # Which file kinds each decision sends to the trash
@@ -44,6 +46,20 @@ def keeps_something(photo: Photo) -> bool:
     if photo.decision == Decision.reject:
         return True
     return any(f.kind not in DROPS[photo.decision] for f in photo.files if f.state != FileState.deleted)
+
+
+LIVE_STATES = (FileState.pending, FileState.present)  # a file that is on the NAS, or on its way there
+
+
+def in_trash(photo: Photo) -> bool:
+    """Nothing of it is left on the NAS. Such a photo is frozen (the one thing to do with it is restore it) and is not
+    counted in an event's figures. `live_photo()` is the same rule for a query; the web's `isCulled` is the same again."""
+    return not any(f.state in LIVE_STATES for f in photo.files)
+
+
+def live_photo():
+    """SQL for "not `in_trash`": the photos an event's figures count."""
+    return exists().where(PhotoFile.photo_id == Photo.id, PhotoFile.state.in_(LIVE_STATES))
 
 
 def trash_path(f: PhotoFile) -> str:

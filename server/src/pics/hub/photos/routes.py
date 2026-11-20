@@ -18,6 +18,7 @@ from pics.hub.photos.order import CAPTURE_ORDER, arrange
 from pics.hub.photos.source import NoSource, best_jpeg_file
 from pics.hub.previews import Previews
 from pics.hub.share.access import may_a_guest_see
+from pics.hub.trash.plan import in_trash
 from pics.storage import Storage
 
 router = APIRouter(tags=["photos"])
@@ -116,6 +117,8 @@ def _change(photo: Photo, patch: PhotoPatch) -> str | None:
     """Apply one edit, or say why it's not allowed. Single and bulk edits both go through here — which
     is also where the event's cover is defended, since a decision or a share flag is exactly what can
     stop it being a photo guests may see."""
+    if in_trash(photo) and (patch.decision not in (Decision.keep_both, Decision.reject) or patch.rating is not None or patch.shared is not None):
+        return "This photo is in the trash. Restore it first."  # Keep all is the restore; Reject takes it back before apply
     decision = patch.decision or photo.decision
     if patch.decision == Decision.keep_jpeg and not photo.file("jpeg"):
         return "This photo has no JPEG, so it can't be JPEG only"

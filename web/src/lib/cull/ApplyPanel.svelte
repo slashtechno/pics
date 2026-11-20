@@ -50,6 +50,7 @@
 	$effect(() =>
 		fileOps.onFinish(() => {
 			applied++;
+			cull.filesMoved();
 			void cull.load();
 			void refresh();
 		})

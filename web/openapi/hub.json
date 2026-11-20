@@ -453,6 +453,10 @@
             "title": "Sort",
             "type": "string"
           },
+          "trashed_count": {
+            "title": "Trashed Count",
+            "type": "integer"
+          },
           "undecided_count": {
             "title": "Undecided Count",
             "type": "integer"
@@ -484,6 +488,7 @@
           "sort",
           "share_url",
           "photo_count",
+          "trashed_count",
           "undecided_count",
           "shared_count",
           "deleted"

@@ -41,10 +41,13 @@ export const isVisibleToGuests = (p: PhotoOut) => p.shared && p.decision !== 're
 export const isKept = (p: PhotoOut) => ['keep_both', 'keep_jpeg', 'keep_raw'].includes(p.decision);
 /** The other side of that rule, for the Unshared filter: a photo a guest still can't see and you
  *  haven't rejected — rejecting already unshares, and those aren't candidates for sharing anymore. */
+/** Whether a photo can be shared: not rejected, and not in the trash. */
+export const canShare = (p: PhotoOut) => p.decision !== 'reject' && !isInTrash(p);
 export const isUnshared = (p: PhotoOut) => !p.shared && p.decision !== 'reject';
-export const isInTrash = (p: PhotoOut) => p.files.some((f) => f.state === 'trashed');
-/** Nothing of it is left on the NAS: every file is in the trash or deleted (a photo with every file deleted is removed by the hub, so some are still in the trash). Such a photo is only a record of its decision. */
-export const isCulled = (p: PhotoOut) => p.files.length > 0 && p.files.every((f) => f.state === 'trashed' || f.state === 'deleted');
+export const hasTrashedFile = (p: PhotoOut) => p.files.some((f) => f.state === 'trashed');
+/** Nothing of it is left on the NAS. Such a photo is frozen: it takes only Keep all (the restore) or Reject (changing
+ *  your mind about a restore), and is left out of the figures. The same rule as `in_trash` and `live_photo()` in hub/trash/plan.py. */
+export const isInTrash = (p: PhotoOut) => !p.files.some((f) => f.state === 'pending' || f.state === 'present');
 
 /** Which files the photo has on the NAS right now. Trashed ones don't count: "In trash" says so already, and
  *  a photo applied as JPEG only should read "JPEG", not still claim a RAW. Null when nothing is left. */
@@ -55,10 +58,13 @@ export function filesLabel(p: PhotoOut): string | null {
 }
 
 export const exposureLabel = (p: PhotoOut) => (p.exposure === 'ok' ? null : p.exposure === 'under' ? 'Dark' : 'Bright');
-export const trashLabel = (p: PhotoOut) => (isInTrash(p) ? 'In trash' : null);
+export const trashLabel = (p: PhotoOut) => (hasTrashedFile(p) ? 'In trash' : null);
+
+export const IN_TRASH_REFUSAL = 'This photo is in the trash. Restore it first';
 
 /** Why the server would refuse this decision for this photo, or null if it's allowed. */
 export function refusal(p: PhotoOut, d: Decision): string | null {
+	if (isInTrash(p) && d !== 'keep_both' && d !== 'reject') return IN_TRASH_REFUSAL;
 	if (d === 'keep_jpeg' && !hasJpeg(p)) return 'This photo has no JPEG, so it can\'t be JPEG only';
 	if (d === 'keep_raw' && !hasRaw(p)) return 'This photo has no RAW, so it can\'t be RAW only';
 	return null;
@@ -88,13 +94,13 @@ export const FILTERS: { id: FilterId; label: string; test: (p: PhotoOut) => bool
 	{ id: 'shared', label: 'Shared', test: isVisibleToGuests },
 	{ id: 'unshared', label: 'Unshared', test: isUnshared },
 	{ id: 'bursts', label: 'Bursts only', test: (p) => p.burst_size > 1 },
-	{ id: 'trash', label: 'In trash', test: isInTrash }
+	{ id: 'trash', label: 'In trash', test: hasTrashedFile }
 ];
 
 /** The photos that pass any of the chosen filters ("JPEG only" + "Keep all" shows both kinds); none chosen means all.
  *  Photos with nothing left on the NAS stay out of the grid unless "In trash" is chosen: that is where they are restored from. */
 export function applyFilters(photos: PhotoOut[], ids: readonly FilterId[]): PhotoOut[] {
-	const shown = ids.includes('trash') ? photos : photos.filter((p) => !isCulled(p));
+	const shown = ids.includes('trash') ? photos : photos.filter((p) => !isInTrash(p));
 	const tests = FILTERS.filter((f) => ids.includes(f.id)).map((f) => f.test);
 	return tests.length === 0 ? shown : shown.filter((p) => tests.some((test) => test(p)));
 }

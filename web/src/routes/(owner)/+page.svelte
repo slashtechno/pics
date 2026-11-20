@@ -71,7 +71,7 @@
 			<div class="grid gap-2">
 				{#each deleted as event (event.id)}
 					<div class="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-sm">
-						<span class="truncate text-muted-foreground">{event.name} · {event.photo_count} photos — files wait in the trash until it empties; Restore brings the kept ones back</span>
+						<span class="truncate text-muted-foreground">{event.name} · {event.trashed_count} photos — files wait in the trash until it empties; Restore brings the kept ones back</span>
 						<Button variant="outline" size="sm" disabled={fileOps.busy} onclick={() => restore(event.id)}>Restore</Button>
 					</div>
 				{/each}

@@ -49,6 +49,14 @@ describe('refusal', () => {
 		expect(refusal(photo(), 'keep_raw')).toContain('no RAW');
 		expect(refusal(photo(), 'reject')).toBeNull();
 	});
+
+	test('a photo with nothing left on the NAS only takes Keep all (the restore) or Reject (taking it back)', () => {
+		const inTrash = photo({}, [['jpeg', 'trashed'], ['raw', 'trashed']]);
+		expect(refusal(inTrash, 'keep_both')).toBeNull();
+		expect(refusal(inTrash, 'reject')).toBeNull();
+		expect(refusal(inTrash, 'undecided')).toContain('Restore it first');
+		expect(refusal(photo({}, [['jpeg', 'present'], ['raw', 'trashed']]), 'keep_jpeg')).toBeNull(); // a live photo can still undo JPEG only
+	});
 });
 
 describe('filesLabel', () => {

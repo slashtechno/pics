@@ -2,6 +2,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { notify } from '$lib/toast';
 import { plural } from '$lib/format';
 import type { PhotoOut } from './api';
+import { canShare } from './labels';
 
 /** What staging reads from and does through the cull screen. */
 export type StagingHost = {
@@ -13,6 +14,8 @@ export type StagingHost = {
 	/** Run several changes as one undoable step. */
 	asOneStep: (label: string, photos: PhotoOut[], run: () => Promise<void>) => Promise<void>;
 };
+
+const CANT_SHARE = "Rejected photos and photos in the trash can't be shared";
 
 /** Sharing is staged, never applied by a stray key: the bar applies it on purpose (A). */
 export class Staging {
@@ -26,17 +29,17 @@ export class Staging {
 			// One photo toggles itself, and pressing again puts it back.
 			const p = this.host.current();
 			if (!p) return;
-			if (p.decision === 'reject') return notify('error', "Rejected photos can't be shared");
+			if (!canShare(p)) return notify('error', CANT_SHARE);
 			const next = this.changes.get(p.id) ?? !p.shared;
 			if (next === p.shared) this.changes.delete(p.id);
 			else this.changes.set(p.id, next);
 			return;
 		}
 		if (!picked.length) return; // picking with nothing picked: there is no target, and the cursor is not one
-		const allowed = picked.filter((p) => p.decision !== 'reject');
-		if (!allowed.length) return notify('error', "Rejected photos can't be shared");
+		const allowed = picked.filter(canShare);
+		if (!allowed.length) return notify('error', CANT_SHARE);
 		if (allowed.length < picked.length)
-			notify('info', `${plural(picked.length - allowed.length, 'rejected photo')} left alone`);
+			notify('info', `${plural(picked.length - allowed.length, 'photo')} that can't be shared left alone`);
 		// A set gets one instruction, not a per-photo flip: toggling each one on its own would unshare
 		// half of a mixed pick without you asking. The bar above says which way it is going.
 		const share = !allowed.every((p) => p.shared);
@@ -48,7 +51,7 @@ export class Staging {
 
 	/** Stage a share/unshare for these photos (the "Share N kept" button); rejected ones are skipped. */
 	stage(photos: PhotoOut[], shared: boolean) {
-		for (const p of photos.filter((p) => p.decision !== 'reject')) {
+		for (const p of photos.filter(canShare)) {
 			if (p.shared === shared) this.changes.delete(p.id);
 			else this.changes.set(p.id, shared);
 		}

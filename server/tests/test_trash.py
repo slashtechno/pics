@@ -25,3 +25,18 @@ def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, storage, tmp_
             sessions, storage, Previews(hub_settings.data_dir), hub_settings.model_copy(update={"trash_days": 1}), FileOps(sessions)
         )
     assert "refusing to delete outside the trash volume" in caplog.text
+
+
+def test_a_photo_in_the_trash_takes_only_a_restore(hub, event, storage, tmp_path):
+    pid = register(hub, event["id"], decision="reject")
+    store(hub, storage, tmp_path, event, pid)
+    hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2})
+    card = hub.get(f"/api/events/{event['id']}").json()
+    assert (card["photo_count"], card["trashed_count"], card["undecided_count"]) == (0, 1, 0)  # figures count what is on the NAS
+
+    for edit in ({"decision": "keep_jpeg"}, {"decision": "undecided"}, {"rating": 4}, {"shared": True}):
+        assert hub.patch(f"/api/photos/{pid}", json=edit).status_code == 400, edit
+    assert hub.patch(f"/api/photos/{pid}", json={"decision": "keep_both"}).status_code == 204  # the restore
+    assert hub.patch(f"/api/photos/{pid}", json={"decision": "reject"}).status_code == 204  # and changing your mind
+    hub.patch(f"/api/photos/{pid}", json={"decision": "keep_both"})
+    assert hub.get(f"/api/events/{event['id']}/plan").json()["restore_count"] == 2
