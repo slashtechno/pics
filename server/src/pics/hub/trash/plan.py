@@ -1,5 +1,6 @@
 """Turn cull decisions into file moves. Pure: no I/O, so it's easy to test and to show before acting."""
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -40,6 +41,12 @@ class Plan:
     @property
     def restore_count(self) -> int:
         return sum(not m.to_trash for m in self.moves)
+
+    @property
+    def token(self) -> str:
+        """Names exactly which files move which way, so a confirmation can't match a different plan with the same counts."""
+        moves = sorted(f"{m.file_id}{'>' if m.to_trash else '<'}" for m in self.moves)
+        return hashlib.sha256(",".join(moves).encode()).hexdigest()[:16]
 
     @property
     def restoring(self) -> list[int]:

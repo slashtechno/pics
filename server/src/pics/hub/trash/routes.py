@@ -34,6 +34,7 @@ class PlanOut(BaseModel):
     trash_bytes: int
     restore_count: int
     restoring: list[int]  # ids of the photos those files belong to
+    token: str  # which files move which way; send it back with the confirmation
     waiting: int  # still uploading
 
 
@@ -41,6 +42,7 @@ class Confirmed(BaseModel):
     # What the owner saw and confirmed. If it changed since, refuse rather than surprise.
     trash_count: int
     restore_count: int = 0
+    token: str | None = None  # from the plan the owner saw; when given, the plan must still be that one
 
 
 class TrashOut(BaseModel):
@@ -68,6 +70,7 @@ def show_plan(
         trash_count=plan.trash_count,
         restore_count=plan.restore_count,
         restoring=plan.restoring,
+        token=plan.token,
         waiting=plan.waiting,
         trash_bytes=sum(m.size for m in plan.moves if m.to_trash),
     )
@@ -84,7 +87,7 @@ def apply_plan(
 ) -> OperationOut:
     def prepare() -> tuple[int, Work]:
         plan = _plan(event, db, storage)
-        if (plan.trash_count, plan.restore_count) != (body.trash_count, body.restore_count):
+        if (plan.trash_count, plan.restore_count) != (body.trash_count, body.restore_count) or body.token not in (None, plan.token):
             raise HTTPException(409, "The plan changed since you reviewed it. Review it again.")
 
         def work(db: Session, progress: Progress):

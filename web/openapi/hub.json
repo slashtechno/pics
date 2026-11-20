@@ -127,6 +127,17 @@
             "title": "Restore Count",
             "type": "integer"
           },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
           "trash_count": {
             "title": "Trash Count",
             "type": "integer"
@@ -1211,6 +1222,10 @@
             "title": "Restoring",
             "type": "array"
           },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
           "trash_bytes": {
             "title": "Trash Bytes",
             "type": "integer"
@@ -1229,6 +1244,7 @@
           "trash_bytes",
           "restore_count",
           "restoring",
+          "token",
           "waiting"
         ],
         "title": "PlanOut",

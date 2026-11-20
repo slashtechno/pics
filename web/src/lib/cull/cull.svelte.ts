@@ -9,7 +9,7 @@ import { step, stepGroup } from './navigation';
 import { Selection } from './selection.svelte';
 import { Staging } from './staging.svelte';
 import { reconcile, type Resume } from './resume';
-import { FILTERS, DECISIONS, applyFilters, hasJpeg, IN_TRASH_REFUSAL, isInTrash, isKept, leaveInTrashDecision, refusal, restorable, type FilterId } from './labels';
+import { FILTERS, DECISIONS, applyFilters, canShare, hasJpeg, IN_TRASH_REFUSAL, isInTrash, isKept, leaveInTrashDecision, refusal, restorable, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
 import { exportUrl, UNTOUCHED_JPEG, type ExportScope } from '$lib/export/api';
@@ -79,7 +79,7 @@ export class Cull {
 	current = $derived(this.photos.find((p) => p.id === this.cursor) ?? null);
 	/** What the "mark undecided as JPEG only" and "share kept" bulk actions would change: the photos the filter shows. */
 	jpegCandidates = $derived(this.filtered.filter((p) => p.decision === 'undecided' && hasJpeg(p)));
-	shareCandidates = $derived(this.filtered.filter((p) => isKept(p) && !p.shared));
+	shareCandidates = $derived(this.filtered.filter((p) => isKept(p) && canShare(p) && !p.shared));
 	/** What "Restore" in the bulk menu would bring back: only under the In trash filter, so a click can't undo the decisions already applied to the rest of the event. */
 	restoreCandidates = $derived(this.filters.includes('trash') ? restorable(this.filtered) : []);
 	/** The photos with a file on the NAS: what the header counts. The rest are the "In trash" filter's. */
@@ -371,7 +371,9 @@ export class Cull {
 
 	/** Bring back the photos in the trash among these (the set or the photo under the cursor by default). Everything else is left alone. */
 	restoreFromTrash(photos: PhotoOut[] = this.targets) {
-		void this.change(restorable(photos), { decision: 'keep_both' }, false, 'Restore');
+		const back = restorable(photos);
+		if (!back.length && photos.length) return notify('info', 'Already set to come back', 'Apply decisions moves the files');
+		void this.change(back, { decision: 'keep_both' }, false, 'Restore');
 	}
 
 	/** Take a restore back before it is applied: each photo goes back to the decision that matches what is on the NAS now. */

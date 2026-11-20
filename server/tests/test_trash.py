@@ -43,3 +43,5 @@ def test_a_photo_in_the_trash_takes_only_a_restore(hub, event, storage, tmp_path
     hub.patch(f"/api/photos/{pid}", json={"decision": "keep_both"})
     plan = hub.get(f"/api/events/{event['id']}/plan").json()
     assert (plan["restore_count"], plan["restoring"]) == (2, [pid])  # which photos, so the owner can take one back
+    wrong = {"trash_count": 0, "restore_count": 2, "token": "not-this-plan"}  # same counts, different files
+    assert hub.post(f"/api/events/{event['id']}/apply", json=wrong).status_code == 409

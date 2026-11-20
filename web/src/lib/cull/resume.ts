@@ -1,4 +1,4 @@
-import { FILTERS, type FilterId } from './labels';
+import { canShare, FILTERS, type FilterId } from './labels';
 import type { PhotoOut } from './api';
 import type { Sort } from '$lib/sort';
 
@@ -53,7 +53,7 @@ export function reconcile(saved: Resume, photos: PhotoOut[]): Resume {
 		picked,
 		staged: saved.staged.filter(([id, shared]) => {
 			const p = byId.get(id);
-			return p !== undefined && p.decision !== 'reject' && p.shared !== shared;
+			return p !== undefined && canShare(p) && p.shared !== shared;
 		})
 	};
 }

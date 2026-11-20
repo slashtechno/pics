@@ -61,6 +61,7 @@
 	$effect(() => {
 		void cull.photos.map((p) => p.decision + p.files.map((f) => f.state).join());
 		stale = true;
+		reads++; // a plan still in flight predates this edit: it must not clear `stale`
 		const t = setTimeout(refresh, 600);
 		return () => clearTimeout(t);
 	});

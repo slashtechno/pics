@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PhotoOut } from './api';
 import { parseResume, reconcile, type Resume } from './resume';
 
-const photo = (id: number, extra: Partial<PhotoOut> = {}) => ({ id, decision: 'undecided', shared: false, burst_id: null, ...extra }) as PhotoOut;
+const photo = (id: number, extra: Partial<PhotoOut> = {}) => ({ id, decision: 'undecided', shared: false, burst_id: null, files: [{ kind: 'jpeg', state: 'present' }], ...extra }) as PhotoOut;
 const saved = (extra: Partial<Resume> = {}): Resume => ({
 	folder: '/photos/e',
 	filters: [],
@@ -43,8 +43,8 @@ describe('reconcile', () => {
 	});
 
 	test('a staged share survives only if it would still change something on a photo that can be shared', () => {
-		const photos = [photo(1), photo(2, { shared: true }), photo(3, { decision: 'reject' }), photo(4)];
-		const r = reconcile(saved({ staged: [[1, true], [2, true], [3, true], [4, false], [9, true]] }), photos);
+		const photos = [photo(1), photo(2, { shared: true }), photo(3, { decision: 'reject' }), photo(4), photo(5, { files: [{ kind: 'jpeg', state: 'trashed' }] as PhotoOut['files'] })];
+		const r = reconcile(saved({ staged: [[1, true], [2, true], [3, true], [4, false], [5, true], [9, true]] }), photos);
 		expect(r.staged).toEqual([[1, true]]);
 	});
 });

@@ -39,11 +39,12 @@ export const hasRaw = (p: PhotoOut) => p.files.some((f) => f.kind === 'raw' && f
 /** What a guest can see: the server's rule in share/access.py, mirrored for counts. */
 export const isVisibleToGuests = (p: PhotoOut) => p.shared && p.decision !== 'reject';
 export const isKept = (p: PhotoOut) => ['keep_both', 'keep_jpeg', 'keep_raw'].includes(p.decision);
-/** The other side of that rule, for the Unshared filter: a photo a guest still can't see and you
- *  haven't rejected — rejecting already unshares, and those aren't candidates for sharing anymore. */
-/** Whether a photo can be shared: not rejected, and not in the trash. */
+/** Whether a photo can be shared: not rejected, and not in the trash (the server refuses both). */
 export const canShare = (p: PhotoOut) => p.decision !== 'reject' && !isInTrash(p);
+/** The other side of `isVisibleToGuests`, for the Unshared filter: a photo a guest still can't see and you
+ *  haven't rejected — rejecting already unshares, and those aren't candidates for sharing anymore. */
 export const isUnshared = (p: PhotoOut) => !p.shared && p.decision !== 'reject';
+/** Some file of it is in the trash, though others may be live: what the In trash filter lists, so a partly trashed photo can be restored. Deliberately looser than `isInTrash`. */
 export const hasTrashedFile = (p: PhotoOut) => p.files.some((f) => f.state === 'trashed');
 /** Nothing of it is left on the NAS. Such a photo is frozen: it takes only Keep all (the restore) or Reject (changing
  *  your mind about a restore), and is left out of the figures. The same rule as `in_trash` and `live_photo()` in hub/trash/plan.py. */
@@ -62,7 +63,7 @@ export const trashLabel = (p: PhotoOut) => (hasTrashedFile(p) ? 'In trash' : nul
 
 export const IN_TRASH_REFUSAL = 'This photo is in the trash. Restore it first';
 
-/** Why the server would refuse this decision for this photo, or null if it's allowed. */
+/** Why the server would refuse this decision for this photo, or null if it's allowed. (A rating or share on a photo in the trash is refused too: `rate` and `canShare` carry that.) */
 export function refusal(p: PhotoOut, d: Decision): string | null {
 	if (isInTrash(p) && d !== 'keep_both' && d !== 'reject') return IN_TRASH_REFUSAL;
 	if (d === 'keep_jpeg' && !hasJpeg(p)) return 'This photo has no JPEG, so it can\'t be JPEG only';
