@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from pics.config import HubSettings
 from pics.hub.deps import get_db, get_settings
 from pics.hub.events.models import Event
-from pics.hub.photos.covers import cover_photo
+from pics.hub.photos.covers import cover
 from pics.hub.photos.models import Photo
 from pics.hub.settings.effective import effective
 from pics.hub.share import access
@@ -69,11 +69,11 @@ def discoverable_events(db: Session = Depends(get_db), settings: HubSettings = D
     for event, count in rows:
         if not count:
             continue  # discoverable with nothing shared yet: nothing to show, so nothing to offer
-        cover = cover_photo(db, event)
+        photo = cover(db, event).photo
         out.append(
             DiscoverableEvent(
                 address=event.address, name=event.name, date=event.date, photos=count,
-                cover=access.photo_token(secret, cover) if cover else None,
+                cover=access.photo_token(secret, photo) if photo else None,
             )
         )
     return out

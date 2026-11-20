@@ -174,7 +174,10 @@ def preview(
     photo: Photo = Depends(get_photo),
     previews: Previews = Depends(get_previews),
 ):
-    return FileResponse(previews.path(photo.id, size), media_type="image/jpeg", headers=cache_for(previews, photo, v))
+    path = previews.path(photo.id, size)
+    if not path.exists():  # being re-cut right now, or lost: the sweep builds it again
+        raise HTTPException(404, "This preview is being rebuilt")
+    return FileResponse(path, media_type="image/jpeg", headers=cache_for(previews, photo, v))
 
 
 @router.get("/photos/{photo_id}/full", response_class=Response)

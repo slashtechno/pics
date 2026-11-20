@@ -1,8 +1,10 @@
 # Importing and analysis
 
-The source is any folder of photos: a memory card, or a copy already on your disk. Nothing in it is changed. Running a folder again is safe: files already imported are skipped by checksum, and unfinished uploads resume ([storage.md](storage.md#files-still-uploading)).
+The source is any folder of photos: a memory card, or a copy already on your disk. Nothing in it is changed. Running a folder again is safe: files already imported are skipped by checksum, and unfinished uploads resume ([storage.md](storage.md#files-still-uploading)). Files you deleted from the trash are skipped too, and the import says how many; tick **Also import files I deleted before** to bring them back ([storage.md](storage.md#duplicates)).
 
 Per photo, in `importer/pipeline.py` (the analysis itself is `analysis/photo.py`): pair RAW and JPEG by name, read metadata, hash, analyse a 1920 px working image, register with the hub (culling can start now), then upload. Uploads run three at a time alongside analysis.
+
+An import is in one phase at a time (`Phase` in `importer/pipeline.py`): idle, then scanning, analyzing and uploading, ending in exactly one of stopped, done or failed. Only one runs at a time: a second start, even at the same instant, is refused. Stop is safe to press at any time, including just after the import ended. The import page reads the phase from the importer, so reloading it keeps showing progress; only restarting the importer forgets it, and running the folder again resumes.
 
 | Signal | How | Where |
 |---|---|---|
@@ -36,7 +38,7 @@ To add photos without the importer, drop them into the event's folder in copypar
 
 Every run first registers files in the event's folder the hub has no path for. They are analysed like an import and registered where they already are, so nothing is uploaded again. A file the hub already has by checksum, such as a copy of an imported photo, is not registered a second time; the command prints its path so you can delete it. By default that is all it does, so it stays quick.
 
-To measure photos the hub already has, for example after changing a model or a threshold, add `--stem DSC_0001` (repeatable) for named photos or `--all` for the whole event. The picture is fetched from the NAS (the camera JPEG, else the JPEG embedded in the RAW), run through the same `analyze_photo` (`analysis/photo.py`) the importer uses, and faces, numbers, exposure, sharpness and previews are replaced through `PUT /api/ingest/photos/{id}/analysis`. Decisions, ratings, sharing, covers and files stay as they are. Capture time, camera and camera stars aren't measured from the picture, so they stay too. Photos with no file on the NAS (still uploading, trashed or purged) are skipped, a photo that fails doesn't stop the rest, and a `--stem` that names no photo is reported. `pics reindex` is for the other case: it creates events only for folders that aren't one yet.
+To measure photos the hub already has, for example after changing a model or a threshold, add `--reimport` to also register files you deleted from the trash before, `--stem DSC_0001` (repeatable) for named photos or `--all` for the whole event. The picture is fetched from the NAS (the camera JPEG, else the JPEG embedded in the RAW), run through the same `analyze_photo` (`analysis/photo.py`) the importer uses, and faces, numbers, exposure, sharpness and previews are replaced through `PUT /api/ingest/photos/{id}/analysis`. Decisions, ratings, sharing, covers and files stay as they are. Capture time, camera and camera stars aren't measured from the picture, so they stay too. Photos with no file on the NAS (still uploading, trashed or purged) are skipped, new files that were deleted from the trash before are skipped and counted (`--reimport` registers them), a photo that fails doesn't stop the rest, and a `--stem` that names no photo is reported. `pics reindex` is for the other case: it creates events only for folders that aren't one yet.
 
 ## Models
 

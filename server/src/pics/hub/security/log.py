@@ -80,6 +80,8 @@ class SecurityLog:
             db.commit()
 
     def _count(self, db: Session, kind: str, rule: Rule) -> int:
+        # Every address together, on purpose: a guesser spread over many addresses is what the alert is for.
+        # The per-address limit is the rate limiter's job (hub/ratelimit.py).
         return db.scalar(
             select(func.count()).where(SecurityEvent.kind == kind, SecurityEvent.at >= datetime.now() - rule.window)
         )

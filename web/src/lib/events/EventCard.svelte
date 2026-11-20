@@ -9,7 +9,7 @@
 	import { thumbUrl } from '$lib/cull/api';
 	import type { EventOut } from './api';
 
-	let { event, ondeleted }: { event: EventOut; ondeleted?: () => void } = $props();
+	let { event }: { event: EventOut } = $props();
 </script>
 
 <Card.Root class="group relative h-full transition-shadow group-hover:ring-foreground/25">
@@ -24,7 +24,7 @@
 		<Card.Description>{day(event.date)}</Card.Description>
 		<Card.Action class="relative z-10 flex items-center gap-1.5">
 			{#if event.visibility !== 'private'}<Pill dot="bg-shared">{event.visibility}</Pill>{/if}
-			<DeleteEventDialog {event} ondeleted={() => ondeleted?.()} />
+			<DeleteEventDialog {event} />
 		</Card.Action>
 	</Card.Header>
 	<Card.Content class="flex items-center gap-5">

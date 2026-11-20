@@ -12,9 +12,15 @@ from sqlalchemy.pool import QueuePool
 import pics.hub.models  # noqa: F401  registers every table on Base.metadata
 from pics.gen import generate
 from pics.hub import db as dbmod
-from pics.hub.backup import daily_backup
+from pics.hub.backup import daily_backup, is_sound
 from pics.hub.db import MIGRATIONS_DIR as MIGRATIONS
 from pics.hub.db import Base, dbmate, make_engine, migrate
+
+
+def _roll_back_past(data_dir, version: str) -> None:
+    """Undo `version` and every migration after it, so a test of one migration doesn't assume it is the newest."""
+    for _ in [m for m in MIGRATIONS.glob("*.sql") if m.name.split("_")[0] >= version]:
+        dbmate(data_dir, "rollback")
 
 
 def test_migrations_run_down_and_up(tmp_path):
@@ -46,6 +52,17 @@ def test_daily_backup_is_written_once_and_pruned(tmp_path):
     assert kept == ["pics-2026-10-02.db", "pics-2026-10-03.db", "pics-2026-10-04.db"]
     restored = create_engine(f"sqlite:///{tmp_path / 'backups' / kept[0]}")
     assert "photos" in inspect(restored).get_table_names()
+
+
+def test_an_empty_or_damaged_snapshot_is_written_again(tmp_path):
+    migrate(tmp_path)
+    day = date(2026, 10, 1)
+    daily_backup(tmp_path, keep=3, today=day)
+    snap = tmp_path / "backups" / "pics-2026-10-01.db"
+    for bad in (b"", b"this is not a database" * 100):
+        snap.write_bytes(bad)
+        assert daily_backup(tmp_path, keep=3, today=day) is True
+        assert is_sound(snap)
 
 
 def test_no_test_is_accidentally_a_fixture():
@@ -175,7 +192,7 @@ def test_the_relative_paths_migration_strips_a_nested_volume(tmp_path):
 
 def test_the_profile_links_migration_turns_website_and_instagram_into_links(tmp_path):
     migrate(tmp_path)
-    dbmate(tmp_path, "rollback")  # back to one website + one Instagram
+    _roll_back_past(tmp_path, "20261106130000")  # back to one website + one Instagram
     engine = make_engine(tmp_path)
     with engine.begin() as conn:
         conn.execute(text("INSERT INTO runtime_settings (id, website, instagram) VALUES (1, 'https://www.example.com/', 'instagram.com/you')"))
@@ -186,3 +203,42 @@ def test_the_profile_links_migration_turns_website_and_instagram_into_links(tmp_
         {"text": "example.com", "url": "https://example.com", "watermark": True},
         {"text": "@you", "url": "https://instagram.com/you", "watermark": True},
     ]
+
+
+def test_the_purged_files_migration_turns_fully_deleted_photos_into_hashes(tmp_path, monkeypatch):
+    """The data half of the migration, on a database that predates it: a photo whose every file was purged goes with
+    what hangs off it, a photo with a file left stays, and the hashes of the first are kept."""
+    this = dbmod.MIGRATIONS_DIR / "20261119120000_purged_files.sql"
+    earlier = tmp_path / "earlier"
+    earlier.mkdir()
+    for f in dbmod.MIGRATIONS_DIR.glob("*.sql"):
+        if f != this:
+            (earlier / f.name).write_bytes(f.read_bytes())
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", earlier)
+    data_dir = tmp_path / "hub"
+    dbmod.migrate(data_dir)
+    engine = dbmod.make_engine(data_dir)
+    photo = (
+        "INSERT INTO photos (id, event_id, stem, camera, serial, camera_rating, rating, exposure, mean_luma, sharpness, dhash) "
+        "VALUES ({id}, 1, 'S{id}', 'C', '1', 0, 0, 'ok', 1, 1, 0)"
+    )
+    file = "INSERT INTO photo_files (photo_id, kind, name, size, sha256, state) VALUES ({id}, '{kind}', 'f', 1, '{sha}', '{state}')"
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO events (id, name, date, folder, share_token, visibility) VALUES (1, 'E', '2026-10-02', '/photos/e', 'tok', 'link')"))
+        for pid, files in {1: [("jpeg", "a", "deleted"), ("raw", "b", "deleted")], 2: [("jpeg", "c", "deleted"), ("raw", "d", "trashed")]}.items():
+            conn.execute(text(photo.format(id=pid)))
+            for kind, sha, state in files:
+                conn.execute(text(file.format(id=pid, kind=kind, sha=sha, state=state)))
+        conn.execute(text("INSERT INTO photo_numbers (photo_id, number) VALUES (1, '7'), (2, '8')"))
+        conn.execute(text("INSERT INTO stats (event_id, photo_id, day, kind, label, count) VALUES (1, 1, '2026-10-02', 'view', '', 4), (1, 2, '2026-10-02', 'view', '', 5)"))
+        conn.execute(text("UPDATE events SET cover_photo_id = 1"))
+
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", this.parent)
+    dbmod.migrate(data_dir)
+    with engine.connect() as conn:
+        one = lambda sql: conn.execute(text(sql)).scalars().all()  # noqa: E731
+        assert one("SELECT id FROM photos") == [2]
+        assert sorted(one("SELECT sha256 FROM purged_files")) == ["a", "b"]
+        assert one("SELECT photo_id FROM photo_numbers") == [2]
+        assert one("SELECT photo_id FROM stats") == [2]
+        assert one("SELECT cover_photo_id FROM events") == [None]

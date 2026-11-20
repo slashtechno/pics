@@ -62,3 +62,10 @@ def test_a_decision_that_keeps_a_still_uploading_file_holds_the_photo():
     plan = make_plan([photo(Decision.keep_jpeg, ("jpeg", W), ("raw", P))])
     assert (plan.waiting, plan.moves) == (1, [])
 
+
+
+def test_keep_all_restores_whatever_files_the_photo_has_even_when_it_only_ever_had_one():
+    """The web's Restore button sets keep_both, which must not assume a RAW+JPEG pair."""
+    assert moves(photo(Decision.keep_both, ("jpeg", T))) == [("DSC_1.jpeg", False)]
+    assert moves(photo(Decision.keep_both, ("raw", T))) == [("DSC_1.raw", False)]
+    assert moves(photo(Decision.keep_both, ("jpeg", T), ("raw", D))) == [("DSC_1.jpeg", False)]  # a purged RAW stays gone

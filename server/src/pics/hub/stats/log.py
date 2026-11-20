@@ -53,6 +53,12 @@ class Stats:
             log.exception("could not record stats")
 
 
+def forget_photos(db: Session, photo_ids: list[int]) -> None:
+    """Drop the per-photo counters of photos that are gone: SQLite reuses the highest id, and a new photo
+    must not start with a dead one's counts. The caller commits."""
+    db.execute(delete(Stat).where(Stat.photo_id.in_(photo_ids)))
+
+
 def _bump(db: Session, event_id: int, photo_id: int, kind: str, label: str) -> None:
     """Add one to a counter, making it first if need be (SQLite upsert)."""
     stmt = insert(Stat).values(event_id=event_id, photo_id=photo_id, day=date.today(), kind=kind, label=label, count=1)

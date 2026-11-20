@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,7 +23,7 @@ from pics.hub.ingest.schemas import (
     UploadedIn,
 )
 from pics.hub.photos.deps import get_live_photo
-from pics.hub.photos.models import Face, FileState, Photo, PhotoFile, PhotoNumber
+from pics.hub.photos.models import Decision, Face, FileState, Photo, PhotoFile, PhotoNumber, PurgedFile
 from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.previews import Previews
 
@@ -50,12 +50,35 @@ def _parse_meta[T: BaseModel](model: type[T], meta: str) -> T:
 
 @router.post("/known")
 def known_files(body: KnownIn, db: Session = Depends(get_db)) -> list[KnownFile]:
-    """Which of these hashes are already imported, in any event. The duplicate check."""
-    rows = db.scalars(select(PhotoFile).where(PhotoFile.sha256.in_(body.sha256)))
-    return [
-        KnownFile(sha256=f.sha256, file_id=f.id, photo_id=f.photo_id, uploaded=f.state != FileState.pending)
+    """Which of these hashes are already imported, in any event, or were and have since been purged. The duplicate check."""
+    rows = list(db.scalars(select(PhotoFile).where(PhotoFile.sha256.in_(body.sha256))))
+    known = [
+        KnownFile(
+            sha256=f.sha256,
+            file_id=f.id,
+            photo_id=f.photo_id,
+            uploaded=f.state != FileState.pending,
+            purged=f.state == FileState.deleted,
+        )
         for f in rows
     ]
+    kept = db.scalars(select(PurgedFile.sha256).where(PurgedFile.sha256.in_(set(body.sha256) - {f.sha256 for f in rows})))
+    return known + [KnownFile(sha256=h, file_id=None, photo_id=None, uploaded=True, purged=True) for h in kept]
+
+
+def _refuse_duplicates(db: Session, hashes: list[str], reimport: bool, keep: Photo | None = None) -> set[str]:
+    """409 for a file already imported. A purged one is a duplicate too, unless `reimport` asks for it back: then its
+    leftovers (the hash, and the deleted row of another photo) go in this same transaction. `keep`'s own deleted rows
+    stay, for the caller to reuse. Returns the hashes that were purged and are coming back."""
+    known = known_files(KnownIn(sha256=hashes), db)
+    if any(not k.purged for k in known) or (known and not reimport):
+        raise HTTPException(409, "Already imported")
+    brought_back = {k.sha256 for k in known}
+    if brought_back:
+        db.execute(delete(PurgedFile).where(PurgedFile.sha256.in_(brought_back)))
+        stale = delete(PhotoFile).where(PhotoFile.sha256.in_(brought_back), PhotoFile.state == FileState.deleted)
+        db.execute(stale.where(PhotoFile.photo_id != keep.id) if keep else stale)
+    return brought_back
 
 
 @router.post("/photos")
@@ -70,8 +93,7 @@ def register_photo(
     event = db.get(Event, data.event_id)
     if not event or event.deleted or event.is_canary:
         raise HTTPException(404, "No such event")
-    if known_files(KnownIn(sha256=[f.sha256 for f in data.files]), db):
-        raise HTTPException(409, "Already imported")
+    _refuse_duplicates(db, [f.sha256 for f in data.files], data.reimport)
     photo = Photo(
         event_id=data.event_id,
         stem=data.stem,
@@ -130,26 +152,42 @@ def replace_analysis(
 
 
 @router.post("/photos/{photo_id}/files")
-def add_files(photo_id: int, files: list[FileIn], db: Session = Depends(get_db)) -> list[RegisteredFile]:
+def add_files(
+    photo_id: int, files: list[FileIn], reimport: bool = False, db: Session = Depends(get_db)
+) -> list[RegisteredFile]:
     """Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).
-    No faces or analysis: the photo already has them."""
+    No faces or analysis: the photo already has them. `reimport` brings back a file of this photo that was purged:
+    its row is reused. If the photo had decided to keep only the other kind, it is undecided again, or the next
+    apply would send the file straight back to the trash (reported as `decision_reset`)."""
     photo = db.get(Photo, photo_id)
     if not photo or photo.event.deleted or photo.event.is_canary:
         raise HTTPException(404, "No such photo")
     for f in files:
-        if db.scalar(select(PhotoFile).where(PhotoFile.sha256 == f.sha256)):
-            raise HTTPException(409, "Already imported")
         if photo.file(f.kind):
             raise HTTPException(409, f"This photo already has its {f.kind}")
-    added = [_file_row(f) for f in files]
-    photo.files += added
+    brought_back = _refuse_duplicates(db, [f.sha256 for f in files], reimport, keep=photo)
+    revived = {f.sha256: f for f in photo.files if f.state == FileState.deleted}
+    added = []
+    for f in files:
+        row = revived.get(f.sha256)
+        if row:  # the purged row of this very photo: give it back its life instead of a second row with the same hash
+            row.name, row.size, row.path, row.trash_path, row.trashed_at = f.name, f.size, f.path, None, None
+            row.state = FileState.present if f.path else FileState.pending
+            added.append(row)
+        else:
+            added.append(_file_row(f))
+    wanted = {Decision.keep_jpeg: "jpeg", Decision.keep_raw: "raw"}.get(photo.decision)
+    reset = wanted is not None and any(f.kind != wanted for f in files if f.sha256 in brought_back)
+    if reset:
+        photo.decision = Decision.undecided
+    photo.files += [row for row in added if row not in photo.files]
     try:
         db.flush()
     except IntegrityError:  # two imports racing: the other one won
         db.rollback()
         raise HTTPException(409, "Already imported") from None
     db.commit()
-    return [RegisteredFile(id=f.id, sha256=f.sha256) for f in added]
+    return [RegisteredFile(id=f.id, sha256=f.sha256, decision_reset=reset) for f in added]
 
 
 @router.post("/files/{file_id}/uploaded", status_code=204)

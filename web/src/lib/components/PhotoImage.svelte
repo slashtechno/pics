@@ -39,7 +39,7 @@
 			setTimeout(
 				() => {
 					tries += 1;
-					attempt = `?retry=${tries}`;
+					attempt = `${src.includes('?') ? '&' : '?'}retry=${tries}`; // previews already carry ?v=
 				},
 				RETRY_MS[tries]
 			);

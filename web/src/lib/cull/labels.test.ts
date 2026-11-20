@@ -23,13 +23,12 @@ describe('exposureLabel', () => {
 });
 
 describe('trashLabel', () => {
-	test('trashed files say In trash, an emptied trash says Deleted', () => {
+	test('a photo with a file in the trash says In trash', () => {
 		expect(trashLabel(photo())).toBeNull();
 		expect(trashLabel(photo({}, [['jpeg', 'present'], ['raw', 'trashed']]))).toBe('In trash');
-		expect(trashLabel(photo({}, [['jpeg', 'deleted'], ['raw', 'deleted']]))).toBe('Deleted');
 	});
 
-	test('a photo with no files is not Deleted', () => {
+	test('a photo with no files says nothing', () => {
 		expect(trashLabel(photo({}, []))).toBeNull();
 	});
 });
@@ -76,6 +75,12 @@ describe('applyFilters', () => {
 	});
 	test('one filter shows what passes it', () => {
 		expect(ids(applyFilters(all, ['keep_jpeg']))).toEqual([2]);
+	});
+	test('a photo with nothing left on the NAS is hidden until "In trash" is chosen', () => {
+		const culled = photo({ id: 4, decision: 'reject' }, [['jpeg', 'trashed'], ['raw', 'deleted']]);
+		const halfTrashed = photo({ id: 5, decision: 'keep_jpeg' }, [['jpeg', 'present'], ['raw', 'trashed']]);
+		expect(ids(applyFilters([...all, culled, halfTrashed], []))).toEqual([1, 2, 3, 5]);
+		expect(ids(applyFilters([...all, culled, halfTrashed], ['trash']))).toEqual([4, 5]);
 	});
 	test('several filters show photos that pass any of them, in the original order', () => {
 		expect(ids(applyFilters(all, ['keep_jpeg', 'keep_both']))).toEqual([1, 2]);

@@ -61,3 +61,11 @@ def test_a_link_must_be_safe_to_show_and_fit_the_watermark(hub):
         assert put(hub, links=[bad]).status_code == 422, bad
     assert put(hub, links=[{"text": "x"}] * 5).status_code == 422  # the watermark stacks at most four
     assert put(hub, links=[{"text": "x"}] * 4).status_code == 200
+
+
+def test_reset_hands_every_setting_back_to_the_config(hub):
+    put(hub, links=OTHER_LINKS, artist="A", trash_days=3, backups_keep=2)
+    r = hub.delete("/api/settings")
+    assert r.status_code == 200
+    assert r.json() == {"links": CONFIG_LINKS, "artist": "Tester", "trash_days": 14, "backups_keep": 7}
+    assert hub.delete("/api/settings").status_code == 200  # nothing to reset is not an error

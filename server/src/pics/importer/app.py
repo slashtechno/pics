@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from pics.analysis.files import JPEG_EXTS, RAW_EXTS, find_pairs
 from pics.config import APP_NAME, CopypartySettings, ImporterSettings
 from pics.importer.hub_client import HubClient, HubError
-from pics.importer.pipeline import Status, run_import, safe_dir
+from pics.importer.pipeline import Phase, Status, run_import, safe_dir
 from pics.storage import StorageError, open_storage
 from pics.web import mount_spa
 
@@ -51,6 +51,7 @@ class StartIn(BaseModel):
     event_id: int
     subfolder: str = ""  # where inside the event's NAS folder these files go; "" = straight in
     mirror: bool = False  # also keep the source folder's own folder names, inside that sub-folder
+    reimport: bool = False  # also import files you deleted from the trash before; without it they are skipped
 
 
 class Info(BaseModel):
@@ -61,6 +62,7 @@ class HubEvent(BaseModel):
     id: int
     name: str
     date: date
+    folder: str  # what tells an event from a later one that was given the same id
     photo_count: int
 
 
@@ -79,6 +81,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
     hub = HubClient(settings.hub_url, settings.hub_password)
     storage = open_storage(copyparty_settings, settings.nas_mount)
     status = Status()
+    starting = threading.Lock()  # start() is a sync route, so two POSTs can run at once on the threadpool
     api = APIRouter(prefix="/api/import", tags=["import"])
 
     @api.get("/info")
@@ -130,40 +133,34 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
     @api.post("/start", status_code=202)
     def start(body: StartIn) -> Status:
         nonlocal status, hub, storage
-        if status.phase in ("scanning", "analyzing", "uploading"):
-            raise HTTPException(409, "An import is already running")
         try:
             subfolder = safe_dir(body.subfolder)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
-        # Strict, and rebuilt per import: if the hub or NAS is down, say so once now, not once per file;
-        # and one that came up since the page opened is picked up.
-        hub = HubClient(settings.hub_url, settings.hub_password, strict=True)
-        storage = open_storage(copyparty_settings, settings.nas_mount, strict=True)
-        status = Status(phase="scanning")  # set here, not in the thread, so a second POST sees it and gets the 409
-        threading.Thread(
-            target=run_import,
-            args=(
-                Path(body.path).expanduser(),
-                body.event_id,
-                hub,
-                storage,
-                models_dir,
-                status,
-            ),
-            kwargs={"subfolder": subfolder, "mirror": body.mirror},
-            daemon=True,
-        ).start()
-        return status
+        with starting:  # the check and the new Status are one step, or two POSTs would both start an import
+            if status.running:
+                raise HTTPException(409, "An import is already running")
+            # Strict, and rebuilt per import: if the hub or NAS is down, say so once now, not once per file;
+            # and one that came up since the page opened is picked up.
+            hub = HubClient(settings.hub_url, settings.hub_password, strict=True)
+            storage = open_storage(copyparty_settings, settings.nas_mount, strict=True)
+            status = Status(phase=Phase.scanning)  # set here, not in the thread, so a second POST sees it and gets the 409
+            threading.Thread(
+                target=run_import,
+                args=(Path(body.path).expanduser(), body.event_id, hub, storage, models_dir, status),
+                kwargs={"subfolder": subfolder, "mirror": body.mirror, "reimport": body.reimport},
+                daemon=True,
+            ).start()
+            return status
 
     @api.post("/stop", status_code=202)
     def stop() -> Status:
         """Ask the running import to stop as soon as it can: analysis stops before the next photo,
         uploads still queued are skipped and stay pending (they resume on the next run, or can be
-        dropped on the hub). A GET /status afterwards shows phase=stopped."""
-        if status.phase not in ("scanning", "analyzing", "uploading"):
-            raise HTTPException(409, "No import is running")
-        status.aborted = True
+        dropped on the hub). A GET /status afterwards shows phase=stopped. An import that has already
+        ended is left as it is: asking it to stop is not an error, the click just came too late."""
+        if status.running:
+            status.aborted = True
         return status
 
     @api.get("/status")

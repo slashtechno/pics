@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 
 from pics.analysis.files import PhotoPair, find_pairs
@@ -29,17 +30,39 @@ UPLOAD_ATTEMPTS = 3  # a flaky wifi or NAS hiccup usually clears within a few se
 RETRY_PAUSE_SECONDS = 5  # multiplied by the attempt number: 5 s, then 10 s
 
 
+class Phase(StrEnum):
+    """An import goes idle, then scanning, analyzing and uploading in that order, and ends in exactly one of
+    stopped, done or failed. A new import replaces the whole `Status`, so the ended phases never go back to idle."""
+
+    idle = "idle"
+    scanning = "scanning"
+    analyzing = "analyzing"
+    uploading = "uploading"
+    stopped = "stopped"
+    done = "done"
+    failed = "failed"
+
+
+RUNNING = frozenset({Phase.scanning, Phase.analyzing, Phase.uploading})
+
+
 @dataclass
 class Status:
-    phase: str = "idle"  # idle | scanning | analyzing | uploading | stopped | done | failed
+    phase: Phase = Phase.idle
     event_id: int | None = None
     total: int = 0
     skipped: int = 0  # already imported, in this or another event
+    previously_deleted: int = 0  # of those, photos whose files were purged from the trash earlier (skipped unless `reimport`)
+    decisions_reset: int = 0  # photos brought back with a file their "keep only the other kind" decision had dropped: undecided again
     analyzed: int = 0
     to_upload: int = 0
     uploaded: int = 0
     errors: list[str] = field(default_factory=list)
     aborted: bool = False  # the import page asked to stop; analyzed/uploaded work stays as it stands
+
+    @property
+    def running(self) -> bool:
+        return self.phase in RUNNING
 
 
 @dataclass
@@ -52,6 +75,7 @@ class _Job:
     models_dir: Path
     uploads: "queue.Queue[_Upload | None]"
     status: Status
+    reimport: bool = False  # bring back files that were purged from the trash, instead of skipping them
 
 
 @dataclass
@@ -83,8 +107,9 @@ def run_import(
     subfolder: str = "",
     mirror: bool = False,
     stored_path: Callable[[Path], str | None] | None = None,
+    reimport: bool = False,
 ) -> None:
-    status.phase, status.event_id = "scanning", event_id
+    status.phase, status.event_id = Phase.scanning, event_id
     try:
         event = hub.event(event_id)
         pairs = find_pairs(folder)
@@ -92,19 +117,21 @@ def run_import(
         meta = read_metadata([p for pair in pairs for _, p in pair.files])
         hashes = {p: hash_file(p, storage) for pair in pairs for _, p in pair.files}
         known = hub.known([h[0] for h in hashes.values()])
+        if reimport:  # a hash that is only a record of a deleted photo counts as new; live duplicates still skip
+            known = {h: k for h, k in known.items() if k.photo_id is not None}
 
         def nas_dest(local: Path) -> str:
             """Where this source file goes: the event folder, the chosen sub-folder, the mirrored source folders."""
             return dest_dir(storage.at(event["folder"]), subfolder, folder, local, mirror)
 
         uploads: queue.Queue[_Upload | None] = queue.Queue()
-        job = _Job(hub, storage, stored_path or storage.stored_path, models_dir, uploads, status)
+        job = _Job(hub, storage, stored_path or storage.stored_path, models_dir, uploads, status, reimport)
         uploaders = [
             threading.Thread(target=_upload_worker, args=(uploads, hub, storage, status)) for _ in range(UPLOAD_WORKERS)
         ]
         for t in uploaders:
             t.start()
-        status.phase = "analyzing"
+        status.phase = Phase.analyzing
         for pair in pairs:
             if status.aborted:  # stop scheduling new work; already-uploaded files just stay uploaded
                 break
@@ -115,7 +142,10 @@ def run_import(
                 status.errors.append(f"{pair.stem}: {e}")
                 continue
             if any(seen):
-                _resume_known(pair, seen, hashes, pair_dest, job)
+                if not reimport and any(k and k.purged for k in seen):
+                    status.previously_deleted += 1
+                if any(k and k.photo_id for k in seen):  # a pair whose photo is gone has nothing to resume or join
+                    _resume_known(pair, seen, hashes, pair_dest, job)
                 status.skipped += 1
                 continue
             try:
@@ -126,15 +156,15 @@ def run_import(
             except Exception as e:  # one bad file must not stop the other 499
                 status.errors.append(f"{pair.stem}: {e}")
             status.analyzed += 1
-        status.phase = "uploading"
+        status.phase = Phase.uploading
         for _ in uploaders:
             uploads.put(None)  # one stop signal per worker
         for t in uploaders:
             t.join()
-        status.phase = "stopped" if status.aborted else "done"
+        status.phase = Phase.stopped if status.aborted else Phase.done
     except Exception as e:
         status.errors.append(str(e))
-        status.phase = "failed"
+        status.phase = Phase.failed
         log.exception("import failed")
 
 
@@ -158,7 +188,8 @@ def _resume_known(
             else:
                 job.uploads.put(_Upload(k.file_id, local, hashes[local][1], pair_dest[local], resumed=True))
                 job.status.to_upload += 1
-    fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k]
+    # a file the hub doesn't have, or (when asked) one it had and purged, which then rejoins its photo
+    fresh = [(kind, f) for k, (kind, f) in zip(seen, pair.files, strict=True) if not k or (job.reimport and k.purged)]
     if not fresh:
         return
     try:
@@ -172,8 +203,11 @@ def _resume_known(
             )
             for kind, f in fresh
         ]
-        photo_id = next(k.photo_id for k in seen if k)
-        registered = {reg.sha256: reg for reg in job.hub.add_files(photo_id, files)}
+        photo_id = next(k.photo_id for k in seen if k and k.photo_id)
+        added = job.hub.add_files(photo_id, files, reimport=job.reimport)
+        if any(reg.decision_reset for reg in added):
+            job.status.decisions_reset += 1
+        registered = {reg.sha256: reg for reg in added}
         for f, (_, local) in zip(files, fresh, strict=True):
             if not f.path:
                 job.uploads.put(_Upload(registered[f.sha256].id, local, hashes[local][1], pair_dest[local]))
@@ -225,6 +259,7 @@ def _analyze_one(
             files=files,
             faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in a.faces],
             numbers=a.numbers,
+            reimport=job.reimport,
         ),
         *encode_previews(a.image),
     )

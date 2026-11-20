@@ -5,10 +5,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.trash.plan import trash_path
 from pics.storage import join
 from tests.helpers import db_of, file_state, files_of, first_file, flag_event, ingest, jpeg_bytes, register, store
+
+
+def forget(hub, event_id):
+    """The owner's Forget click: look at the forecast, then confirm what it said."""
+    forecast = hub.get(f"/api/events/{event_id}/pending")
+    counts = {"arrived": forecast.json()["arrived"], "forgotten": forecast.json()["forgotten"]} if forecast.is_success else {"arrived": 0, "forgotten": 0}
+    return hub.delete(f"/api/events/{event_id}/pending", params=counts)
 
 
 def test_camera_rating_seeds_rating_and_duplicates_are_refused(hub, event):
@@ -31,17 +39,17 @@ def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, storag
     )
 
     result = hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()
-    assert result == {"trashed": 1, "restored": 0, "errors": []}
+    assert (result["counts"], result["errors"], result["running"]) == ({"trashed": 1, "restored": 0}, [], False)
     assert hub.get("/api/trash").json()["file_count"] == 1
 
 
 def test_dropping_pending_uploads(hub, event):
     register(hub, event["id"])  # registered, never uploaded: the crashed-and-not-resuming case
-    r = hub.delete(f"/api/events/{event['id']}/pending")
+    r = forget(hub, event["id"])
     assert r.status_code == 200, r.text
-    assert r.json() == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "event_gone": True}
+    assert r.json() == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "reset_decisions": 0, "event_gone": True}
     assert hub.get("/api/events").json() == []  # the now-empty event went too
-    assert hub.delete(f"/api/events/{event['id']}/pending").status_code == 404
+    assert forget(hub, event["id"]).status_code == 404
 
 
 def test_dropping_pending_keeps_photos_that_have_files(hub, event, storage, tmp_path):
@@ -53,8 +61,8 @@ def test_dropping_pending_keeps_photos_that_have_files(hub, event, storage, tmp_
         json=[{"kind": "raw", "name": "late-arrived.NEF", "size": 1, "sha256": "late-arrived"}],
     )
     assert r.status_code == 200, r.text
-    out = hub.delete(f"/api/events/{event['id']}/pending").json()
-    assert out == {"adopted": 0, "dropped_files": 1, "dropped_photos": 0, "event_gone": False}
+    out = forget(hub, event["id"]).json()
+    assert out == {"adopted": 0, "dropped_files": 1, "dropped_photos": 0, "reset_decisions": 0, "event_gone": False}
     names = {f["name"] for f in hub.get(f"/api/events/{event['id']}/photos").json()[0]["files"]}
     assert names == {"DSC_1.jpeg"}  # the photo keeps what arrived
 
@@ -87,10 +95,10 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp
     hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": jpeg_path})
 
     forecast = hub.get(f"/api/events/{event['id']}/pending").json()
-    assert forecast == {"arrived": 1, "forgotten": 0, "doomed": []}  # the RAW is on the NAS: kept
+    assert forecast == {"arrived": 1, "forgotten": 0, "doomed": [], "reset": []}  # the RAW is on the NAS: kept
 
-    out = hub.delete(f"/api/events/{event['id']}/pending").json()
-    assert out == {"adopted": 1, "dropped_files": 0, "dropped_photos": 0, "event_gone": False}
+    out = forget(hub, event["id"]).json()
+    assert out == {"adopted": 1, "dropped_files": 0, "dropped_photos": 0, "reset_decisions": 0, "event_gone": False}
     rawf = next(f for f in files_of(hub, event["id"], pid) if f["kind"] == "raw")
     assert rawf["state"] == "present"  # on the NAS, and now the hub knows it
 
@@ -98,9 +106,9 @@ def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp
 def test_the_forget_names_photos_it_would_delete_entirely(hub, event):
     register(hub, event["id"], stem="GONE", sha="gz")  # nothing ever arrived
     forecast = hub.get(f"/api/events/{event['id']}/pending").json()
-    assert forecast == {"arrived": 0, "forgotten": 2, "doomed": ["GONE"]}
-    out = hub.delete(f"/api/events/{event['id']}/pending").json()
-    assert out == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "event_gone": True}
+    assert forecast == {"arrived": 0, "forgotten": 2, "doomed": ["GONE"], "reset": []}
+    out = forget(hub, event["id"]).json()
+    assert out == {"adopted": 0, "dropped_files": 2, "dropped_photos": 1, "reset_decisions": 0, "event_gone": True}
     assert hub.get(f"/api/events/{event['id']}/pending").status_code == 404  # gone entirely, event with it
 
 
@@ -158,3 +166,54 @@ def test_a_full_path_is_refused_so_an_old_importer_cannot_write_one_back(hub, ev
     fid = files_of(hub, event["id"], pid)[0]["id"]
     for path in ("/photos/ev/DSC_1.jpeg", "../DSC_1.jpeg"):
         assert hub.post(f"/api/ingest/files/{fid}/uploaded", json={"path": path}).status_code == 422
+
+
+def test_forgetting_refuses_a_forecast_that_is_out_of_date(hub, event):
+    register(hub, event["id"])
+    r = hub.delete(f"/api/events/{event['id']}/pending", params={"arrived": 0, "forgotten": 1})  # it said 2
+    assert r.status_code == 409
+    assert forget(hub, event["id"]).status_code == 200
+
+
+def test_a_decision_that_keeps_a_forgotten_file_goes_back_to_undecided(hub, event, storage, tmp_path):
+    """JPEG only, and the JPEG never arrived: left alone the photo would keep nothing and Apply would skip it for good."""
+    pid = register(hub, event["id"], decision="keep_jpeg")
+    files = files_of(hub, event["id"], pid)
+    raw = next(f for f in files if f["kind"] == "raw")
+    path = storage.relative(storage.upload(_one_byte(tmp_path), join(storage.at(event["folder"]), raw["name"])).path)
+    hub.post(f"/api/ingest/files/{raw['id']}/uploaded", json={"path": path})  # the RAW arrived, the JPEG never did
+    forecast = hub.get(f"/api/events/{event['id']}/pending").json()
+    assert (forecast["forgotten"], forecast["reset"], forecast["doomed"]) == (1, ["DSC_1"], [])
+    out = forget(hub, event["id"]).json()
+    assert (out["dropped_files"], out["reset_decisions"]) == (1, 1)
+    assert hub.get(f"/api/events/{event['id']}/photos").json()[0]["decision"] == "undecided"
+
+
+def test_two_same_named_same_sized_files_are_not_both_adopted_onto_one_nas_file(hub, event, storage, tmp_path):
+    register(hub, event["id"], stem="DSC_1", sha="one", kinds=("jpeg",))
+    register(hub, event["id"], stem="DSC_1", sha="two", kinds=("jpeg",))
+    storage.upload(_one_byte(tmp_path), join(storage.at(event["folder"]), "DSC_1.jpeg"))  # one file on the NAS, two rows want it
+    forecast = hub.get(f"/api/events/{event['id']}/pending").json()
+    assert (forecast["arrived"], forecast["forgotten"]) == (1, 1)
+    out = forget(hub, event["id"]).json()
+    assert (out["adopted"], out["dropped_files"]) == (1, 1)  # one row owns the NAS file; the other is forgotten
+    assert len(hub.get(f"/api/events/{event['id']}/photos").json()) == 1
+
+
+def _one_byte(tmp_path):
+    local = tmp_path / "one-byte"
+    local.write_bytes(b".")  # the rows register 1 byte, and size is part of the match
+    return local
+
+
+def test_forgetting_a_photo_that_was_the_picked_cover_clears_the_pick(hub, event, storage, tmp_path, hub_settings):
+    keep = register(hub, event["id"], stem="KEEP", sha="keep", kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, keep)
+    gone = register(hub, event["id"], stem="GONE", sha="gone", kinds=("jpeg",))
+    with db_of(hub_settings) as db:
+        db.get(Event, event["id"]).cover_photo_id = gone  # as if picked before its file went missing
+        db.commit()
+    forget(hub, event["id"])
+    assert hub.get(f"/api/events/{event['id']}").json()["cover_picked"] is False
+    with db_of(hub_settings) as db:
+        assert db.get(Event, event["id"]).cover_photo_id is None

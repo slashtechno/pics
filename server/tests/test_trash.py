@@ -5,6 +5,7 @@ from datetime import datetime
 
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.previews import Previews
+from pics.hub.trash.ops import FileOps
 from pics.hub.trash.purge import purge_cycle
 from tests.helpers import db_of, first_file, register, store
 
@@ -20,5 +21,7 @@ def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, storage, tmp_
 
     sessions = lambda: db_of(hub_settings)  # noqa: E731 - the cycle only calls it as a context manager
     with caplog.at_level(logging.WARNING):
-        purge_cycle(sessions, storage, Previews(hub_settings.data_dir), hub_settings.model_copy(update={"trash_days": 1}))
+        purge_cycle(
+            sessions, storage, Previews(hub_settings.data_dir), hub_settings.model_copy(update={"trash_days": 1}), FileOps(sessions)
+        )
     assert "refusing to delete outside the trash volume" in caplog.text

@@ -34,6 +34,16 @@
 		<ProgressRow label="Uploaded to the NAS" value={status.uploaded ?? 0} max={status.to_upload} />
 	{/if}
 	{#if status.skipped}<p class="text-sm text-muted-foreground">{status.skipped} already imported before, skipped.</p>{/if}
+	{#if status.previously_deleted}
+		<p class="text-sm text-muted-foreground">
+			{status.previously_deleted} of those were deleted from the trash earlier. To bring them back, import again with “Also import files I deleted before” on.
+		</p>
+	{/if}
+	{#if status.decisions_reset}
+		<p class="text-sm text-muted-foreground">
+			{status.decisions_reset} photos came back with a file you had decided to drop, so they are undecided again.
+		</p>
+	{/if}
 
 	{#if status.phase === 'stopped'}
 		<Callout tone="warn">

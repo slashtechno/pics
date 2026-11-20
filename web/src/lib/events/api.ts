@@ -25,8 +25,13 @@ export const newAddress = (id: number) =>
 	newRandomAddressApiEventsEventIdNewAddressPost({ path: { event_id: id }, throwOnError: true });
 export const deleteEvent = (id: number, confirmed: string) =>
 	deleteEventApiEventsEventIdDelete({ path: { event_id: id }, query: { confirmed }, throwOnError: true });
-export const dropPending = (id: number) =>
-	dropPendingUploadsApiEventsEventIdPendingDelete({ path: { event_id: id }, throwOnError: true });
+/** Confirms what the forecast said: the server refuses (409) if the NAS or the event changed since. */
+export const dropPending = (id: number, forecast: PendingForecast) =>
+	dropPendingUploadsApiEventsEventIdPendingDelete({
+		path: { event_id: id },
+		query: { arrived: forecast.arrived, forgotten: forecast.forgotten },
+		throwOnError: true
+	});
 export const listDeletedEvents = () =>
 	listEventsApiEventsGet({ query: { include_deleted: true }, throwOnError: true });
 export const restoreEvent = (id: number) =>

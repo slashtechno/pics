@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pics.config import ImporterSettings
 from pics.importer import app as importer_app
 from pics.importer.hub_client import HubClient
+from pics.importer.pipeline import Phase
 from pics.importer.reindex import reindex
 from tests.conftest import FACE_MODELS as MODELS
 from tests.conftest import OWNER_PW, make_photo, needs_exiftool, needs_face_models
@@ -28,6 +29,31 @@ def test_a_second_start_while_one_is_running_is_refused(live_hub, cp_settings, t
         assert client.post("/api/import/start", json=body).status_code == 409
     finally:
         release.set()
+
+
+def test_simultaneous_starts_begin_exactly_one_import(live_hub, cp_settings, tmp_path, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(importer_app, "run_import", lambda *args, **kwargs: release.wait(10))
+    client = importer_client(live_hub, cp_settings, tmp_path)
+    body = {"path": str(tmp_path), "event_id": 1}
+    codes = []
+    try:
+        threads = [threading.Thread(target=lambda: codes.append(client.post("/api/import/start", json=body).status_code)) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    finally:
+        release.set()
+    assert sorted(codes) == [202] + [409] * 7
+
+
+def test_stopping_an_import_that_already_ended_is_not_an_error(live_hub, cp_settings, tmp_path, monkeypatch):
+    monkeypatch.setattr(importer_app, "run_import", lambda *args, **kwargs: setattr(args[-1], "phase", Phase.done))
+    client = importer_client(live_hub, cp_settings, tmp_path)
+    client.post("/api/import/start", json={"path": str(tmp_path), "event_id": 1})
+    r = client.post("/api/import/stop")
+    assert r.status_code == 202 and r.json()["phase"] == "done" and not r.json()["aborted"]
 
 
 @needs_exiftool

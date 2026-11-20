@@ -40,6 +40,7 @@ def main(argv: list[str] | None = None) -> None:
     reanalyze.add_argument("event", help="the event's id or its exact name")
     reanalyze.add_argument("--stem", action="append", help="also measure this known photo again, e.g. DSC_0001 (repeatable)")
     reanalyze.add_argument("--all", action="store_true", help="measure every known photo again, not just pick up new files")
+    reanalyze.add_argument("--reimport", action="store_true", help="also register files in the folder that were deleted from the trash before")
     snap = command("snapshot-db", _snapshot_db, "write a consistent copy of the hub database, for backups")
     snap.add_argument("dest", type=Path)
     verify = command(
@@ -172,15 +173,19 @@ def _reanalyze(args: argparse.Namespace) -> None:
     hub, storage = _strict_clients(settings, copyparty)
     try:
         event = _pick_event(hub, args.event)
-        result = reanalyze(event["id"], hub, storage, models_dir(), set(args.stem or ()), args.all)
+        result = reanalyze(event["id"], hub, storage, models_dir(), set(args.stem or ()), args.all, args.reimport)
     except (HubError, StorageError) as e:
         raise SystemExit(str(e)) from None
-    if not (result.registered or result.done or result.errors or result.unregistered):
+    if not (result.registered or result.done or result.errors or result.unregistered or result.previously_deleted):
         print("Nothing new. --all measures every photo again; --stem NAME measures one.")
     else:
         print(f"{result.registered} new photos registered, {result.done} measured again, {len(result.errors)} errors")
     for path in result.unregistered:
-        print(f"  not registered, the hub already has this file under another path (delete it if it's a copy): {path}")
+        print(f"  not registered, the hub has this file under another path (delete it if it's a copy) or it was deleted before: {path}")
+    if result.previously_deleted:
+        print(
+            f"  {result.previously_deleted} of these were deleted from the trash before, so the hub skips them. To bring them back, run again with --reimport"
+        )
     for stem in result.unknown_stems:
         print(f"  no photo named {stem} in this event")
     for error in result.errors:

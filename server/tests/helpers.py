@@ -23,7 +23,7 @@ def jpeg_bytes(color=GREY) -> bytes:
     return buf.getvalue()
 
 
-def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=(), faces=(), preview=GREY, sha256s=None, source=None):
+def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=(), faces=(), preview=GREY, sha256s=None, source=None, reimport=False):
     """Post one photo to the hub as the importer would and return the response. `faces` are raw dicts, so a
     test can send a malformed one. Each file's sha256 is `{sha}-{kind}`, unless `sha256s` gives one per kind."""
     photo = PhotoIn(
@@ -39,6 +39,7 @@ def ingest(hub, event_id, stem="DSC_1", sha="a", kinds=("jpeg", "raw"), numbers=
         sharpness=1,
         dhash=0,
         faces=[],
+        reimport=reimport,
         numbers=list(numbers),
         files=[FileIn(kind=k, name=f"{stem}.{k}", size=1, sha256=(sha256s or {}).get(k, f"{sha}-{k}")) for k in kinds],
     ).model_dump(mode="json")
@@ -106,13 +107,13 @@ def first_file(hub, event, kind="jpeg") -> dict:
     return next(f for f in files_of(hub, event["id"]) if f["kind"] == kind)
 
 
-def do_import(card, event_id, live_hub, storage):
+def do_import(card, event_id, live_hub, storage, **options):
     """Import a card through the real importer and hub; fail unless it finished cleanly."""
     from pics.importer.hub_client import HubClient
     from pics.importer.pipeline import Status, run_import
     from tests.conftest import FACE_MODELS, OWNER_PW
 
     status = Status()
-    run_import(card, event_id, HubClient(live_hub, OWNER_PW), storage, FACE_MODELS, status)
+    run_import(card, event_id, HubClient(live_hub, OWNER_PW), storage, FACE_MODELS, status, **options)
     assert status.errors == [] and status.phase == "done", status
     return status

@@ -193,6 +193,14 @@ def search_number(
     return _result(list(photos), settings.secret_key)
 
 
+def _stored_preview(previews: Previews, photo: Photo, size: str) -> bytes:
+    """A preview a guest is sent. While one is being rebuilt or was lost, the owner's route says so with a 404; a guest gets the same, not a 500."""
+    try:
+        return previews.path(photo.id, size).read_bytes()
+    except FileNotFoundError:
+        raise HTTPException(404, "This preview is being rebuilt") from None
+
+
 def _share_source(photo: Photo, variant: str, storage: Storage, previews: Previews, reduced: bool) -> Image.Image:
     """What a stranger gets: the photo's own picture for a download, else the stored large preview, which is also
     all the on-screen view ever uses."""
@@ -201,7 +209,7 @@ def _share_source(photo: Photo, variant: str, storage: Storage, previews: Previe
             return open_best(photo, storage, REDUCED_EDGE if reduced else None)[0]
         except NoSource:
             pass
-    return open_jpeg(previews.path(photo.id, "large").read_bytes(), REDUCED_EDGE)
+    return open_jpeg(_stored_preview(previews, photo, "large"), REDUCED_EDGE)
 
 
 @router.get("/photos/{photo_token}/{variant}", response_class=Response)
@@ -221,7 +229,7 @@ def photo_image(
     photo = public_photo(db, security, ip, settings.secret_key, event, photo_token)
     headers = {"Cache-Control": "private, max-age=3600"}
     if variant == "thumb":
-        return Response(previews.path(photo.id, "thumb").read_bytes(), media_type="image/jpeg", headers=headers)
+        return Response(_stored_preview(previews, photo, "thumb"), media_type="image/jpeg", headers=headers)
     reduced = variant != "download" or event.reduce_downloads
     runtime = effective(db, settings)
     body = render_for_event(

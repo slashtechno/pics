@@ -25,6 +25,7 @@ export const canExport = (p: PhotoOut, o: Pick<ExportOptions, 'raw' | 'jpeg'> = 
 /** A plain link: the browser streams it to disk with the session cookie. One file comes as itself, several as a zip. */
 export const exportUrl = (eventId: number, options: ExportOptions, pick: ExportPick) => {
 	const query = new URLSearchParams(Object.entries(options).map(([key, on]) => [key, String(on)]));
+	// An empty list stays `ids=`, never absent: absent means the whole event, and the server refuses empty.
 	if ('ids' in pick) query.set('ids', pick.ids.join(','));
 	else query.set('min_rating', String(pick.minRating));
 	return `/api/events/${eventId}/export?${query}`;

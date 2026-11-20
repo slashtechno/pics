@@ -25,14 +25,29 @@ def snapshot(data_dir: Path, dest: Path) -> None:
     partial.unlink(missing_ok=True)
     with closing(sqlite3.connect(db_path(data_dir))) as src, closing(sqlite3.connect(partial)) as out:
         src.backup(out)
+    if not is_sound(partial):
+        partial.unlink(missing_ok=True)
+        raise RuntimeError("the snapshot failed its integrity check, so it was not kept")
     partial.rename(dest)
 
 
+def is_sound(path: Path) -> bool:
+    """Whether sqlite can open the file, finds nothing wrong with it, and it holds tables: a zero-byte file is a
+    valid, empty database to sqlite, and no use as a backup."""
+    try:
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+            has_tables = db.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0] > 0
+            return has_tables and db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+    except sqlite3.DatabaseError:
+        return False
+
+
 def daily_backup(data_dir: Path, keep: int, today: date | None = None) -> bool:
-    """Write today's snapshot unless it exists, then drop all but the newest `keep`. True if one was written."""
+    """Write today's snapshot unless a sound one exists (an empty or damaged file is written again), then drop
+    all but the newest `keep`. True if one was written."""
     folder = data_dir / "backups"
     dest = folder / f"pics-{today or date.today()}.db"
-    written = not dest.exists()
+    written = not (dest.exists() and is_sound(dest))
     if written:
         snapshot(data_dir, dest)
     for old in sorted(folder.glob("pics-*.db"))[:-keep]:

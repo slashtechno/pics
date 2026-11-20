@@ -28,6 +28,8 @@
 	import EventPicker from './EventPicker.svelte';
 	import ImportProgress from './ImportProgress.svelte';
 	import { loadRecents, saveRecent } from './recents';
+	import { forget, recall, remember } from '$lib/session';
+	import { CHOICES_KEY, parseChoices } from './choices';
 	import SourcePicker from './SourcePicker.svelte';
 	import StepCard from './StepCard.svelte';
 
@@ -39,6 +41,7 @@
 	let eventId = $state<number | null>(null);
 	let subfolder = $state('');
 	let mirror = $state(false);
+	let reimport = $state(false);
 	let status = $state<Status | null>(null);
 	let error = $state('');
 	let ready = $state(false);
@@ -55,7 +58,10 @@
 				hubUrl = i.hub_url;
 				detected = s;
 				events = e;
-				if (st.phase && st.phase !== 'idle') status = st;
+				if (st.phase && st.phase !== 'idle') {
+					status = st;
+					choicesRestored = true; // an import's own status is the memory; choices are for the next one
+				} else void restoreChoices();
 				ready = true;
 			})
 			.catch((e) => (error ||= errorMessage(e)));
@@ -82,6 +88,29 @@
 		return () => clearInterval(t);
 	});
 
+	// A reload keeps what you chose before pressing Start; once an import runs, the server's status is the memory.
+	let choicesRestored = $state(false); // saving waits for this, or the empty form would overwrite what was remembered
+	async function restoreChoices() {
+		try {
+			const saved = recall(CHOICES_KEY, parseChoices);
+			if (!saved) return;
+			scanned = await scan(saved.path); // silently: a card that is gone is not an error on a page that just opened
+			if (events.some((e) => e.id === saved.eventId && e.folder === saved.eventFolder)) eventId = saved.eventId;
+			subfolder = saved.subfolder;
+			mirror = saved.mirror;
+			reimport = saved.reimport;
+		} catch {
+			// the folder is gone: start from the top
+		} finally {
+			choicesRestored = true;
+		}
+	}
+	$effect(() => {
+		if (!choicesRestored || status) return;
+		if (scanned) remember(CHOICES_KEY, { path: scanned.path, eventId, eventFolder: events.find((e) => e.id === eventId)?.folder ?? null, subfolder, mirror, reimport });
+		else forget(CHOICES_KEY);
+	});
+
 	async function pick(path: string) {
 		error = '';
 		try {
@@ -96,7 +125,8 @@
 		if (!scanned || eventId === null) return;
 		error = '';
 		try {
-			status = await start(scanned.path, eventId, subfolder, mirror);
+			status = await start(scanned.path, eventId, subfolder, mirror, reimport);
+			forget(CHOICES_KEY); // from here the importer's own status is the memory
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -116,6 +146,7 @@
 		eventId = null;
 		subfolder = '';
 		mirror = false;
+		reimport = false;
 		hubEvents().then((e) => (events = e));
 	}
 </script>
@@ -164,6 +195,11 @@
 					bind:checked={mirror}
 					label="Keep the source folder names (optional)"
 					hint="e.g. 100NIKON, inside the sub-folder above"
+				/>
+				<SettingSwitch
+					bind:checked={reimport}
+					label="Also import files I deleted before (optional)"
+					hint="Files you emptied from the trash are skipped otherwise, so a card you re-import doesn’t bring back the rejects"
 				/>
 				<div><Button type="submit" size="lg" disabled={eventId === null}>Start import</Button></div>
 				</form>

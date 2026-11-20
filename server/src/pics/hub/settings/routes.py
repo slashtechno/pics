@@ -41,3 +41,14 @@ def change_settings(
     db.commit()
     watermark.cache_clear()  # the mark is cached per line set: clear it so a change shows up at once
     return effective(db, settings)
+
+
+@router.delete("/settings")
+def reset_settings(db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)) -> RuntimeOut:
+    """Hand every setting back to the deploy-time config: the overrides are the row, so deleting it is the reset."""
+    row = db.get(RuntimeSettings, 1)
+    if row:
+        db.delete(row)
+        db.commit()
+    watermark.cache_clear()
+    return effective(db, settings)

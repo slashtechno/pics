@@ -93,7 +93,7 @@ def test_only_files_on_the_nas_are_offered_for_reanalysis(hub, event, storage, t
     ]
 
     hub.patch(f"/api/photos/{pid}", json={"decision": "reject"})
-    assert hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2}).json()["trashed"] == 2
+    assert hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2}).json()["counts"]["trashed"] == 2
     assert hub.get(present).json() == []  # trashed files are not reanalysed
     assert files_of(hub, event["id"], pid)  # the rows are still there
 

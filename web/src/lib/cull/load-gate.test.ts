@@ -18,6 +18,25 @@ describe('LoadGate', () => {
 		expect(gate.accept(fresh)).toBe(true);
 	});
 
+	test('idle waits for every edit in flight, and is immediate when there is none', async () => {
+		const gate = new LoadGate(() => {});
+		await gate.idle();
+		const first = later();
+		const second = later();
+		const a = gate.edit(() => first.promise);
+		const b = gate.edit(() => second.promise);
+		let idle = false;
+		const waiting = gate.idle().then(() => (idle = true));
+		first.done();
+		await a;
+		await Promise.resolve();
+		expect(idle).toBe(false); // one edit is still out
+		second.done();
+		await b;
+		await waiting;
+		expect(idle).toBe(true);
+	});
+
 	test('a read that overlapped an edit is dropped and re-run once the edit lands', async () => {
 		let reloads = 0;
 		const gate = new LoadGate(() => reloads++);

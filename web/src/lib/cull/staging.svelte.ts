@@ -54,6 +54,11 @@ export class Staging {
 		}
 	}
 
+	/** Staged changes put back after a reload. */
+	restore(changes: [number, boolean][]) {
+		for (const [id, shared] of changes) this.changes.set(id, shared);
+	}
+
 	discard() {
 		this.changes.clear();
 	}

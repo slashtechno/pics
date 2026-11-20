@@ -31,7 +31,9 @@ def may_a_guest_see(photo: Photo) -> bool:
 def public_event(db: Session, security: SecurityLog, ip: str, name: str) -> Event:
     """Resolve the URL's name to an event: its address, or any of its aliases. Both work for anything
     not private; only the home page listing cares about `discoverable`."""
-    event = db.scalar(select(Event).where(Event.address == name)) or db.scalar(_event_by_alias(name))
+    # No address has a comma, but the alias lookup below matches inside a comma-separated column, so a
+    # comma in the URL could otherwise match two aliases at once.
+    event = None if "," in name else db.scalar(select(Event).where(Event.address == name)) or db.scalar(_event_by_alias(name))
     if event and event.is_canary:
         security.record("canary_link", ip, f"address {name[:6]}...")
         raise HTTPException(404, NOT_FOUND)

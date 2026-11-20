@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -6,6 +7,7 @@
 	import { ApiError, errorMessage } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
 	import { notify } from '$lib/toast';
+	import { fileOps } from './ops.svelte';
 	import { emptyTrash, trashSummary, type TrashOut } from './api';
 
 	// `refreshKey` changes when something elsewhere may have moved files into or out of the trash
@@ -13,13 +15,14 @@
 
 	let trash = $state<TrashOut | null>(null);
 	let confirming = $state(false);
-	let busy = $state(false);
 
 	const load = () => trashSummary().then((t) => (trash = t), (e) => notify('error', errorMessage(e)));
 	$effect(() => {
 		void refreshKey;
 		load();
 	});
+	onMount(fileOps.refresh);
+	$effect(() => fileOps.onFinish(load));
 
 	const purgeIn = $derived.by(() => {
 		if (!trash?.purge_after) return null;
@@ -29,21 +32,17 @@
 
 	async function empty() {
 		if (!trash) return;
-		busy = true;
 		try {
-			const r = await emptyTrash(trash.file_count);
+			const count = trash.file_count;
+			await fileOps.start(() => emptyTrash(count));
 			confirming = false;
-			if (r.errors.length) notify('warn', `Deleted ${r.deleted}; ${r.errors.length} couldn't be deleted`, r.errors[0]);
-			else notify('success', `Deleted ${plural(r.deleted, 'file')} for good.`);
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 409) {
-				notify('warn', 'The trash changed since you looked. Check the new numbers and try again.');
-			} else {
+			if (e instanceof ApiError && e.status === 409) notify('warn', e.detail);
+			else {
 				confirming = false;
 				notify('error', errorMessage(e));
 			}
 		} finally {
-			busy = false;
 			await load();
 		}
 	}
@@ -64,7 +63,7 @@
 		{/if}
 	</div>
 	{#if trash?.file_count}
-		<Button size="sm" variant="destructive" onclick={() => (confirming = true)}>Empty trash now…</Button>
+		<Button size="sm" variant="destructive" disabled={fileOps.busy} onclick={() => (confirming = true)}>Empty trash now…</Button>
 	{/if}
 </div>
 
@@ -74,7 +73,7 @@
 	confirmLabel="Delete {trash?.file_count ?? ''} files"
 	busyLabel="Deleting…"
 	destructive
-	{busy}
+	busy={fileOps.busy}
 	onconfirm={empty}
 >
 	{#if trash}

@@ -14,7 +14,7 @@ class Stat(Base):
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
     photo_id: Mapped[int] = mapped_column(
         primary_key=True, default=0
-    )  # no foreign key: a stat outlives its photo harmlessly
+    )  # no foreign key: `forget_photos` (stats/log.py) removes a photo's counters when it goes
     day: Mapped[date] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(primary_key=True)
     label: Mapped[str] = mapped_column(primary_key=True, default="")

@@ -35,19 +35,28 @@ def _bearer_ok(request: Request, settings: HubSettings) -> bool:
     return bool(bearer) and hmac.compare_digest(bearer, settings.password)
 
 
+def _session_value(settings: HubSettings, method: str) -> str:
+    """What a session cookie says: how it was earned, and a fingerprint of the password it was earned under.
+    Changing the password, or turning OIDC off, therefore ends the sessions it vouched for."""
+    fingerprint = hmac.new(settings.secret_key.encode(), settings.password.encode(), "sha256").hexdigest()[:16]
+    return f"{method}:{fingerprint}"
+
+
 def _cookie_ok(request: Request, settings: HubSettings) -> bool:
     try:
-        _signer(settings).loads(request.cookies.get(COOKIE, ""), max_age=SESSION_DAYS * 86400)
-        return True
+        value = _signer(settings).loads(request.cookies.get(COOKIE, ""), max_age=SESSION_DAYS * 86400)
     except BadSignature:
         return False
+    if value == _session_value(settings, "password"):
+        return True
+    return settings.oidc_enabled and value == _session_value(settings, "oidc")
 
 
-def _set_session(response: Response, settings: HubSettings) -> None:
+def _set_session(response: Response, settings: HubSettings, method: str) -> None:
     """The one place the owner cookie is written, by both logins."""
     response.set_cookie(
         COOKIE,
-        _signer(settings).dumps("owner"),
+        _signer(settings).dumps(_session_value(settings, method)),
         max_age=SESSION_DAYS * 86400,
         httponly=True,
         samesite="strict",
@@ -114,7 +123,7 @@ def login(
         security.record("login_failed", request.state.client_ip)
         raise HTTPException(401, "Wrong password")
     _record_login(request, security)
-    _set_session(response, settings)
+    _set_session(response, settings, "password")
     return Me(owner=True)
 
 
@@ -153,7 +162,7 @@ async def oidc_callback(
         raise HTTPException(403, "Not the owner")
     _record_login(request, security)
     response = RedirectResponse("/", status_code=303)
-    _set_session(response, settings)
+    _set_session(response, settings, "oidc")
     return response
 
 

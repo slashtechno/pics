@@ -26,7 +26,7 @@ class FileState(StrEnum):
     pending = "pending"  # importer registered it; upload not finished
     present = "present"  # at `path` on the NAS
     trashed = "trashed"  # at `trash_path` in the trash volume; restorable until purged
-    deleted = "deleted"  # purged from the trash. The row stays so re-importing the files skips it.
+    deleted = "deleted"  # purged from the trash. The row stays while its photo has another file; when the last one is purged the photo goes and `PurgedFile` keeps the hashes.
 
 
 UNRATED_STARS = 3  # what a photo nobody rated counts as when ordering and filtering (web/src/lib/stars.ts says the same)
@@ -77,13 +77,22 @@ class PhotoFile(Base):
     kind: Mapped[str]  # "jpeg" | "raw"
     name: Mapped[str]  # filename as imported
     size: Mapped[int]
-    sha256: Mapped[str] = mapped_column(unique=True)  # the duplicate check: one file, one row, ever
+    sha256: Mapped[str] = mapped_column(unique=True)  # the duplicate check: one file, one row (a purged photo's hashes are in `PurgedFile`)
     state: Mapped[FileState] = mapped_column(default=FileState.pending)
     path: Mapped[str | None]  # copyparty path while present
     trash_path: Mapped[str | None]  # copyparty path while trashed
     trashed_at: Mapped[datetime | None]  # starts the purge countdown
 
     photo: Mapped[Photo] = relationship(back_populates="files")
+
+
+class PurgedFile(Base):
+    """All that is kept of a photo once every one of its files is purged: the hashes, so importing the same
+    files again skips them unless the importer is told to bring them back. See docs/storage.md."""
+
+    __tablename__ = "purged_files"
+
+    sha256: Mapped[str] = mapped_column(primary_key=True)
 
 
 class Face(Base):

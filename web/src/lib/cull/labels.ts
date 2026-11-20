@@ -5,11 +5,11 @@ import type { Decision, PhotoOut } from './api';
 export const DECISIONS: Record<Decision, { label: string; short: string; key: string; dot: string; explain: string }> = {
 	undecided: { label: 'Undecided', short: 'Undecided', key: 'U', dot: 'bg-d-undecided', explain: 'No call yet' },
 	keep_both: {
-		label: 'Keep both',
-		short: 'Both',
+		label: 'Keep all',
+		short: 'All',
 		key: 'B',
 		dot: 'bg-d-keep-both',
-		explain: 'Keeps the JPEG and the RAW'
+		explain: 'Keeps every file the photo has (the JPEG, the RAW, or both)'
 	},
 	keep_jpeg: {
 		label: 'JPEG only',
@@ -30,7 +30,7 @@ export const DECISIONS: Record<Decision, { label: string; short: string; key: st
 		short: 'Reject',
 		key: 'X',
 		dot: 'bg-d-reject',
-		explain: 'Sends both files to the trash'
+		explain: 'Sends every file to the trash'
 	}
 };
 
@@ -43,8 +43,8 @@ export const isKept = (p: PhotoOut) => ['keep_both', 'keep_jpeg', 'keep_raw'].in
  *  haven't rejected — rejecting already unshares, and those aren't candidates for sharing anymore. */
 export const isUnshared = (p: PhotoOut) => !p.shared && p.decision !== 'reject';
 export const isInTrash = (p: PhotoOut) => p.files.some((f) => f.state === 'trashed');
-/** Every file was culled and the trash has since been emptied: only the preview is left. */
-export const isGone = (p: PhotoOut) => p.files.length > 0 && p.files.every((f) => f.state === 'deleted');
+/** Nothing of it is left on the NAS: every file is in the trash or deleted (a photo with every file deleted is removed by the hub, so some are still in the trash). Such a photo is only a record of its decision. */
+export const isCulled = (p: PhotoOut) => p.files.length > 0 && p.files.every((f) => f.state === 'trashed' || f.state === 'deleted');
 
 /** Which files the photo has on the NAS right now. Trashed ones don't count: "In trash" says so already, and
  *  a photo applied as JPEG only should read "JPEG", not still claim a RAW. Null when nothing is left. */
@@ -55,7 +55,7 @@ export function filesLabel(p: PhotoOut): string | null {
 }
 
 export const exposureLabel = (p: PhotoOut) => (p.exposure === 'ok' ? null : p.exposure === 'under' ? 'Dark' : 'Bright');
-export const trashLabel = (p: PhotoOut) => (isGone(p) ? 'Deleted' : isInTrash(p) ? 'In trash' : null);
+export const trashLabel = (p: PhotoOut) => (isInTrash(p) ? 'In trash' : null);
 
 /** Why the server would refuse this decision for this photo, or null if it's allowed. */
 export function refusal(p: PhotoOut, d: Decision): string | null {
@@ -74,23 +74,27 @@ export type FilterId =
 	| 'reject'
 	| 'shared'
 	| 'unshared'
-	| 'bursts';
+	| 'bursts'
+	| 'trash';
 
 export const FILTERS: { id: FilterId; label: string; test: (p: PhotoOut) => boolean }[] = [
 	{ id: 'undecided', label: 'Undecided', test: (p) => p.decision === 'undecided' },
 	{ id: 'flagged', label: 'Flagged exposure', test: (p) => p.exposure !== 'ok' },
 	{ id: 'camera', label: 'Rated in camera', test: (p) => p.camera_rating > 0 },
-	{ id: 'keep_both', label: 'Keep both', test: (p) => p.decision === 'keep_both' },
+	{ id: 'keep_both', label: 'Keep all', test: (p) => p.decision === 'keep_both' },
 	{ id: 'keep_jpeg', label: 'JPEG only', test: (p) => p.decision === 'keep_jpeg' },
 	{ id: 'keep_raw', label: 'RAW only', test: (p) => p.decision === 'keep_raw' },
 	{ id: 'reject', label: 'Rejected', test: (p) => p.decision === 'reject' },
 	{ id: 'shared', label: 'Shared', test: isVisibleToGuests },
 	{ id: 'unshared', label: 'Unshared', test: isUnshared },
-	{ id: 'bursts', label: 'Bursts only', test: (p) => p.burst_size > 1 }
+	{ id: 'bursts', label: 'Bursts only', test: (p) => p.burst_size > 1 },
+	{ id: 'trash', label: 'In trash', test: isInTrash }
 ];
 
-/** The photos that pass any of the chosen filters ("JPEG only" + "Keep both" shows both kinds); none chosen means all. */
+/** The photos that pass any of the chosen filters ("JPEG only" + "Keep all" shows both kinds); none chosen means all.
+ *  Photos with nothing left on the NAS stay out of the grid unless "In trash" is chosen: that is where they are restored from. */
 export function applyFilters(photos: PhotoOut[], ids: readonly FilterId[]): PhotoOut[] {
+	const shown = ids.includes('trash') ? photos : photos.filter((p) => !isCulled(p));
 	const tests = FILTERS.filter((f) => ids.includes(f.id)).map((f) => f.test);
-	return tests.length === 0 ? photos : photos.filter((p) => tests.some((test) => test(p)));
+	return tests.length === 0 ? shown : shown.filter((p) => tests.some((test) => test(p)));
 }

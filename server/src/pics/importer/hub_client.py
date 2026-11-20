@@ -97,10 +97,12 @@ class HubClient:
             )
         self._ok(r)
 
-    def add_files(self, photo_id: int, files: list[FileIn]) -> list[RegisteredFile]:
+    def add_files(self, photo_id: int, files: list[FileIn], reimport: bool = False) -> list[RegisteredFile]:
         """Files a pair gained after its photo was registered. 409 with 'already has its' means the
         conflict is real (the photo already had that kind) and worth reporting, not a benign dup."""
-        r = self._http.post(f"/ingest/photos/{photo_id}/files", json=[f.model_dump() for f in files])
+        r = self._http.post(
+            f"/ingest/photos/{photo_id}/files", params={"reimport": reimport}, json=[f.model_dump() for f in files]
+        )
         if r.status_code == 409:
             raise AlreadyImported if "already imported" in r.text.lower() else HubError(
                 f"the hub refused the new file: {r.text[:160]}"

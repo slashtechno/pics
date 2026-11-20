@@ -13,6 +13,7 @@ export class LoadGate {
 	/** Edits begun so far: a read that saw this number change while it ran may pre-date one, even if it has since landed. */
 	private started = 0;
 	private wanted = false;
+	private idleWaiters: (() => void)[] = [];
 
 	/** `reload` runs the read again; the gate calls it when a dropped read left the list possibly out of date. */
 	constructor(private reload: () => void) {}
@@ -36,6 +37,11 @@ export class LoadGate {
 		return false;
 	}
 
+	/** Resolves once no edit is on its way to the server (at once, if none is). For reads that must see them. */
+	idle(): Promise<void> {
+		return this.inflight === 0 ? Promise.resolve() : new Promise((resolve) => this.idleWaiters.push(resolve));
+	}
+
 	/** Ask for a fresh read after the edits in flight land (the server may have refused part of one). */
 	reloadAfterEdits() {
 		this.wanted = true;
@@ -52,6 +58,7 @@ export class LoadGate {
 			throw e;
 		} finally {
 			this.inflight--;
+			if (this.inflight === 0) for (const resolve of this.idleWaiters.splice(0)) resolve();
 			if (this.wanted && this.inflight === 0) {
 				this.wanted = false;
 				this.reload();

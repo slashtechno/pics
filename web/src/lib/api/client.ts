@@ -26,6 +26,9 @@ for (const c of [hub, importer]) {
 	c.interceptors.error.use((error, response) => new ApiError(response?.status ?? 0, detailOf(error)));
 }
 
+/** The server refused because what you were looking at has changed (apply, empty trash, forget uploads). */
+export const isConflict = (e: unknown) => e instanceof ApiError && e.status === 409;
+
 export function errorMessage(e: unknown): string {
 	return e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e);
 }

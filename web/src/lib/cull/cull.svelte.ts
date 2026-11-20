@@ -8,6 +8,7 @@ import { restoreSteps, snapshotOf, UndoStack, type Restore, type Snapshot } from
 import { step, stepGroup } from './navigation';
 import { Selection } from './selection.svelte';
 import { Staging } from './staging.svelte';
+import { reconcile, type Resume } from './resume';
 import { FILTERS, DECISIONS, applyFilters, hasJpeg, isKept, refusal, type FilterId } from './labels';
 import type { Sort } from '$lib/sort';
 import { guard } from '$lib/guard.svelte';
@@ -86,6 +87,9 @@ export class Cull {
 		this.current?.burst_id == null ? [] : this.photos.filter((p) => p.burst_id === this.current!.burst_id)
 	);
 
+	/** Resolves once every edit has reached the server: a read that must see them waits on this. */
+	settled = () => this.gate.idle();
+
 	/** Stale or edit-overlapping reads are dropped and re-run; every request that changes photos goes through `gate.edit`. */
 	private gate = new LoadGate(() => void this.load());
 	private undos = new UndoStack();
@@ -107,6 +111,39 @@ export class Cull {
 	setSort(sort: Sort) {
 		this.sortOrder = sort;
 		return this.load();
+	}
+
+	/** Where you are, for a reload to put back. Reads every piece of it, so an effect calling this re-runs when any changes. */
+	snapshot(folder: string): Resume {
+		return {
+			folder,
+			filters: [...this.filters],
+			sort: this.sortOrder,
+			cursor: this.cursor,
+			loupe: this.loupe,
+			expanded: [...this.expanded],
+			picked: this.picking ? [...this.selection] : null,
+			staged: [...this.stagedShared]
+		};
+	}
+
+	/** Put a remembered screen back. Call once, after the first `load` (and with `sortOrder` set before it): what was
+	 *  remembered is checked against the photos as they are now, so a photo that went away is simply not restored. */
+	restore(saved: Resume) {
+		const r = reconcile(saved, this.photos);
+		this.filters = r.filters;
+		for (const id of r.expanded) this.expanded.add(id);
+		this.cursor = r.cursor ?? this.cursor;
+		const at = this.current;
+		// The cursor may be on a frame of a collapsed burst: open it so the grid has a tile there.
+		if (at?.burst_id != null && this.filtered.includes(at) && !this.order.includes(at.id)) this.expanded.add(at.burst_id);
+		this.staging.restore(r.staged);
+		this.keepCursorListed();
+		if (r.picked) {
+			this.pick.restore(r.picked);
+			this.pick.keepOnly(this.filtered);
+		}
+		if (r.loupe && this.cursor === r.cursor) this.openLoupe();
 	}
 
 	/** Add the filter to the chosen ones, or drop it if it is already chosen. */
@@ -171,10 +208,14 @@ export class Cull {
 	get stagedShared() {
 		return this.staging.changes;
 	}
-	startPicking = () => this.pick.start();
+	startPicking = () => {
+		if (this.loupe) this.closeLoupe(); // the loupe would hide what's in the set
+		this.pick.start();
+	};
 	pickEntry = (entry: Entry) => this.pick.pickEntry(entry);
 	/** P: pick or unpick the photo under the cursor (entering pick mode if needed). */
 	togglePickCursor() {
+		if (this.loupe) this.closeLoupe(); // picking stays on the wall (see openLoupe)
 		const entry = this.entries.find((e) => entryPhoto(e).id === this.cursor);
 		if (entry) this.pick.pickEntry(entry);
 	}
@@ -213,6 +254,12 @@ export class Cull {
 		this.loupe = true;
 		this.zoom = zoom;
 		this.singleFrame = false;
+	}
+
+	/** Z: zoom the loupe in and out, or open it zoomed from the grid. */
+	toggleZoom() {
+		if (this.loupe) this.zoom = !this.zoom;
+		else this.openLoupe(true);
 	}
 
 	/** F: a burst's current frame alone at fit-to-screen, or back to the comparison. Zoomed in, it first fits. A lone photo is always alone, so there is nothing to toggle. */
@@ -327,14 +374,12 @@ export class Cull {
 	async keepOnlyThis() {
 		const p = this.current;
 		if (!p || this.burst.length < 2) return notify('info', 'K works on bursts: this photo is on its own');
-		const others = this.burst.filter((f) => f.id !== p.id);
-		const undoTo = snapshotOf(this.burst); // one entry for the whole burst, however many requests it took
-		if (!(await this.change([p], { decision: 'keep_both' }, false))) return;
-		if (!(await this.change(others, { decision: 'reject' }, false))) return;
-		this.undos.push({ label: 'Keep only this frame', before: undoTo });
-		notify('success', `Kept ${p.stem}, rejected ${plural(others.length, 'other frame')}`, undefined, {
-			id: 'undo',
-			action: { label: 'Undo', onClick: () => void this.undo() }
+		const frames = this.burst;
+		const others = frames.filter((f) => f.id !== p.id);
+		// One undo entry for the whole burst, and one even if the second request fails: what the first one changed is undoable too.
+		await this.asOneStep('Keep only this frame', frames, async () => {
+			if (!(await this.change([p], { decision: 'keep_both' }, false))) return; // keep_both = every file, so a one-file frame is fine
+			await this.change(others, { decision: 'reject' }, false);
 		});
 	}
 

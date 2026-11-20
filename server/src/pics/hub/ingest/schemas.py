@@ -78,11 +78,13 @@ class PhotoIn(Analysis):
     serial: str
     camera_rating: int
     files: list[FileIn]
+    reimport: bool = False  # bring back files whose earlier copies were purged from the trash; live duplicates still refuse
 
 
 class RegisteredFile(BaseModel):
     id: int
     sha256: str
+    decision_reset: bool = False  # bringing this file back undid the photo's "keep only the other kind", so it is undecided again
 
 
 class Registered(BaseModel):
@@ -109,9 +111,10 @@ class KnownIn(BaseModel):
 
 class KnownFile(BaseModel):
     sha256: str
-    file_id: int
-    photo_id: int  # the photo it belongs to: a file a pair gained later joins it instead of re-registering
+    file_id: int | None  # None: purged together with its whole photo, so only the hash is left
+    photo_id: int | None  # the photo it belongs to: a file a pair gained later joins it instead of re-registering
     uploaded: bool  # False: registered, but the upload never finished; the importer resumes it
+    purged: bool  # deleted from the trash (on purpose, or by the grace running out): skipped unless the import says to bring it back
 
 
 class UploadedIn(BaseModel):

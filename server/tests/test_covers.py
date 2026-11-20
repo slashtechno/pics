@@ -23,34 +23,34 @@ def test_the_cover_is_a_photo_guests_may_see(hub, anon, event, storage, tmp_path
 
     # the newest photo isn't shared, so it isn't the cover: the newest one a guest may see is
     out = hub.get(f"/api/events/{event['id']}").json()
-    assert out["cover_photo_id"] is None and out["cover"] == second
+    assert out["cover_picked"] is False and out["cover"] == second
     assert not _is_red(cover_color())
     refused = hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": newest})
     assert refused.status_code == 422 and "share it first" in refused.json()["detail"]
 
     # picked: that photo, on the dashboard card and on the home page alike
     out = hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": first}).json()
-    assert out["cover_photo_id"] == first and out["cover"] == first
+    assert out["cover_picked"] is True and out["cover"] == first
     assert _is_red(cover_color())
 
     # unsharing it — or rejecting it, singly or in bulk — hands the choice back to the event
     hub.patch(f"/api/photos/{first}", json={"shared": False})
-    assert hub.get(f"/api/events/{event['id']}").json()["cover_photo_id"] is None
+    assert hub.get(f"/api/events/{event['id']}").json()["cover_picked"] is False
     assert not _is_red(cover_color())
     hub.patch(f"/api/photos/{first}", json={"shared": True})
     hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": first})
     hub.patch(f"/api/photos/{first}", json={"decision": "reject"})
-    assert hub.get(f"/api/events/{event['id']}").json()["cover_photo_id"] is None
+    assert hub.get(f"/api/events/{event['id']}").json()["cover_picked"] is False
     hub.patch(f"/api/photos/{first}", json={"decision": "keep_both", "shared": True})
     hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": first})
     hub.post("/api/photos/bulk", json={"photo_ids": [first], "shared": False})
-    assert hub.get(f"/api/events/{event['id']}").json()["cover_photo_id"] is None
+    assert hub.get(f"/api/events/{event['id']}").json()["cover_picked"] is False
 
     # and explicitly: back to the event's own choice
     hub.patch(f"/api/photos/{first}", json={"shared": True})
     hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": first})
     out = hub.patch(f"/api/events/{event['id']}", json={"cover_photo_id": 0}).json()
-    assert out["cover_photo_id"] is None and out["cover"] == second
+    assert out["cover_picked"] is False and out["cover"] == second
 
 
 def test_an_event_with_nothing_to_show_is_not_listed(hub, anon, event, storage, tmp_path):
@@ -60,7 +60,7 @@ def test_an_event_with_nothing_to_show_is_not_listed(hub, anon, event, storage, 
     pid = register(hub, event["id"], stem="ALONE", sha="alone", shared=False)
     store(hub, storage, tmp_path, event, pid)
     out = hub.patch(f"/api/events/{event['id']}", json={"visibility": "discoverable"}).json()
-    assert out["cover"] is None and out["cover_photo_id"] is None
+    assert out["cover"] is None and out["cover_picked"] is False
     assert anon.get("/api/discoverable").json() == []
 
     hub.patch(f"/api/photos/{pid}", json={"shared": True, "decision": "keep_both"})

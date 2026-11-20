@@ -1,32 +1,6 @@
 {
   "components": {
     "schemas": {
-      "ApplyOut": {
-        "properties": {
-          "errors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Errors",
-            "type": "array"
-          },
-          "restored": {
-            "title": "Restored",
-            "type": "integer"
-          },
-          "trashed": {
-            "title": "Trashed",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "trashed",
-          "restored",
-          "errors"
-        ],
-        "title": "ApplyOut",
-        "type": "object"
-      },
       "Body_register_photo_api_ingest_photos_post": {
         "properties": {
           "large": {
@@ -238,32 +212,6 @@
         "title": "Decision",
         "type": "string"
       },
-      "DeletedEventOut": {
-        "properties": {
-          "errors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Errors",
-            "type": "array"
-          },
-          "left": {
-            "title": "Left",
-            "type": "integer"
-          },
-          "moved": {
-            "title": "Moved",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "moved",
-          "left",
-          "errors"
-        ],
-        "title": "DeletedEventOut",
-        "type": "object"
-      },
       "DiscoverableEvent": {
         "description": "One row of the public portfolio at /: the guest pages load it without a token.",
         "properties": {
@@ -323,12 +271,17 @@
           "event_gone": {
             "title": "Event Gone",
             "type": "boolean"
+          },
+          "reset_decisions": {
+            "title": "Reset Decisions",
+            "type": "integer"
           }
         },
         "required": [
           "adopted",
           "dropped_files",
           "dropped_photos",
+          "reset_decisions",
           "event_gone"
         ],
         "title": "DroppedPending",
@@ -345,27 +298,6 @@
           "file_count"
         ],
         "title": "EmptyIn",
-        "type": "object"
-      },
-      "EmptyOut": {
-        "properties": {
-          "deleted": {
-            "title": "Deleted",
-            "type": "integer"
-          },
-          "errors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Errors",
-            "type": "array"
-          }
-        },
-        "required": [
-          "deleted",
-          "errors"
-        ],
-        "title": "EmptyOut",
         "type": "object"
       },
       "EventIn": {
@@ -460,16 +392,9 @@
             ],
             "title": "Cover"
           },
-          "cover_photo_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Photo Id"
+          "cover_picked": {
+            "title": "Cover Picked",
+            "type": "boolean"
           },
           "date": {
             "format": "date",
@@ -550,7 +475,7 @@
           "address",
           "aliases",
           "gallery",
-          "cover_photo_id",
+          "cover_picked",
           "cover",
           "watermark",
           "hidden_mark",
@@ -870,12 +795,30 @@
       "KnownFile": {
         "properties": {
           "file_id": {
-            "title": "File Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
           },
           "photo_id": {
-            "title": "Photo Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Id"
+          },
+          "purged": {
+            "title": "Purged",
+            "type": "boolean"
           },
           "sha256": {
             "title": "Sha256",
@@ -890,7 +833,8 @@
           "sha256",
           "file_id",
           "photo_id",
-          "uploaded"
+          "uploaded",
+          "purged"
         ],
         "title": "KnownFile",
         "type": "object"
@@ -966,6 +910,85 @@
         "title": "Me",
         "type": "object"
       },
+      "OperationOut": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "apply",
+              "empty_trash",
+              "delete_event",
+              "restore_event"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "event_id",
+          "running",
+          "done",
+          "total",
+          "counts",
+          "errors",
+          "failure"
+        ],
+        "title": "OperationOut",
+        "type": "object"
+      },
       "PendingForecast": {
         "description": "What Forget the unfinished uploads will do, asked before doing it. Lookup in the event's own\nfolders first: a \"pending\" file whose bytes did arrive there is adopted as present, never\nforgotten. (A copy still sitting in `_incoming` is the importer's: mid-flight, or swept.)",
         "properties": {
@@ -983,12 +1006,20 @@
           "forgotten": {
             "title": "Forgotten",
             "type": "integer"
+          },
+          "reset": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reset",
+            "type": "array"
           }
         },
         "required": [
           "arrived",
           "forgotten",
-          "doomed"
+          "doomed",
+          "reset"
         ],
         "title": "PendingForecast",
         "type": "object"
@@ -1324,6 +1355,11 @@
       },
       "RegisteredFile": {
         "properties": {
+          "decision_reset": {
+            "default": false,
+            "title": "Decision Reset",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1338,141 +1374,6 @@
           "sha256"
         ],
         "title": "RegisteredFile",
-        "type": "object"
-      },
-      "RestoredEventOut": {
-        "properties": {
-          "address": {
-            "title": "Address",
-            "type": "string"
-          },
-          "aliases": {
-            "title": "Aliases",
-            "type": "string"
-          },
-          "cover": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover"
-          },
-          "cover_photo_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Photo Id"
-          },
-          "date": {
-            "format": "date",
-            "title": "Date",
-            "type": "string"
-          },
-          "deleted": {
-            "title": "Deleted",
-            "type": "boolean"
-          },
-          "errors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Errors",
-            "type": "array"
-          },
-          "folder": {
-            "title": "Folder",
-            "type": "string"
-          },
-          "gallery": {
-            "title": "Gallery",
-            "type": "boolean"
-          },
-          "hidden_mark": {
-            "title": "Hidden Mark",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "notice": {
-            "title": "Notice",
-            "type": "string"
-          },
-          "photo_count": {
-            "title": "Photo Count",
-            "type": "integer"
-          },
-          "reduce_downloads": {
-            "title": "Reduce Downloads",
-            "type": "boolean"
-          },
-          "share_url": {
-            "title": "Share Url",
-            "type": "string"
-          },
-          "shared_count": {
-            "title": "Shared Count",
-            "type": "integer"
-          },
-          "sort": {
-            "enum": [
-              "best",
-              "time"
-            ],
-            "title": "Sort",
-            "type": "string"
-          },
-          "undecided_count": {
-            "title": "Undecided Count",
-            "type": "integer"
-          },
-          "visibility": {
-            "title": "Visibility",
-            "type": "string"
-          },
-          "watermark": {
-            "title": "Watermark",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "date",
-          "folder",
-          "visibility",
-          "address",
-          "aliases",
-          "gallery",
-          "cover_photo_id",
-          "cover",
-          "watermark",
-          "hidden_mark",
-          "reduce_downloads",
-          "notice",
-          "sort",
-          "share_url",
-          "photo_count",
-          "undecided_count",
-          "shared_count",
-          "deleted",
-          "errors"
-        ],
-        "title": "RestoredEventOut",
         "type": "object"
       },
       "RuntimeOut": {
@@ -1962,7 +1863,7 @@
     },
     "/api/events/{event_id}": {
       "delete": {
-        "description": "Delete a whole event gallery: its files move to the trash volume now, restorably, and the\nhourly purge deletes them for good when their grace ends -- that purge also finishes the event\n(rows, previews, share link). The gallery is hidden from everyone starting at the delete.\n`confirmed` must spell the event's name. Safe to re-run after a crash at any step.",
+        "description": "Delete a whole event gallery: its files move to the trash volume now, restorably, and the\nhourly purge deletes them for good when their grace ends -- that purge also finishes the event\n(rows, previews, share link). The gallery is hidden from everyone starting at the delete.\n`confirmed` must spell the event's name. Safe to re-run after a crash at any step. Counts: `moved`, and\n`left` (files that couldn't move; if any, the gallery stays visible so you can retry, and every trashed file's grace starts over).",
         "operationId": "delete_event_api_events__event_id__delete",
         "parameters": [
           {
@@ -1990,7 +1891,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeletedEventOut"
+                  "$ref": "#/components/schemas/OperationOut"
                 }
               }
             },
@@ -2132,7 +2033,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApplyOut"
+                  "$ref": "#/components/schemas/OperationOut"
                 }
               }
             },
@@ -2184,9 +2085,15 @@
             "name": "ids",
             "required": false,
             "schema": {
-              "default": "",
-              "title": "Ids",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ids"
             }
           },
           {
@@ -2315,6 +2222,24 @@
             "required": true,
             "schema": {
               "title": "Event Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arrived",
+            "required": true,
+            "schema": {
+              "title": "Arrived",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "forgotten",
+            "required": true,
+            "schema": {
+              "title": "Forgotten",
               "type": "integer"
             }
           }
@@ -2489,7 +2414,7 @@
     },
     "/api/events/{event_id}/restore": {
       "post": {
-        "description": "Undelete a gallery while its files still wait in the trash: the files its decisions say to\nkeep come back out; rejected photos stay trashed on their own schedule. The gallery stays deleted\nuntil every kept file is back.",
+        "description": "Undelete a gallery while its files still wait in the trash: the files its decisions say to\nkeep come back out; rejected photos stay trashed (their grace started over when the gallery was deleted). The gallery stays deleted\nuntil every kept file is back. Counts: `restored`.",
         "operationId": "restore_event_api_events__event_id__restore_post",
         "parameters": [
           {
@@ -2507,7 +2432,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RestoredEventOut"
+                  "$ref": "#/components/schemas/OperationOut"
                 }
               }
             },
@@ -2581,6 +2506,36 @@
         "summary": "Event Stats",
         "tags": [
           "stats"
+        ]
+      }
+    },
+    "/api/file-ops": {
+      "get": {
+        "description": "The running file operation, else the last one to finish (until the hub restarts). The web polls this.",
+        "operationId": "current_operation_api_file_ops_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OperationOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Current Operation Api File Ops Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Current Operation",
+        "tags": [
+          "trash"
         ]
       }
     },
@@ -2699,7 +2654,7 @@
     },
     "/api/ingest/known": {
       "post": {
-        "description": "Which of these hashes are already imported, in any event. The duplicate check.",
+        "description": "Which of these hashes are already imported, in any event, or were and have since been purged. The duplicate check.",
         "operationId": "known_files_api_ingest_known_post",
         "requestBody": {
           "content": {
@@ -2832,7 +2787,7 @@
     },
     "/api/ingest/photos/{photo_id}/files": {
       "post": {
-        "description": "Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).\nNo faces or analysis: the photo already has them.",
+        "description": "Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).\nNo faces or analysis: the photo already has them. `reimport` brings back a file of this photo that was purged:\nits row is reused. If the photo had decided to keep only the other kind, it is undecided again, or the next\napply would send the file straight back to the trash (reported as `decision_reset`).",
         "operationId": "add_files_api_ingest_photos__photo_id__files_post",
         "parameters": [
           {
@@ -2842,6 +2797,16 @@
             "schema": {
               "title": "Photo Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reimport",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Reimport",
+              "type": "boolean"
             }
           }
         ],
@@ -3164,6 +3129,26 @@
       }
     },
     "/api/settings": {
+      "delete": {
+        "description": "Hand every setting back to the deploy-time config: the overrides are the row, so deleting it is the reset.",
+        "operationId": "reset_settings_api_settings_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reset Settings",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "operationId": "show_settings_api_settings_get",
         "responses": {
@@ -3508,7 +3493,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EmptyOut"
+                  "$ref": "#/components/schemas/OperationOut"
                 }
               }
             },

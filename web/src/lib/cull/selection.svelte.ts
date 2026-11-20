@@ -90,6 +90,13 @@ export class Selection {
 		for (const id of [...this.base]) if (!shown.has(id)) this.base.delete(id);
 	}
 
+	/** Pick mode with this set already in it (a reloaded tab). */
+	restore(ids: number[]) {
+		this.picking = true;
+		for (const id of ids) this.ids.add(id);
+		this.setAnchor(this.view.cursor());
+	}
+
 	stop() {
 		this.picking = false;
 		this.ids.clear();

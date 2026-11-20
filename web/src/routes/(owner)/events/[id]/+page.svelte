@@ -20,6 +20,8 @@
 	import ExportDialog from '$lib/export/ExportDialog.svelte';
 	import { notify } from '$lib/toast';
 	import { ViewerHistory } from '$lib/viewer/history';
+	import { parseResume, resumeKey } from '$lib/cull/resume';
+	import { recall, remember } from '$lib/session';
 
 	const id = Number(page.params.id);
 	const cull = new Cull(id);
@@ -31,7 +33,7 @@
 		try {
 			const e = await getEvent(id);
 			event = e;
-			cull.coverFrom(e.cover, e.cover_photo_id !== null);
+			cull.coverFrom(e.cover, e.cover_picked);
 			cull.defaultSort = e.sort;
 		} catch (e) {
 			error = errorMessage(e);
@@ -44,7 +46,7 @@
 		try {
 			const updated = await updateEvent(id, { cover_photo_id: photoId ?? 0 });
 			event = updated;
-			cull.coverFrom(updated.cover, updated.cover_photo_id !== null);
+			cull.coverFrom(updated.cover, updated.cover_picked);
 			notify('success', photoId === null ? 'Cover back to the event’s own choice' : 'Cover set');
 		} catch (e) {
 			notify('error', 'Could not set the cover', errorMessage(e));
@@ -53,12 +55,26 @@
 	cull.onCover = setCover;
 	cull.onEventEdited = readEvent;
 
+	// A reload or closed tab puts you back where you were: the photo you left off at, filters, an open loupe, a picked set,
+	// staged shares. `ready` holds the saving back until that is done, or the first empty screen would overwrite it.
+	let ready = $state(false);
 	$effect(() => {
 		// Once per event: `load` reads the sort, which must not re-run this (setSort loads for itself).
 		untrack(() => {
-			readEvent();
-			cull.load();
+			const saved = recall(resumeKey(id), parseResume);
+			if (saved?.sort) cull.sortOrder = saved.sort;
+			const read = readEvent();
+			cull.load().then(async () => {
+				await read;
+				if (!cull.loaded) return; // the read failed: saving now would overwrite what was remembered with an empty screen
+				if (saved && saved.folder === event?.folder) cull.restore(saved); // not another event that was given this id later
+				if (cull.loupe) viewerHistory.adopt(); // the reload kept the entry the loupe pushed
+				ready = true;
+			});
 		});
+	});
+	$effect(() => {
+		if (ready && event) remember(resumeKey(id), cull.snapshot(event.folder));
 	});
 
 	// Staged sharing lives only in memory: leaving the page would drop it without a word.

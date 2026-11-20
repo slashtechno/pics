@@ -41,7 +41,7 @@ It is not DRM. Screenshots, crops, rotations and small contrast or saturation ed
 
 ## Owner login
 
-The owner app accepts two ways in. Both write the same signed `pics_session` cookie, checked by `hub/auth.py` on every owner route.
+The owner app accepts two ways in. Both write the same signed `pics_session` cookie, checked by `hub/auth.py` on every owner route. The cookie carries how it was earned and a keyed fingerprint of the password, so changing `HUB_PASSWORD` signs the owner out once (log in again), and turning OIDC off ends its sessions.
 
 | Way | Settings | Notes |
 |---|---|---|
@@ -77,7 +77,7 @@ Limits count per client IP. Behind the Cloudflare tunnel the real address is in 
 
 ## Alerts
 
-Every event below is listed on the Security page. These also push an alert through [Apprise](https://github.com/caronc/apprise/wiki) (Discord, Telegram, email and about 100 more) to the URLs in `HUB_ALERT_URLS`, at most once per kind per 30 minutes. The rules are the `RULES` table in `hub/security/log.py`.
+Every event below is listed on the Security page. These also push an alert through [Apprise](https://github.com/caronc/apprise/wiki) (Discord, Telegram, email and about 100 more) to the URLs in `HUB_ALERT_URLS`, at most once per kind per 30 minutes. The rules are the `RULES` table in `hub/security/log.py`. A rule counts events from every address together, on purpose: a guesser spread over many addresses is what the alert is for (per-address limits are [rate limits](#rate-limits)).
 
 | Alert | When |
 |---|---|
@@ -108,6 +108,6 @@ Blocked twice: `web/static/robots.txt` asks, and a 403 in `hub/security/guards.p
 
 ## Biometric data
 
-Face embeddings of everyone photographed are stored in the hub's database. Some places regulate this (Illinois' BIPA, the EU's GDPR). Keep the database private. Deleting an event hides it everywhere at once, moves its photos to the trash, and removes its faces and previews when the trash empties ([storage.md](storage.md)).
+Face embeddings of everyone photographed are stored in the hub's database. Some places regulate this (Illinois' BIPA, the EU's GDPR). Keep the database private. Purging the last file of a photo from the trash deletes the photo's faces and numbers along with it, and deleting an event hides it everywhere at once, moves its photos to the trash, and removes its faces and previews when the trash empties ([storage.md](storage.md)). What remains is each purged file's hash, which says nothing about who was in it.
 
 A shared photo is served from the importer's preview until its file finishes uploading, then from the stored copy. Sharing doesn't wait for an upload, and a guest never sees more than the file you shared.

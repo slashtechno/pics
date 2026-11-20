@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { errorMessage } from '$lib/api/client';
@@ -12,6 +13,8 @@
 	import EventCard from '$lib/events/EventCard.svelte';
 	import NewEventForm from '$lib/events/NewEventForm.svelte';
 	import { createEvent, listDeletedEvents, listEvents, restoreEvent, type EventOut } from '$lib/events/api';
+	import { fileOps } from '$lib/trash/ops.svelte';
+	import OperationProgress from '$lib/trash/OperationProgress.svelte';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
 
 	let events = $state<EventOut[] | null>(null);
@@ -27,12 +30,13 @@
 	async function restore(id: number) {
 		error = '';
 		try {
-			await restoreEvent(id);
-			load();
+			await fileOps.start(() => restoreEvent(id));
 		} catch (e) {
 			error = errorMessage(e);
 		}
 	}
+	onMount(fileOps.refresh);
+	$effect(() => fileOps.onFinish(load)); // a delete or restore that ended: the lists change
 	$effect(() => {
 		load();
 	});
@@ -44,6 +48,7 @@
 			<Button onclick={() => (creating = true)}><Plus />New event</Button>
 		{/snippet}
 	</PageHeader>
+	<OperationProgress />
 	<TrashSummary />
 	{#if error}<Callout tone="error">{error}</Callout>{/if}
 	{#if events === null && !error}
@@ -57,7 +62,7 @@
 		</EmptyState>
 	{:else if events}
 		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			{#each events as event (event.id)}<EventCard {event} ondeleted={load} />{/each}
+			{#each events as event (event.id)}<EventCard {event} />{/each}
 		</div>
 	{/if}
 	{#if deleted?.length}
@@ -66,8 +71,8 @@
 			<div class="grid gap-2">
 				{#each deleted as event (event.id)}
 					<div class="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-sm">
-						<span class="truncate text-muted-foreground">{event.name} · {event.photo_count} photos — deleted for good when the trash empties</span>
-						<Button variant="outline" size="sm" onclick={() => restore(event.id)}>Restore</Button>
+						<span class="truncate text-muted-foreground">{event.name} · {event.photo_count} photos — files wait in the trash until it empties; Restore brings the kept ones back</span>
+						<Button variant="outline" size="sm" disabled={fileOps.busy} onclick={() => restore(event.id)}>Restore</Button>
 					</div>
 				{/each}
 			</div>

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
 from pics.hub.events.models import Event
-from pics.hub.photos.covers import cover_photo
+from pics.hub.photos.covers import cover
 from pics.hub.photos.models import Decision, Photo
 from pics.hub.photos.order import Sort
 from pics.hub.share.access import visible
@@ -47,7 +47,7 @@ class EventOut(BaseModel):
     address: str
     aliases: str
     gallery: bool
-    cover_photo_id: int | None  # the photo the owner picked; null: the event picks its own
+    cover_picked: bool  # `cover` is the owner's choice; false: the event picked its own newest
     cover: int | None  # the photo showing there now: the pick, else the newest one guests may see
     watermark: bool
     hidden_mark: bool
@@ -68,7 +68,7 @@ def event_out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         ).all()
     )
     shared = db.scalar(select(func.count()).select_from(Photo).where(Photo.event_id == event.id, visible()))
-    cover = cover_photo(db, event)
+    picked = cover(db, event)
     return EventOut(
         id=event.id,
         name=event.name,
@@ -78,8 +78,8 @@ def event_out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         address=event.address,
         aliases=event.aliases,
         gallery=event.gallery,
-        cover_photo_id=event.cover_photo_id,
-        cover=cover.id if cover else None,
+        cover_picked=picked.picked,
+        cover=picked.photo.id if picked.photo else None,
         watermark=event.watermark,
         hidden_mark=event.hidden_mark,
         reduce_downloads=event.reduce_downloads,

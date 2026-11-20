@@ -117,7 +117,7 @@ def _zip(entries: list[Entry]) -> Iterator[bytes]:
 @router.get("/events/{event_id}/export", response_class=StreamingResponse)
 def export(
     min_rating: int = 0,
-    ids: str = "",
+    ids: str | None = None,
     options: ExportOptions = Depends(),
     event: Event = Depends(get_event),
     db: Session = Depends(get_db),
@@ -129,11 +129,14 @@ def export(
     if not (options.raw or options.jpeg):
         raise HTTPException(422, "Choose the RAW, the JPEG or both")
     query = select(Photo).where(Photo.event_id == event.id, Photo.decision != Decision.reject)
-    if ids:
+    if ids is not None:  # absent means the whole event; present but empty must not quietly mean the same
         parts = ids.split(",")
         if len(parts) > MAX_EXPORT_IDS:
             raise HTTPException(422, f"At most {MAX_EXPORT_IDS} ids per export")
-        query = query.where(Photo.id.in_([int(i) for i in parts if re.fullmatch(r"[0-9]{1,18}", i)]))
+        wanted = [int(i) for i in parts if re.fullmatch(r"[0-9]{1,18}", i)]
+        if not wanted:
+            raise HTTPException(422, "Choose at least one photo to export")
+        query = query.where(Photo.id.in_(wanted))
     photos = [
         p
         for p in db.scalars(query.options(selectinload(Photo.files)).order_by(Photo.captured_at))

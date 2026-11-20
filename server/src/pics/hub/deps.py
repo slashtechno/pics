@@ -10,6 +10,7 @@ from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.previews import Previews
 from pics.hub.security.log import SecurityLog
 from pics.hub.stats.log import Stats
+from pics.hub.trash.ops import FileOps
 from pics.storage import Storage
 
 
@@ -27,6 +28,10 @@ def get_previews(request: Request) -> Previews:
 
 def get_sweeper(request: Request) -> PreviewSweeper:
     return request.app.state.sweeper
+
+
+def get_file_ops(request: Request) -> FileOps:
+    return request.app.state.file_ops
 
 
 def get_security_log(request: Request) -> SecurityLog:

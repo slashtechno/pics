@@ -41,6 +41,7 @@ from pics.hub.stats import geo
 from pics.hub.stats.log import Stats
 from pics.hub.stats.routes import router as stats_router
 from pics.hub.trash.galleries import router as galleries_router
+from pics.hub.trash.ops import FileOps
 from pics.hub.trash.purge import start_purger
 from pics.hub.trash.routes import router as trash_router
 from pics.storage import StorageError, open_storage
@@ -101,14 +102,20 @@ def create_app(
     app.state.storage = open_storage(copyparty_settings)
     app.state.previews = Previews(settings.data_dir)
     app.state.sweeper = PreviewSweeper(sessions, app.state.storage, app.state.previews, background=start_background)
+    app.state.file_ops = FileOps(sessions, background=start_background)
     app.state.security = SecurityLog(sessions, settings.alert_urls.split())
-    app.state.security.prune()
     app.state.stats = Stats(sessions)
-    app.state.stats.prune()
     with sessions() as db:
         ensure_canary(db)
     if start_background:
-        start_purger(sessions, app.state.storage, app.state.previews, settings)
+        start_purger(
+            sessions,
+            app.state.storage,
+            app.state.previews,
+            settings,
+            app.state.file_ops,
+            housekeeping=lambda: (app.state.security.prune(), app.state.stats.prune()),
+        )
         app.state.sweeper.sweep()  # startup: also what heals a crash between a file move and its rebuild
         start_backups(sessions, settings.data_dir, settings)
 

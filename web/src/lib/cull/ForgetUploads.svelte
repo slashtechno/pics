@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import { errorMessage } from '$lib/api/client';
+	import { errorMessage, isConflict } from '$lib/api/client';
 	import { plural } from '$lib/format';
 	import { notify } from '$lib/toast';
 	import { dropPending, pendingForecast, type PendingForecast } from '$lib/events/api';
@@ -24,26 +24,34 @@
 	let forecast = $state<PendingForecast | null>(null);
 	let forecastError = $state('');
 
-	$effect(() => {
-		if (!open) return;
+	function check() {
 		forecast = null;
 		forecastError = '';
 		pendingForecast(eventId).then(
 			(f) => (forecast = f),
 			(e) => (forecastError = errorMessage(e))
 		);
+	}
+
+	$effect(() => {
+		if (open) check();
 	});
 
 	async function forget() {
+		if (!forecast) return;
 		busy = true;
 		try {
-			const r = await dropPending(eventId);
+			const r = await dropPending(eventId, forecast);
 			if (r.event_gone) notify('warn', 'Nothing was left in the event; it is gone.');
 			else notify('success', `Forgot ${plural(r.dropped_files, 'unfinished upload')}.`);
+			if (r.reset_decisions) notify('warn', `${plural(r.reset_decisions, 'photo')} went back to undecided: the file its decision kept never arrived.`);
 			await reload();
 			open = false;
 		} catch (e) {
-			notify('error', errorMessage(e));
+			if (isConflict(e)) {
+				notify('warn', 'The uploads changed while you were looking. Check what will happen now.');
+				check(); // show the new forecast instead of closing, so the owner confirms what is true now
+			} else notify('error', errorMessage(e));
 		} finally {
 			busy = false;
 			await refresh();
@@ -70,6 +78,12 @@
 			<p class="font-medium text-destructive">
 				{plural(forecast.doomed.length, 'photo')} would be left with no file at all and go entirely:
 				<span class="font-mono text-xs">{forecast.doomed.join(', ')}</span>
+			</p>
+		{/if}
+		{#if forecast.reset.length}
+			<p class="font-medium">
+				{plural(forecast.reset.length, 'photo')} will go back to undecided, because the file its decision keeps never arrived:
+				<span class="font-mono text-xs">{forecast.reset.join(', ')}</span>
 			</p>
 		{/if}
 		<p>

@@ -126,7 +126,8 @@ def test_export_ids_accept_only_ascii_digits_and_a_bounded_count(hub, event, sto
     pid = register(hub, event["id"], kinds=("jpeg",))
     store(hub, storage, tmp_path, event, pid)
     assert export(hub, event, ids=f"²,{pid}").status_code == 200
-    assert export(hub, event, ids="²").status_code == 404
+    assert export(hub, event, ids="²").status_code == 422  # no valid id is not "everything"
+    assert export(hub, event, ids="").status_code == 422
     assert export(hub, event, ids=",".join(["1"] * 6000)).status_code == 422
 
 

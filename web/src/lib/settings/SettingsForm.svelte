@@ -11,9 +11,10 @@
 	import X from '@lucide/svelte/icons/x';
 	import { plural } from '$lib/format';
 	import { notify } from '$lib/toast';
-	import { saveSettings, type RuntimeSettings } from './api';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { resetSettings, saveSettings, type RuntimeSettings } from './api';
 
-	let { value = $bindable() }: { value: RuntimeSettings } = $props();
+	let { value = $bindable(), onsaved }: { value: RuntimeSettings; /** Called with what the server now has, after a save or a reset. */ onsaved: (server: RuntimeSettings) => void } = $props();
 	let busy = $state(false);
 	const MAX_LINKS = 4; // the watermark stacks them; the server refuses more
 
@@ -23,10 +24,27 @@
 		value.links.splice(i + by, 0, link);
 	}
 
+	let resetting = $state(false);
+
+	async function reset() {
+		busy = true;
+		try {
+			value = await resetSettings();
+			onsaved(value);
+			resetting = false;
+			notify('success', "Back to the hub's config.");
+		} catch (e) {
+			notify('error', errorMessage(e));
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function save() {
 		busy = true;
 		try {
 			value = await saveSettings(value);
+			onsaved(value);
 			notify('success', 'Settings saved.');
 		} catch (e) {
 			notify('error', errorMessage(e));
@@ -87,6 +105,13 @@
 				{/if}
 			</div>
 		</FormField>
-		<div><Button disabled={busy} onclick={save}>{busy ? 'Saving…' : 'Save'}</Button></div>
+		<div class="flex gap-2">
+			<Button disabled={busy} onclick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+			<Button variant="outline" disabled={busy} onclick={() => (resetting = true)}>Use the config again</Button>
+		</div>
 	</Card.Content>
 </Card.Root>
+
+<ConfirmDialog bind:open={resetting} title="Use the hub's config again?" confirmLabel="Reset" destructive {busy} onconfirm={reset}>
+	<p>Every value on this page goes back to what the hub's config says, and your saved changes are forgotten.</p>
+</ConfirmDialog>

@@ -3,7 +3,7 @@
 Every run first registers files in the event's folder the hub has no path for (say, dropped into copyparty).
 They are fetched, analysed with the importer's own pipeline and registered where they already are, with no
 upload and no mounted volume, so this works with any storage backend. A file the hub knows by checksum is
-not registered a second time.
+not registered a second time, and neither is one that was purged from the trash earlier, unless `reimport` says to bring it back.
 
 Then the photos asked for (`stems` or `everything`) are measured again: the picture is fetched, run through the
 same `analyze_photo` the importer uses, and faces, numbers, exposure, sharpness and previews are replaced.
@@ -32,6 +32,7 @@ class Result:
     done: int = 0  # known photos measured again
     errors: list[str] = field(default_factory=list)
     unregistered: list[str] = field(default_factory=list)  # new files the hub already has under another path
+    previously_deleted: int = 0  # photos among those that were purged from the trash earlier: skipped, not duplicates
     unknown_stems: list[str] = field(default_factory=list)
 
 
@@ -42,7 +43,9 @@ def _is_photo(path: str, folder: str) -> bool:
     return Path(parts[-1]).suffix.lower() in JPEG_EXTS | RAW_EXTS
 
 
-def _register_new(event_id: int, folder: str, new: list[str], hub: HubClient, storage: Storage, models_dir: Path) -> Status:
+def _register_new(
+    event_id: int, folder: str, new: list[str], hub: HubClient, storage: Storage, models_dir: Path, reimport: bool
+) -> Status:
     status = Status()
     with tempfile.TemporaryDirectory() as tmp:
         where: dict[Path, str] = {}
@@ -50,7 +53,7 @@ def _register_new(event_id: int, folder: str, new: list[str], hub: HubClient, st
             local = Path(tmp) / path.removeprefix(folder).strip("/")
             storage.download(storage.at(path), local)
             where[local] = path
-        run_import(Path(tmp), event_id, hub, storage, models_dir, status, stored_path=where.get)
+        run_import(Path(tmp), event_id, hub, storage, models_dir, status, stored_path=where.get, reimport=reimport)
     return status
 
 
@@ -61,6 +64,7 @@ def reanalyze(
     models_dir: Path,
     stems: set[str] | None = None,
     everything: bool = False,
+    reimport: bool = False,
     say: Callable[[str], None] = print,
 ) -> Result:
     """`stems` names known photos (without the extension) to measure again; `everything` means all of them."""
@@ -72,8 +76,9 @@ def reanalyze(
     new = [path for path in found if path not in known_paths and _is_photo(path, folder)]
     if new:
         say(f"{len(new)} files in {folder} the hub has no path for: fetching them to look")
-        status = _register_new(event_id, folder, new, hub, storage, models_dir)
+        status = _register_new(event_id, folder, new, hub, storage, models_dir, reimport)
         result.registered, result.errors = status.analyzed, list(status.errors)
+        result.previously_deleted = status.previously_deleted
         now = hub.present_files(event_id)
         stored = {f.path for photo in now for f in photo.files}
         result.unregistered = [path for path in new if path not in stored]

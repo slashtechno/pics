@@ -19,6 +19,11 @@ export class ViewerHistory {
 		}
 	}
 
+	/** The page was reloaded with the viewer open: the entry it pushed is still the current one, so don't push another. */
+	adopt() {
+		this.pushed = true;
+	}
+
 	/** The viewer closed from inside the page. Returns whether an entry was removed. */
 	hide() {
 		if (!this.pushed) return false;

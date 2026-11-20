@@ -1,11 +1,13 @@
 """Events: addresses and aliases, the folder, delete and restore, the sort setting, the notice."""
 
+from datetime import datetime, timedelta
+
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from pics.hub.db import make_engine
 from pics.hub.events.models import Event
-from pics.hub.photos.models import Photo
+from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.previews import Previews
 from pics.hub.trash.purge import forget_finished_galleries, purge, trashed
 from tests.helpers import db_of, files_of, register, store
@@ -33,6 +35,16 @@ def test_event_folder_is_readable_and_unique(hub, event):
     assert event["folder"] == "2026-10-03 Championship  game"
     again = hub.post("/api/events", json={"name": "Championship / game", "date": "2026-10-03"}).json()
     assert again["folder"].endswith(" 2")
+
+
+def test_a_comma_in_a_link_never_matches_an_alias(hub, anon, event):
+    """Aliases are one comma-separated column; "a,b" must not match an event that has aliases a and b."""
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "address": "finals"})
+    hub.patch(f"/api/events/{event['id']}", json={"address": "championship"})  # "finals" and the random one become aliases
+    aliases = hub.get(f"/api/events/{event['id']}").json()["aliases"]
+    assert "," in aliases and anon.get("/api/share/finals").status_code == 200
+    assert anon.get(f"/api/share/{aliases}").status_code == 404
+    assert anon.get("/api/share/,").status_code == 404
 
 
 def test_a_new_random_address_keeps_the_old_one_as_an_alias(hub, anon, event):
@@ -63,7 +75,7 @@ def test_deleting_a_gallery_needs_the_name_and_hides_it_with_grace(hub, event, s
 
     r = hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
     assert r.status_code == 200, r.text
-    assert r.json() == {"moved": 2, "left": 0, "errors": []}
+    assert (r.json()["counts"], r.json()["errors"]) == ({"moved": 2, "left": 0}, [])
     assert storage.list_files(storage.at(event["folder"])) == []  # gone from the photos volume
     assert hub.get("/api/trash").json()["file_count"] == 2  # waiting in the trash, with its grace
     assert preview_dir.exists()  # previews live until the purge finishes the gallery off
@@ -78,7 +90,7 @@ def test_restoring_a_deleted_gallery_brings_its_kept_files_back(hub, event, stor
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
 
     out = hub.post(f"/api/events/{event['id']}/restore").json()
-    assert out["id"] == event["id"]
+    assert out["counts"] == {"restored": 1}
     states = {f["kind"]: f["state"] for f in files_of(hub, event["id"])}
     assert states == {"jpeg": "present", "raw": "trashed"}  # the decision decides what comes back
     assert [e["id"] for e in hub.get("/api/events").json()] == [event["id"]]  # visible again
@@ -113,6 +125,23 @@ def test_deleting_while_still_uploading_is_refused(hub, event):
     register(hub, event["id"])  # never reported uploaded: pending files would be orphaned on the NAS
     r = hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
     assert r.status_code == 409 and "still uploading" in r.json()["detail"]
+
+
+def test_a_gallery_delete_restarts_the_grace_of_files_an_earlier_attempt_trashed(hub, event, storage, tmp_path, hub_settings):
+    """A half-done delete leaves the gallery visible; the purge must not take its early files meanwhile."""
+    early = register(hub, event["id"], stem="EARLY", sha="early", kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, early)
+    later = register(hub, event["id"], stem="LATER", sha="later", kinds=("jpeg",))
+    store(hub, storage, tmp_path, event, later)
+    long_ago = datetime.now() - timedelta(days=30)
+    with db_of(hub_settings) as db:
+        row = db.scalar(select(PhotoFile).where(PhotoFile.photo_id == early))
+        row.state, row.trash_path, row.trashed_at = FileState.trashed, "t/early", long_ago
+        db.commit()
+    hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
+    with db_of(hub_settings) as db:
+        stamps = db.scalars(select(PhotoFile.trashed_at).where(PhotoFile.state == FileState.trashed)).all()
+    assert len(stamps) == 2 and all(t > long_ago + timedelta(days=29) for t in stamps)
 
 
 def test_the_grid_leads_with_your_stars_and_can_be_asked_for_capture_order(hub, event):
@@ -184,7 +213,7 @@ def test_restore_stays_deleted_until_every_kept_file_is_back(hub, event, storage
         f.unlink()  # the trashed copy is gone, so the move back fails
 
     out = hub.post(f"/api/events/{event['id']}/restore").json()
-    assert out["errors"] and out["deleted"] is True
+    assert out["errors"]
     assert hub.get("/api/events").json() == []  # still hidden: nothing came back
     assert [e["id"] for e in hub.get("/api/events", params={"include_deleted": True}).json()] == [event["id"]]
 
@@ -194,7 +223,8 @@ def test_a_clean_restore_reports_no_errors(hub, event, storage, tmp_path):
     store(hub, storage, tmp_path, event, pid)
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
     out = hub.post(f"/api/events/{event['id']}/restore").json()
-    assert out["errors"] == [] and out["deleted"] is False
+    assert out["errors"] == []
+    assert [e["id"] for e in hub.get("/api/events").json()] == [event["id"]]
 
 
 # --- mark_uploaded ---------------------------------------------------------------------------------

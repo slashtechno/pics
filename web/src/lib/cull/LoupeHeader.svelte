@@ -30,7 +30,11 @@
 		</div>
 		<div class="max-sm:hidden"><PhotoBadges photo={p} stagedShared={cull.stagedShared} cover={cull.coverPhotoId === p.id} /></div>
 		{#if isInTrash(p)}
-			<span class="text-xs text-muted-foreground max-sm:hidden">In trash: restore by changing its decision and applying</span>
+			<span class="flex items-center gap-2 text-xs text-muted-foreground max-sm:hidden">
+				{filesLabel(p) ? 'A file is in the trash.' : 'In the trash.'}
+				<Button variant="outline" size="sm" onclick={() => cull.decide('keep_both')}>Restore</Button>
+				Brings every file back once you apply in Free up space{p.decision === 'reject' ? ', unshared' : ''}.
+			</span>
 		{/if}
 	</div>
 	<div class="flex shrink-0 items-center gap-1">

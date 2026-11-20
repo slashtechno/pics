@@ -127,6 +127,16 @@ def test_login_cookie_works_per_site_samesite(hub_settings, cp_settings):
     assert "httponly" in cookie and "samesite=strict" in cookie and "secure" not in cookie
 
 
+def test_a_password_change_ends_the_sessions_it_vouched_for(hub_settings, cp_settings):
+    client = TestClient(create_app(hub_settings, cp_settings, start_background=False))
+    client.post("/api/auth/login", json={"password": OWNER_PW})
+    assert client.get("/api/events").status_code == 200
+    changed = hub_settings.model_copy(update={"password": "a-different-owner-password"})
+    after = TestClient(create_app(changed, cp_settings, start_background=False))
+    after.cookies.update(client.cookies)  # the old cookie, sent to the hub with the new password
+    assert after.get("/api/events").status_code == 401
+
+
 def test_ai_crawlers_are_refused_and_not_just_robots_txted(hub):
     # robots.txt is a politeness signal; this is enforcement: same list, refused on every route
     for ua in ("GPTBot", "claudebot/1.0", "Mozilla/5.0 (compatible; Bytespider; spider@bytedance.com)"):

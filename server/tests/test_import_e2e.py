@@ -56,7 +56,7 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
         owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1, "restore_count": 0}).status_code == 409
     )
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2, "restore_count": 0}).json()
-    assert result == {"trashed": 2, "restored": 0, "errors": []}
+    assert (result["counts"], result["errors"]) == ({"trashed": 2, "restored": 0}, [])
     names = {f.name for f in storage.list_files(storage.at(event["folder"]))}
     assert "DSC_0001.NEF" not in names and "DSC_0001.JPG" in names
     trash_folder = storage.at_trash(event["folder"])
@@ -65,16 +65,23 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
     # Change of mind: back from the trash
     owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_both"})
     result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 0, "restore_count": 1}).json()
-    assert result["restored"] == 1
+    assert result["counts"]["restored"] == 1
     assert "DSC_0001.NEF" in {f.name for f in storage.list_files(storage.at(event["folder"]))}
 
     # Empty the trash: the dark frame goes for good; it must not come back on a re-import
     trash = owner.get("/api/trash").json()
     assert trash["file_count"] == 1 and trash["grace_days"] == 14
     assert owner.post("/api/trash/empty", json={"file_count": 5}).status_code == 409
-    assert owner.post("/api/trash/empty", json={"file_count": 1}).json() == {"deleted": 1, "errors": []}
+    assert owner.post("/api/trash/empty", json={"file_count": 1}).json()["counts"] == {"deleted": 1}
     assert storage.list_files(trash_folder) == []
-    assert do_import(card, event["id"], live_hub, storage).skipped == 6
+    skipped = do_import(card, event["id"], live_hub, storage)
+    assert (skipped.skipped, skipped.previously_deleted) == (6, 1)  # the dark frame is told apart from the plain duplicates
+    assert "DSC_0004" not in by_stem(owner, event["id"])  # its photo went when its last file did
+
+    # ...unless the import is told to bring deleted files back: then only that one is new
+    back = do_import(card, event["id"], live_hub, storage, reimport=True)
+    assert (back.analyzed, back.skipped, back.uploaded) == (1, 5, 1)
+    assert by_stem(owner, event["id"])["DSC_0004"]["decision"] == "undecided"
 
     # A stranger finds themselves by selfie and downloads, but only once the photo is shared
     owner.patch(f"/api/events/{event['id']}", json={"visibility": "link"})
@@ -101,7 +108,7 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
 
     # RAW only: the JPEG goes to the trash and strangers get the JPEG embedded in the RAW
     owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_raw"})
-    assert owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()["trashed"] == 1
+    assert owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()["counts"]["trashed"] == 1
     r = stranger.get(photo_url)
     assert r.status_code == 200, r.text
     img = Image.open(io.BytesIO(r.content))
