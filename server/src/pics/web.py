@@ -12,7 +12,7 @@ BUILD_DIR = WEB_DIR / "build"
 
 
 def ensure_built() -> None:
-    """In a source checkout, rebuild when anything under web/src is newer than the build.
+    """In a source checkout, rebuild when a source, static file, API schema or config file is newer than the build.
 
     The Docker image ships a prebuilt web/build and no web/src, so this is a no-op there.
     """
@@ -21,7 +21,9 @@ def ensure_built() -> None:
         return
     index = BUILD_DIR / "index.html"
     built_at = index.stat().st_mtime if index.exists() else 0
-    if built_at and all(p.stat().st_mtime <= built_at for p in src.rglob("*") if p.is_file()):
+    inputs = [p for folder in ("src", "static", "openapi") for p in (WEB_DIR / folder).rglob("*")]
+    inputs += WEB_DIR.glob("[!.]*")  # package.json, bun.lock, vite.config.ts, ...
+    if built_at and all(p.stat().st_mtime <= built_at for p in inputs if p.is_file()):
         return
     bun = shutil.which("bun")
     if not bun:

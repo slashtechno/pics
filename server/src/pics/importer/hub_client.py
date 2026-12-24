@@ -35,9 +35,15 @@ class HubClient:
             self.url = first_reachable(url.split(), strict=strict)
         except Unreachable as e:
             raise HubError(f"can't reach the hub at any of: {e}") from e
-        self._http = httpx.Client(
-            base_url=self.url + "/api", headers={"Authorization": f"Bearer {password}"}, timeout=HUB_TIMEOUT_SECONDS
-        )
+        # Bytes, because httpx encodes a str header as ASCII and the password may hold any character
+        auth = {"Authorization": f"Bearer {password}".encode()}
+        self._http = httpx.Client(base_url=self.url + "/api", headers=auth, timeout=HUB_TIMEOUT_SECONDS)
+
+    def _send(self, method: str, path: str, **kwargs) -> httpx.Response:
+        try:
+            return self._http.request(method, path, **kwargs)
+        except httpx.TransportError as e:
+            raise HubError(f"can't reach the hub at {self.url}: {e}") from e
 
     def _ok(self, r: httpx.Response) -> httpx.Response:
         if r.status_code == 401:
@@ -49,25 +55,26 @@ class HubClient:
             raise HubError(f"hub: {r.request.method} {r.request.url.path} {r.status_code} {r.text[:200]}")
         return r
 
-    def events(self) -> list[dict]:
-        return self._ok(self._http.get("/events")).json()
+    def events(self, include_deleted: bool = False) -> list[dict]:
+        return self._ok(self._send("GET", "/events", params={"include_deleted": include_deleted})).json()
 
     def event(self, event_id: int) -> dict:
-        return self._ok(self._http.get(f"/events/{event_id}")).json()
+        return self._ok(self._send("GET", f"/events/{event_id}")).json()
 
     def create_event(self, name: str, date: str, folder: str | None = None) -> dict:
-        return self._ok(self._http.post("/events", json={"name": name, "date": date, "folder": folder})).json()
+        return self._ok(self._send("POST", "/events", json={"name": name, "date": date, "folder": folder})).json()
 
     def known(self, hashes: list[str]) -> dict[str, KnownFile]:
         known: dict[str, KnownFile] = {}
         for i in range(0, len(hashes), KNOWN_BATCH):
             body = KnownIn(sha256=hashes[i : i + KNOWN_BATCH]).model_dump()
-            for row in self._ok(self._http.post("/ingest/known", json=body)).json():
+            for row in self._ok(self._send("POST", "/ingest/known", json=body)).json():
                 known[row["sha256"]] = KnownFile.model_validate(row)
         return known
 
     def register(self, photo: PhotoIn, thumb: bytes, large: bytes) -> Registered:
-        r = self._http.post(
+        r = self._send(
+            "POST",
             "/ingest/photos",
             data={"meta": photo.model_dump_json()},
             files={"thumb": ("thumb.jpg", thumb, "image/jpeg"), "large": ("large.jpg", large, "image/jpeg")},
@@ -77,11 +84,12 @@ class HubClient:
         return Registered.model_validate(self._ok(r).json())
 
     def present_files(self, event_id: int) -> list[PresentPhoto]:
-        return [PresentPhoto.model_validate(x) for x in self._ok(self._http.get(f"/ingest/events/{event_id}/present")).json()]
+        return [PresentPhoto.model_validate(x) for x in self._ok(self._send("GET", f"/ingest/events/{event_id}/present")).json()]
 
     def replace_analysis(self, photo_id: int, analysis: Analysis, thumb: bytes, large: bytes) -> None:
         self._ok(
-            self._http.put(
+            self._send(
+                "PUT",
                 f"/ingest/photos/{photo_id}/analysis",
                 data={"meta": analysis.model_dump_json()},
                 files={"thumb": ("thumb.jpg", thumb, "image/jpeg"), "large": ("large.jpg", large, "image/jpeg")},
@@ -89,7 +97,7 @@ class HubClient:
         )
 
     def mark_uploaded(self, file_id: int, path: str) -> None:
-        r = self._http.post(f"/ingest/files/{file_id}/uploaded", json=UploadedIn(path=path).model_dump())
+        r = self._send("POST", f"/ingest/files/{file_id}/uploaded", json=UploadedIn(path=path).model_dump())
         if r.status_code == 404:
             raise HubError(
                 f"the hub no longer knows this file (dropped while it uploaded?) — its copy on the NAS "
@@ -100,7 +108,8 @@ class HubClient:
     def add_files(self, photo_id: int, files: list[FileIn], reimport: bool = False) -> list[RegisteredFile]:
         """Files a pair gained after its photo was registered. 409 with 'already has its' means the
         conflict is real (the photo already had that kind) and worth reporting, not a benign dup."""
-        r = self._http.post(
+        r = self._send(
+            "POST",
             f"/ingest/photos/{photo_id}/files", params={"reimport": reimport}, json=[f.model_dump() for f in files]
         )
         if r.status_code == 409:

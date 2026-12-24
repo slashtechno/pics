@@ -1,6 +1,6 @@
 """The copyparty backend: a thin client for its HTTP API.
 
-On the photos volume the service account has rwm but no d. Copyparty then refuses deletes, renames
+On the photos volume the pics account has rwm but no d. Copyparty then refuses deletes, renames
 instead of overwriting on upload, and refuses to move onto an existing file. Only the separate trash
 volume allows delete. See docs/storage.md.
 """
@@ -71,7 +71,7 @@ class Copyparty(Storage):
         self._check(r)
         return [StoredFile(unquote(f["href"]), f["sz"], f.get("ts", 0)) for f in r.json()["files"]]
 
-    def walk(self, folder: str, depth: int = 6) -> Iterator[tuple[str, int]]:
+    def walk(self, folder: str) -> Iterator[tuple[str, int]]:
         """Copyparty's ls answers with `dirs` (each `href` ends in /) and `files`, so recursion needs both."""
         r = self._ls(folder)
         if r.status_code == 404:
@@ -80,9 +80,8 @@ class Copyparty(Storage):
         body = r.json()
         for f in body.get("files", ()):
             yield join(folder, unquote(f["href"])), f["sz"]
-        if depth > 0:
-            for d in body.get("dirs", ()):
-                yield from self.walk(join(folder, unquote(d["href"]).rstrip("/")), depth - 1)
+        for d in body.get("dirs", ()):
+            yield from self.walk(join(folder, unquote(d["href"]).rstrip("/")))
 
     def can_list(self, folder: str) -> bool:
         """Copyparty hides what an account may not see, so a wrong password looks like a missing folder."""

@@ -1,13 +1,14 @@
 """The import page's API. Runs on the machine with the photos and binds to localhost only."""
 
 import logging
+import os
 import sys
 import threading
 from datetime import date
 from pathlib import Path
 
-import httpx
 from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -77,6 +78,16 @@ def memory_cards() -> list[Source]:
     return [Source(path=str(r / "DCIM"), label=r.name or str(r)) for r in roots if (r / "DCIM").is_dir()]
 
 
+def _open_folder(path: str) -> Path:
+    """The folder, or an answer saying why not. Opening it here matters: a folder search skips what it may not read,
+    so a locked card would look empty."""
+    folder = Path(path).expanduser()
+    if not folder.is_dir():
+        raise HTTPException(404, f"No folder at {folder}")
+    with os.scandir(folder):
+        return folder
+
+
 def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings, models_dir: Path) -> FastAPI:
     hub = HubClient(settings.hub_url, settings.hub_password)
     storage = open_storage(copyparty_settings, settings.nas_mount)
@@ -94,11 +105,8 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
 
     @api.get("/browse")
     def browse(path: str = "") -> BrowseOut:
-        """Directories of one folder, for the picker. Empty: the home folder. The app binds to
-        localhost only, so this stays on the machine with the photos; no other guard needed."""
-        folder = Path(path).expanduser() if path else Path.home()
-        if not folder.is_dir():
-            raise HTTPException(404, f"No folder at {folder}")
+        """Directories of one folder, for the picker. Empty: the home folder."""
+        folder = _open_folder(path or "~")
         dirs = sorted(
             (d for d in folder.iterdir() if d.is_dir() and not d.name.startswith(".")),
             key=lambda d: d.name.lower(),
@@ -111,9 +119,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
 
     @api.post("/scan")
     def scan(body: ScanIn) -> ScanOut:
-        folder = Path(body.path).expanduser()
-        if not folder.is_dir():
-            raise HTTPException(404, f"No folder at {folder}")
+        folder = _open_folder(body.path)
         files = [p for pair in find_pairs(folder) for _, p in pair.files]
         return ScanOut(
             path=str(folder),
@@ -133,6 +139,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
     @api.post("/start", status_code=202)
     def start(body: StartIn) -> Status:
         nonlocal status, hub, storage
+        folder = _open_folder(body.path)  # the card may have been taken out since the scan
         try:
             subfolder = safe_dir(body.subfolder)
         except ValueError as e:
@@ -147,7 +154,7 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
             status = Status(phase=Phase.scanning)  # set here, not in the thread, so a second POST sees it and gets the 409
             threading.Thread(
                 target=run_import,
-                args=(Path(body.path).expanduser(), body.event_id, hub, storage, models_dir, status),
+                args=(folder, body.event_id, hub, storage, models_dir, status),
                 kwargs={"subfolder": subfolder, "mirror": body.mirror, "reimport": body.reimport},
                 daemon=True,
             ).start()
@@ -168,6 +175,9 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
         return status
 
     app = FastAPI(title=f"{APP_NAME} importer")
+    # There is no login, and binding to localhost alone doesn't keep websites out: one can point its own name at
+    # 127.0.0.1 (DNS rebinding) and read these answers. Its requests still carry that name.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     log = logging.getLogger("uvicorn.error")  # so the reason also shows in the terminal, not just on the page
 
@@ -178,11 +188,9 @@ def create_app(settings: ImporterSettings, copyparty_settings: CopypartySettings
     app.add_exception_handler(HubError, refused)
     app.add_exception_handler(StorageError, refused)
 
-    @app.exception_handler(httpx.TransportError)
-    def hub_unreachable(_, e: httpx.TransportError):
-        message = f"Can't reach the hub at {settings.hub_url}: {e}"
-        log.warning("%s", message)
-        return JSONResponse({"detail": message}, status_code=502)
+    @app.exception_handler(PermissionError)
+    def unreadable(_, e: PermissionError):
+        return JSONResponse({"detail": f"This computer won't let pics read {e.filename}"}, status_code=403)
 
     app.include_router(api)
     mount_spa(app)

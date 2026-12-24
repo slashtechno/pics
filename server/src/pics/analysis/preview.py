@@ -12,6 +12,8 @@ from pics.analysis.metadata import Metadata, extract_embedded_jpeg, read_metadat
 
 LARGE_EDGE = 1920  # cull view and face/OCR input
 THUMB_EDGE = 400
+LARGE_QUALITY = 82
+THUMB_QUALITY = 78  # the grid loads hundreds of these at once
 
 # PIL's decompression-bomb guard is aimed at untrusted uploads; these decodes are the owner's own files,
 # and a stitched panorama can run to hundreds of Mpx, so the ceiling is raised here.
@@ -106,19 +108,13 @@ _ORIENTATION = {
 }
 
 
-DEFAULT_QUALITY = 82  # the large preview; the importer's thumbnail uses a lower one (photo.THUMB_QUALITY)
-
-
-def encode_jpeg(img: Image.Image, edge: int | None = None, quality: int = DEFAULT_QUALITY) -> bytes:
+def encode_jpeg(img: Image.Image, edge: int | None = None, quality: int = LARGE_QUALITY) -> bytes:
     if edge:
         img = img.copy()
         img.thumbnail((edge, edge), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=quality, optimize=True)
     return buf.getvalue()
-
-
-THUMB_QUALITY = 78  # grid thumbnails are small and numerous; the large preview uses DEFAULT_QUALITY
 
 
 def encode_previews(img: Image.Image) -> tuple[bytes, bytes]:

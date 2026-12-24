@@ -15,6 +15,7 @@ dependencies = [
     "httpx>=0.28.1",
     "insightface>=2.0",
     "itsdangerous>=2.2.0",
+    "joserfc>=1.8.0",
     "linkify-it-py>=2.2.0",
     "markdown-it-py>=4.2.0",
     "nh3>=0.3.7",
@@ -41,7 +42,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "copyparty>=1.20.26",
+    "copyparty==1.20.26",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
 ]
@@ -61,4 +62,4 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["B008", "E501"]  # B008: FastAPI's Depends() default idiom. E501: the formatter owns line length.
+ignore = ["B008", "E501"]  # B008: FastAPI's Depends() default idiom. E501: long lines are allowed; line-length only wraps imports.

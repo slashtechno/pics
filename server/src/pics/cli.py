@@ -1,11 +1,21 @@
 """The `pics` command line: one subparser per command, each naming the function that runs it."""
 
 import argparse
+import shutil
 import sys
+import tomllib
 import webbrowser
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from pics.config import APP_NAME, CONFIG_FILE, create_config_file, models_dir, warn_if_config_is_readable_by_others
+from pics.config import (
+    ALL_SETTINGS,
+    APP_NAME,
+    CONFIG_FILE,
+    create_config_file,
+    models_dir,
+    warn_if_config_is_readable_by_others,
+)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -56,20 +66,58 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _settings(*loaders):
-    """Each settings object, or a one-line exit naming what is missing instead of a pydantic traceback."""
+    """Each settings object, or an exit that names every bad setting and why, instead of a pydantic traceback."""
     from pydantic import ValidationError
+    from pydantic_settings import SettingsError
+
+    loaded, problems = [], []
+    for load in loaders:
+        try:
+            loaded.append(load())
+        except tomllib.TOMLDecodeError as e:
+            raise SystemExit(f"{CONFIG_FILE} isn't valid TOML: {e}") from None
+        except SettingsError as e:  # a list setting whose environment variable isn't JSON
+            problems.append(str(e))
+        except ValidationError as e:
+            problems += _problems(e)
+    if problems:
+        lines = "\n".join(f"  {p}" for p in problems)
+        raise SystemExit(f"Missing or invalid settings:\n{lines}\nThe settings file is {CONFIG_FILE}")
+    return loaded
+
+
+def _problems(e) -> list[str]:
+    """One line per error of a settings class, e.g. "HUB_PASSWORD ([hub] password): Field required"."""
+    cls = next(c for c in ALL_SETTINGS if c.__name__ == e.title)
+    prefix, table = cls.model_config["env_prefix"], cls.model_config["toml_table_header"][0]
+    out = []
+    for err in e.errors():
+        reason = err["msg"].removeprefix("Value error, ")
+        if err["loc"]:
+            field, key = str(err["loc"][0]), ".".join(map(str, err["loc"]))
+            out.append(f"{prefix}{field.upper()} ([{table}] {key}): {reason}")
+        else:  # about several fields together: the message names them
+            out.append(f"[{table}]: {reason}")
+    return out
+
+
+def _require_exiftool() -> None:
+    from pics.analysis.metadata import EXIFTOOL_MISSING
+
+    if not shutil.which("exiftool"):
+        raise SystemExit(EXIFTOOL_MISSING)
+
+
+@contextmanager
+def _exit_on_refusal():
+    """The hub's and the storage's own errors are written to be read; a traceback would bury them."""
+    from pics.importer.hub_client import HubError
+    from pics.storage import StorageError
 
     try:
-        return [load() for load in loaders]
-    except ValidationError as e:
-        # Model-level errors have no field location; their own message is the whole answer.
-        problems = [
-            (".".join(str(p) for p in err["loc"]) or err["msg"].removeprefix("Value error, ")).rstrip(".")
-            for err in e.errors()
-        ]
-        raise SystemExit(
-            f"Missing or invalid settings: {', '.join(problems)}. Run `pics config` to find the settings file."
-        ) from None
+        yield
+    except (HubError, StorageError) as e:
+        raise SystemExit(str(e)) from None
 
 
 def _check(args: argparse.Namespace) -> None:
@@ -94,8 +142,8 @@ def _run_hub(args: argparse.Namespace) -> None:
     from pics.hub.app import create_app, create_guest_app
     from pics.web import ensure_built
 
-    ensure_built()
     settings, copyparty = _settings(hub_settings, copyparty_settings)
+    ensure_built()
     app = create_app(settings, copyparty)
     # The guest surface runs alongside on its own port: point a tunnel there and no proxy path rules
     # are needed — it has no owner routes to protect.
@@ -120,26 +168,31 @@ def _run_importer(args: argparse.Namespace) -> None:
     from pics.importer.app import create_app
     from pics.web import ensure_built
 
+    settings, copyparty = _settings(importer_settings, copyparty_settings)
+    _require_exiftool()
     ensure_built()
-    settings = importer_settings()
     url = f"http://127.0.0.1:{settings.port}/import"
-    print(f"Import page: {url}")
-    webbrowser.open(url)
-    uvicorn.run(create_app(settings, copyparty_settings(), models_dir()), host="127.0.0.1", port=settings.port)
+
+    class Server(uvicorn.Server):
+        async def startup(self, sockets=None) -> None:
+            await super().startup(sockets)
+            print(f"Import page: {url}")
+            webbrowser.open(url)  # only now: before the port answers, the tab would show "connection refused"
+
+    app = create_app(settings, copyparty, models_dir())
+    with suppress(KeyboardInterrupt):  # Ctrl-C is how it is stopped
+        Server(uvicorn.Config(app, host="127.0.0.1", port=settings.port)).run()
 
 
 def _strict_clients(settings, copyparty):
-    """The hub client and storage for a command run by hand. Strict: an unreachable hub or NAS stops the command with a message, not once per file."""
-    from pics.importer.hub_client import HubClient, HubError
-    from pics.storage import StorageError, open_storage
+    """The hub client and storage for a command run by hand. Strict: an unreachable hub or NAS stops the command, not each file."""
+    from pics.importer.hub_client import HubClient
+    from pics.storage import open_storage
 
-    try:
-        return (
-            HubClient(settings.hub_url, settings.hub_password, strict=True),
-            open_storage(copyparty, settings.nas_mount, strict=True),
-        )
-    except (HubError, StorageError) as e:
-        raise SystemExit(str(e)) from None
+    return (
+        HubClient(settings.hub_url, settings.hub_password, strict=True),
+        open_storage(copyparty, settings.nas_mount, strict=True),
+    )
 
 
 def _reindex(args: argparse.Namespace) -> None:
@@ -149,8 +202,12 @@ def _reindex(args: argparse.Namespace) -> None:
     settings, copyparty = _settings(importer_settings, copyparty_settings)
     if not settings.nas_mount:
         raise SystemExit("Set IMPORTER_NAS_MOUNT to where the photos volume is mounted.")
-    hub, storage = _strict_clients(settings, copyparty)
-    reindex(settings.nas_mount, hub, storage, models_dir())
+    _require_exiftool()
+    with _exit_on_refusal():
+        hub, storage = _strict_clients(settings, copyparty)
+        errors = reindex(settings.nas_mount, hub, storage, models_dir())
+    if errors:
+        raise SystemExit(1)
 
 
 def _pick_event(hub, text: str) -> dict:
@@ -165,17 +222,14 @@ def _pick_event(hub, text: str) -> dict:
 
 def _reanalyze(args: argparse.Namespace) -> None:
     from pics.config import copyparty_settings, importer_settings
-    from pics.importer.hub_client import HubError
     from pics.importer.reanalyze import reanalyze
-    from pics.storage import StorageError
 
     settings, copyparty = _settings(importer_settings, copyparty_settings)
-    hub, storage = _strict_clients(settings, copyparty)
-    try:
+    _require_exiftool()
+    with _exit_on_refusal():
+        hub, storage = _strict_clients(settings, copyparty)
         event = _pick_event(hub, args.event)
         result = reanalyze(event["id"], hub, storage, models_dir(), set(args.stem or ()), args.all, args.reimport)
-    except (HubError, StorageError) as e:
-        raise SystemExit(str(e)) from None
     if not (result.registered or result.done or result.errors or result.unregistered or result.previously_deleted):
         print("Nothing new. --all measures every photo again; --stem NAME measures one.")
     else:
@@ -194,23 +248,24 @@ def _reanalyze(args: argparse.Namespace) -> None:
         raise SystemExit(1)
 
 
-def _existing_hub_data_dir() -> Path:
-    """The hub's data dir, or exit: opening a missing database would create an empty one and look like success."""
+def _hub_settings_with_database():
+    """The hub's settings, or exit if it has no database yet: opening a missing database would create an empty one and look like success."""
     from pics.config import hub_settings
     from pics.hub.db import db_path
 
-    data_dir = hub_settings().data_dir
-    if not db_path(data_dir).exists():
+    (settings,) = _settings(hub_settings)
+    database = db_path(settings.data_dir)
+    if not database.exists():
         raise SystemExit(
-            f"no database at {db_path(data_dir)}: run `pics hub` once, or set HUB_DATA_DIR to the hub's data folder"
+            f"no database at {database}: run `pics hub` once, or set HUB_DATA_DIR to the hub's data folder"
         )
-    return data_dir
+    return settings
 
 
 def _snapshot_db(args: argparse.Namespace) -> None:
     from pics.hub.backup import snapshot
 
-    snapshot(_existing_hub_data_dir(), args.dest)
+    snapshot(_hub_settings_with_database().data_dir, args.dest)
     print(f"wrote {args.dest}")
 
 
@@ -221,8 +276,6 @@ def _gen(args: argparse.Namespace) -> None:
 
 
 def _verify(args: argparse.Namespace) -> None:
-    from pics.config import hub_settings
     from pics.hub.share.verify import verify
 
-    _existing_hub_data_dir()
-    verify(args.images, hub_settings())
+    verify(args.images, _hub_settings_with_database())

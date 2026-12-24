@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 
 JPEG_EXTS = {".jpg", ".jpeg"}
@@ -20,8 +21,10 @@ class PhotoPair:
 
 
 def find_pairs(folder: Path) -> list[PhotoPair]:
-    """RAW+JPEG with the same name in the same folder become one photo. Hidden files and folders are skipped."""
-    groups: dict[tuple[Path, str], dict[str, Path]] = defaultdict(dict)
+    """RAW+JPEG with the same name in the same folder become one photo. Hidden files and folders are skipped.
+    A second file of the same kind (A.DNG beside A.NEF) is a photo of its own, never dropped. The last by name is the
+    one paired, on every run: a re-import recognises a photo by its pair."""
+    groups: dict[tuple[Path, str], dict[str, list[Path]]] = defaultdict(lambda: {"jpeg": [], "raw": []})
     for p in sorted(folder.rglob("*")):
         if not p.is_file():
             continue
@@ -30,7 +33,9 @@ def find_pairs(folder: Path) -> list[PhotoPair]:
         ext = p.suffix.lower()
         kind = "jpeg" if ext in JPEG_EXTS else "raw" if ext in RAW_EXTS else None
         if kind:
-            groups[(p.parent, p.stem.lower())][kind] = p
+            groups[(p.parent, p.stem.lower())][kind].append(p)
     return [
-        PhotoPair(stem=(g.get("jpeg") or g["raw"]).stem, jpeg=g.get("jpeg"), raw=g.get("raw")) for g in groups.values()
+        PhotoPair(stem=(jpeg or raw).stem, jpeg=jpeg, raw=raw)
+        for g in groups.values()
+        for jpeg, raw in zip_longest(reversed(g["jpeg"]), reversed(g["raw"]))
     ]

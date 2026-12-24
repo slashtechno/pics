@@ -22,11 +22,11 @@ GENERATED = {
 
 def render_config_doc() -> str:
     lines = [
-        "<!-- Generated from server/src/pics/config.py by `uv run pics gen`. Edit that file, not this one. -->",
+        "<!-- Generated from server/src/pics/config.py by `uv run --project server pics gen`. Edit that file, not this one. -->",
         "# Configuration",
         "",
         "Set these in `config.toml` in your user's settings folder for apps, or as environment variables, which win "
-        "over the file and are how the Docker image is configured. `uv run pics config` creates the file with "
+        "over the file and are how the Docker image is configured. `uv run --project server pics config` creates the file with "
         "permissions that keep other users out (it holds passwords) and prints where it is. "
         "In the file, each section below is a table, and a key is the variable name without its prefix, lowercase: "
         "`COPYPARTY_URL` is `url` under `[copyparty]`. Settings marked required have no default.",
@@ -85,7 +85,7 @@ def generate(check: bool) -> int:
     ]
     if check:
         for name in stale:
-            print(f"{GENERATED[name]} is out of date: run `uv run pics gen`", file=sys.stderr)
+            print(f"{GENERATED[name]} is out of date: run `uv run --project server pics gen`", file=sys.stderr)
         return 1 if stale else 0
     for name in stale:
         GENERATED[name].parent.mkdir(parents=True, exist_ok=True)

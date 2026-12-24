@@ -8,3 +8,5 @@ benchmark-photos
 data/
 .pytest_cache
 .ruff_cache
+**/*.env
+**/.env*

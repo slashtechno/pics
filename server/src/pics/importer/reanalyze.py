@@ -20,9 +20,8 @@ from pics.analysis.files import JPEG_EXTS, RAW_EXTS
 from pics.analysis.metadata import read_metadata
 from pics.analysis.photo import analyze_photo
 from pics.analysis.preview import choose_source, encode_previews
-from pics.hub.ingest.schemas import Analysis, FaceIn
 from pics.importer.hub_client import HubClient
-from pics.importer.pipeline import Status, run_import
+from pics.importer.pipeline import Status, measured, run_import
 from pics.storage import Storage
 
 
@@ -45,7 +44,8 @@ def _is_photo(path: str, folder: str) -> bool:
 
 def _register_new(
     event_id: int, folder: str, new: list[str], hub: HubClient, storage: Storage, models_dir: Path, reimport: bool
-) -> Status:
+) -> tuple[Status, list[str]]:
+    """The import's status, and those of `new` the hub already has under another path."""
     status = Status()
     with tempfile.TemporaryDirectory() as tmp:
         where: dict[Path, str] = {}
@@ -53,8 +53,10 @@ def _register_new(
             local = Path(tmp) / path.removeprefix(folder).strip("/")
             storage.download(storage.at(path), local)
             where[local] = path
-        run_import(Path(tmp), event_id, hub, storage, models_dir, status, stored_path=where.get, reimport=reimport)
-    return status
+        duplicates = run_import(
+            Path(tmp), event_id, hub, storage, models_dir, status, stored_path=where.get, reimport=reimport
+        )
+    return status, [where[local] for local in duplicates]
 
 
 def reanalyze(
@@ -76,12 +78,12 @@ def reanalyze(
     new = [path for path in found if path not in known_paths and _is_photo(path, folder)]
     if new:
         say(f"{len(new)} files in {folder} the hub has no path for: fetching them to look")
-        status = _register_new(event_id, folder, new, hub, storage, models_dir, reimport)
+        status, duplicates = _register_new(event_id, folder, new, hub, storage, models_dir, reimport)
         result.registered, result.errors = status.analyzed, list(status.errors)
         result.previously_deleted = status.previously_deleted
         now = hub.present_files(event_id)
         stored = {f.path for photo in now for f in photo.files}
-        result.unregistered = [path for path in new if path not in stored]
+        result.unregistered = [path for path in duplicates if path not in stored]
         result.unknown_stems = sorted((stems or set()) - {photo.stem for photo in now})
     else:
         result.unknown_stems = sorted((stems or set()) - {photo.stem for photo in known})
@@ -102,15 +104,7 @@ def reanalyze(
                 a = analyze_photo(local if is_jpeg else None, None if is_jpeg else local, raw_meta, models_dir)
             hub.replace_analysis(
                 photo.photo_id,
-                Analysis(
-                    preview_source=a.source,
-                    exposure=a.quality.exposure,
-                    mean_luma=a.quality.mean_luma,
-                    sharpness=a.quality.sharpness,
-                    dhash=a.quality.dhash,
-                    faces=[FaceIn.encode(f.box, f.score, f.embedding) for f in a.faces],
-                    numbers=a.numbers,
-                ),
+                measured(a),
                 *encode_previews(a.image),
             )
         except Exception as e:  # one unreadable photo must not stop the rest of the event

@@ -14,6 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+# Uploads land in this folder of a volume, are verified there, and only then move into place. The hub sweeps
+# out what interrupted uploads leave behind.
+INCOMING = "_incoming"
+
 
 class StorageError(Exception):
     pass
@@ -46,7 +50,7 @@ def join(*parts: str) -> str:
 class Storage(ABC):
     """The photos volume (`root`) and the trash volume (`trash_root`).
 
-    The service account may create, read and move files under `root` but never overwrite or delete them.
+    The pics account may create, read and move files under `root` but never overwrite or delete them.
     Only `trash_root` allows delete. A backend that cannot offer that must say what it offers instead.
     """
 

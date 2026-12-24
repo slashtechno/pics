@@ -18,6 +18,10 @@ EMBEDDED_JPEG_TAGS = {
 # What a RAW's embedded JPEG is given back when it is exported on its own: cameras embed it with no EXIF at
 # all, so alone it opens sideways and has no date, camera or place.
 _CARRIED_TAGS = ["-Orientation", "-DateTimeOriginal", "-SubSecTimeOriginal", "-Make", "-Model", "-SerialNumber", "-GPS:All"]
+EXIFTOOL_MISSING = (
+    "exiftool isn't installed, and pics reads every photo's metadata with it. Install it with `brew install exiftool` "
+    "(macOS), `apt install libimage-exiftool-perl` (Debian, Ubuntu) or from https://exiftool.org, then rerun."
+)
 _BATCH = 200  # keeps the argv short enough for Windows
 _ORIENTATION_AND_EMBEDDED_ARGS = ["-Orientation#", *(f"-{length}" for length in EMBEDDED_JPEG_TAGS.values())]
 

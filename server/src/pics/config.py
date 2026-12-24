@@ -21,7 +21,7 @@ CONFIG_FILE = Path(os.environ.get("PICS_CONFIG_FILE") or Path(user_config_dir(AP
 SAMPLE_CONFIG = """\
 [copyparty]
 url = "http://nas.local:3923"
-password = "..."  # the copyparty `photos` account
+password = "..."  # the pics account in copyparty
 
 [importer]
 hub_url = "http://nas.local:8100"
@@ -43,7 +43,6 @@ class ProfileLink(BaseModel):
     text: str = Field(min_length=1, max_length=40)  # what both show, e.g. `@you` or `example.com`
     url: str = Field("", max_length=200)  # where the footer links; empty: plain text
     watermark: bool = True
-    # TODO: let each event choose which links its watermark carries (today it is this one switch for every event).
 
     @field_validator("text", "url")
     @classmethod
@@ -76,13 +75,13 @@ class CopypartySettings(_Base):
     url: str = Field(
         description="Copyparty base URL. Several, separated by spaces, are tried in order and the first that answers is used, e.g. `http://10.0.0.2:3923 http://nas.local:3923` (direct cable first, then LAN). On the NAS: `http://copyparty:3923`."
     )
-    password: str = Field(description="Password of the copyparty account pics uses (rwm on the photos volume, no delete).")
+    password: str = Field(description="Password of the pics account in copyparty (rwm on the photos volume, no delete). Only the password is sent, so the account can have any name.")
     root: str = Field(
-        "/photos", description="Copyparty volume with the photos. The service account has rwm here: no delete."
+        "/photos", description="Copyparty volume with the photos. The pics account has rwm here: no delete."
     )
     trash_root: str = Field(
         "/photos-trash",
-        description="Separate copyparty volume for culled files. The only place the service account may delete (rwmd).",
+        description="Separate copyparty volume for culled files. The only place the pics account may delete (rwmd).",
     )
 
 
@@ -102,17 +101,17 @@ class HubSettings(_Base):
         description="Signs session cookies and photo links. `openssl rand -base64 48`; changing it logs you out.",
     )
     oidc_issuer: str | None = Field(
-        None, description="Tinyauth's base URL, e.g. `https://auth.example.com`. Set the four oidc settings (the redirect URL is optional) or none."
+        None, description="Base URL of your OpenID Connect provider, e.g. `https://auth.example.com`. Any provider whose ID token carries `preferred_username` works, for example Tinyauth. Set the four oidc settings (the redirect URL is optional) or none."
     )
-    oidc_client_id: str | None = Field(None, description="OIDC client id declared in Tinyauth, e.g. `pics`.")
-    oidc_client_secret: str | None = Field(None, description="The client's secret from Tinyauth.")
+    oidc_client_id: str | None = Field(None, description="The client id registered with the provider, e.g. `pics`.")
+    oidc_client_secret: str | None = Field(None, description="The client secret registered with the provider.")
     oidc_redirect_url: str | None = Field(
         None,
-        description="Browser-visible callback `<owner app URL>/api/auth/oidc/callback`, when it must be one fixed address. Left empty, it is built from the address the browser opened the app on (https when a proxy sends X-Forwarded-Proto: https), so each address needs registering in Tinyauth.",
+        description="Browser-visible callback `<owner app URL>/api/auth/oidc/callback`, when it must be one fixed address. Left empty, it is built from the address the browser opened the app on (https when a proxy sends X-Forwarded-Proto: https), so each address needs registering with the provider.",
     )
     oidc_users: str | None = Field(
         None,
-        description="The Tinyauth user names allowed to log in, separated by spaces. Each is a full owner. Other Tinyauth accounts are refused.",
+        description="User names (`preferred_username`) allowed to log in, separated by spaces. Each is a full owner; every other account of the provider is refused.",
     )
     data_dir: Path = Field(
         Path(user_data_dir(APP_NAME)), description="SQLite database, previews and face models. Back this up."
@@ -121,10 +120,10 @@ class HubSettings(_Base):
         "http://localhost:8000", description="Base URL strangers use, for share links and QR codes."
     )
     host: str = Field("127.0.0.1", description="Interface to bind. `0.0.0.0` inside Docker.")
-    port: int = Field(8000, description="Port for the owner app: everything, password- or Tinyauth-gated. LAN/tailnet.")
+    port: int = Field(8000, description="Port for the owner app: everything, behind the owner login. For your LAN or tailnet.")
     public_port: int = Field(
         8001,
-        description="Port for the guest surface: share pages and the portfolio only — no owner routes exist there. Point a tunnel/Cloudflare at this one; it needs no path allowlist.",
+        description="Port for the guest surface: share pages and the portfolio only, no owner routes. Point a public tunnel at this one; it needs no path rules.",
     )
     links: list[ProfileLink] = Field(
         [],
@@ -149,7 +148,7 @@ class HubSettings(_Base):
 
     @property
     def oidc_enabled(self) -> bool:
-        """Owner login through Tinyauth is on only when every OIDC setting is set."""
+        """Owner login through the OIDC provider is on only when all of OIDC_FIELDS are set."""
         return all(getattr(self, name) for name in OIDC_FIELDS)
 
     @property

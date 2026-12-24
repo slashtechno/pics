@@ -1,12 +1,14 @@
-"""`pics check`: where each importer setting came from, and whether the hub and Copyparty accept them.
+"""`pics check`: where each importer setting came from, whether the hub and copyparty accept them, and whether exiftool is there.
 
 Never prints a secret, only its length, so the output is safe to paste.
 """
 
 import os
+import shutil
 import tomllib
 
 from pics import config
+from pics.analysis.metadata import EXIFTOOL_MISSING
 from pics.config import CopypartySettings, ImporterSettings
 from pics.importer.hub_client import HubClient, HubError
 from pics.storage.copyparty import Copyparty
@@ -48,10 +50,15 @@ def _copyparty(settings: CopypartySettings) -> str:
     try:
         client = Copyparty(settings)
         if client.can_list(settings.root):
-            return f"  Copyparty at {client.url}: the account can see {settings.root}"
-        return f"  Copyparty at {client.url}: answered, but the account can't see {settings.root} (wrong password?)"
+            return f"  copyparty at {client.url}: the account can see {settings.root}"
+        return f"  copyparty at {client.url}: answered, but the account can't see {settings.root} (wrong password?)"
     except Exception as e:
-        return f"  Copyparty: can't reach {settings.url}: {e}"
+        return f"  copyparty: can't reach {settings.url}: {e}"
+
+
+def _exiftool() -> str:
+    path = shutil.which("exiftool")
+    return f"  exiftool: {path}" if path else f"  {EXIFTOOL_MISSING}"
 
 
 def run_check(importer: ImporterSettings, copyparty: CopypartySettings) -> list[str]:
@@ -62,4 +69,5 @@ def run_check(importer: ImporterSettings, copyparty: CopypartySettings) -> list[
         *_describe(copyparty, ["url", "password"]),
         _hub(importer),
         _copyparty(copyparty),
+        _exiftool(),
     ]

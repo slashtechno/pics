@@ -1070,6 +1070,7 @@ dependencies = [
     { name = "httpx" },
     { name = "insightface" },
     { name = "itsdangerous" },
+    { name = "joserfc" },
     { name = "linkify-it-py" },
     { name = "markdown-it-py" },
     { name = "nh3" },
@@ -1104,6 +1105,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "insightface", specifier = ">=2.0" },
     { name = "itsdangerous", specifier = ">=2.2.0" },
+    { name = "joserfc", specifier = ">=1.8.0" },
     { name = "linkify-it-py", specifier = ">=2.2.0" },
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "nh3", specifier = ">=0.3.7" },
@@ -1123,7 +1125,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "copyparty", specifier = ">=1.20.26" },
+    { name = "copyparty", specifier = "==1.20.26" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.16.10" },
 ]
