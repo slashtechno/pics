@@ -1,0 +1,24 @@
+#!/bin/sh
+# Every check, the same here and in CI. The web half runs in the background; its output comes last.
+cd "$(dirname "$0")" || exit 1
+
+server() {
+	uv run --project server ruff check server && uv run --project server pytest server/tests
+}
+
+web() {
+	cd web && bun install --frozen-lockfile && bun test && bun run check && bun run build
+}
+
+log=$(mktemp)
+(web) >"$log" 2>&1 &
+server
+server_failed=$?
+wait $!
+web_failed=$?
+
+cat "$log"
+rm "$log"
+[ $server_failed -eq 0 ] || echo "FAILED: server"
+[ $web_failed -eq 0 ] || echo "FAILED: web"
+[ $server_failed -eq 0 ] && [ $web_failed -eq 0 ]

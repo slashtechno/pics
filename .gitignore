@@ -3,6 +3,14 @@ server/.venv/
 web/node_modules/
 web/.svelte-kit/
 web/build/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# Secrets
+*.env
+.env*
 
 # Never commit photos, faces or the hub database: they're other people's personal data
 *.db
@@ -10,9 +18,12 @@ web/build/
 *.db-shm
 data/
 benchmark-photos/
-*.NEF
-*.nef
-*.CR2
-*.CR3
-*.ARW
-*.DNG
+*.[nN][eE][fF]
+*.[nN][rR][wW]
+*.[cC][rR]2
+*.[cC][rR]3
+*.[aA][rR][wW]
+*.[rR][aA][fF]
+*.[rR][wW]2
+*.[oO][rR][fF]
+*.[dD][nN][gG]
