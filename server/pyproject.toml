@@ -5,6 +5,7 @@ description = "Cull event photos and let the people in them find their own"
 authors = [
     { name = "slashtechno", email = "77907286+slashtechno@users.noreply.github.com" }
 ]
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "apprise>=2.0.0",

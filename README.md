@@ -66,6 +66,8 @@ If something can't connect, `uv run --project server pics check` shows where eac
 | [deploy.md](docs/deploy.md) | Running the hub, ports, backups, recovery | `Dockerfile`, `hub/backup.py` |
 | [config.md](docs/config.md) | Every setting (generated) | `config.py` |
 
-## Face model license
+## License
+
+pics is under the [MIT license](LICENSE).
 
 The face recognition models (insightface `buffalo_l`) are licensed for non-commercial use only, so pics as it stands can't be used to sell photos. They are downloaded at first start and are not part of this repository.
