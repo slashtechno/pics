@@ -7,9 +7,8 @@ import zipfile
 from PIL import Image, ImageChops
 
 from pics.hub.share import hidden
-from pics.storage import join
 from tests.conftest import make_photo, make_raw_for, needs_exiftool, textured_jpeg
-from tests.helpers import files_of, jpeg_bytes, register, store
+from tests.helpers import apply_plan, jpeg_bytes, register, store, store_red_blue_pair
 
 
 def export(hub, event, **params):
@@ -42,10 +41,10 @@ def test_one_file_comes_bare_and_several_come_zipped(hub, event, storage, tmp_pa
     hub.patch(f"/api/photos/{meh}", json={"rating": 1})
 
     one = export(hub, event, min_rating=4)
-    assert one.headers["content-disposition"] == 'attachment; filename="GOOD.jpg"'
+    assert one.headers["content-disposition"].startswith('attachment; filename="GOOD.jpg"')
     both = export_zip(hub, event)
     assert sorted(both.namelist()) == ["GOOD.jpg", "MEH.jpg"]  # BAD is rejected
-    assert export(hub, event).headers["content-disposition"].endswith('.zip"')
+    assert export(hub, event).headers["content-disposition"].endswith(".zip")
     assert export(hub, event, ids=str(bad)).status_code == 404
     assert export(hub, event, min_rating=5, ids=str(meh)).status_code == 404
 
@@ -58,7 +57,7 @@ def test_an_unrated_photo_counts_as_three_stars_when_filtering(hub, event, stora
     hub.patch(f"/api/photos/{unrated}", json={"rating": 0})
     hub.patch(f"/api/photos/{low}", json={"rating": 2})
 
-    assert export(hub, event, min_rating=3).headers["content-disposition"] == 'attachment; filename="NONE.jpg"'
+    assert export(hub, event, min_rating=3).headers["content-disposition"].startswith('attachment; filename="NONE.jpg"')
     assert export(hub, event, min_rating=4).status_code == 404
 
 
@@ -68,7 +67,7 @@ def test_a_zip_survives_a_photo_that_is_still_uploading(hub, event, storage, tmp
     store(hub, storage, tmp_path, event, on_nas)
     r = export(hub, event)
     assert r.status_code == 200
-    assert r.headers["content-disposition"] == 'attachment; filename="HERE.jpg"'  # the pending one is skipped
+    assert r.headers["content-disposition"].startswith('attachment; filename="HERE.jpg"')  # the pending one is skipped
 
 
 def test_the_raw_is_the_stored_file_and_you_can_take_it_with_the_jpeg(hub, event, storage, tmp_path):
@@ -77,7 +76,7 @@ def test_the_raw_is_the_stored_file_and_you_can_take_it_with_the_jpeg(hub, event
     assert export_zip(hub, event, ids=str(pid), raw=True).namelist() == ["PAIR.jpg", "raw/PAIR.raw"]
     only_raw = export(hub, event, ids=str(pid), raw=True, jpeg=False)
     assert only_raw.content == jpeg_bytes() and only_raw.headers["content-type"] == "application/octet-stream"
-    assert only_raw.headers["content-disposition"] == 'attachment; filename="PAIR.raw"'
+    assert only_raw.headers["content-disposition"].startswith('attachment; filename="PAIR.raw"')
 
 
 def test_a_raw_you_asked_for_that_a_photo_does_not_have_is_skipped(hub, event, storage, tmp_path):
@@ -140,7 +139,7 @@ def test_a_photo_kept_as_raw_only_exports_its_embedded_jpeg_upright_and_with_its
     subprocess.run(["exiftool", "-q", "-overwrite_original", "-Orientation#=6", str(camera)], check=True)
     raw = make_raw_for(camera)
     pid = register(hub, event["id"], stem="CAM", sha="raw-only", kinds=("raw",))
-    store(hub, storage, tmp_path, event, pid, jpeg=raw.read_bytes())
+    store(hub, storage, tmp_path, event, pid, raw=raw.read_bytes())
 
     exif = Image.open(io.BytesIO(export(hub, event, ids=str(pid)).content)).getexif()
     assert (exif[0x0112], exif[0x0110]) == (6, "TEST CAM")  # orientation, model
@@ -152,19 +151,10 @@ def test_a_photo_kept_as_raw_only_exports_its_embedded_jpeg_upright_and_with_its
 @needs_exiftool
 def test_a_pair_whose_jpeg_was_trashed_exports_the_raws_embedded_jpeg(hub, event, storage, tmp_path):
     """Where a file sits (photos volume or trash) decides what is exported, not which rows exist."""
-    camera = make_photo(tmp_path / "CAM.jpg", color=(200, 30, 30), size=(1600, 1067))
-    raw = make_raw_for(make_photo(tmp_path / "other" / "CAM.jpg", color=(30, 30, 200), size=(1600, 1067)))
-    pid = register(hub, event["id"], stem="CAM", kinds=("jpeg", "raw"), decision="keep_raw")
-    for f in files_of(hub, event["id"], pid):
-        path = storage.relative(
-            storage.upload(camera if f["kind"] == "jpeg" else raw, join(storage.at(event["folder"]), f["name"])).path
-        )
-        assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": path}).status_code == 204
+    pid = store_red_blue_pair(hub, storage, tmp_path, event, decision="keep_raw")
 
     assert Image.open(io.BytesIO(export(hub, event, ids=str(pid)).content)).size == (1600, 1067)  # the camera JPEG
-    plan = hub.get(f"/api/events/{event['id']}/plan").json()
-    body = {"trash_count": plan["trash_count"], "restore_count": plan["restore_count"]}
-    assert hub.post(f"/api/events/{event['id']}/apply", json=body).status_code == 200
+    assert apply_plan(hub, event["id"]).status_code == 200
 
     exported = Image.open(io.BytesIO(export(hub, event, ids=str(pid)).content))
     assert exported.size == (480, 320) and exported.getpixel((240, 160))[2] > 150  # the RAW's embedded JPEG

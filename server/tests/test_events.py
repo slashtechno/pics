@@ -10,7 +10,7 @@ from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, Photo, PhotoFile
 from pics.hub.previews import Previews
 from pics.hub.trash.purge import forget_finished_galleries, purge, trashed
-from tests.helpers import db_of, files_of, register, store
+from tests.helpers import db_of, files_of, flag_event, register, store
 
 
 def test_one_address_that_a_name_can_take_over(hub, anon, event):
@@ -29,6 +29,16 @@ def test_one_address_that_a_name_can_take_over(hub, anon, event):
     gone = hub.patch(f"/api/events/{event['id']}", json={"aliases": ""}).json()
     assert gone["aliases"] == "" and anon.get(f"/api/share/{original}").status_code == 404
     assert anon.get("/api/share/finals").status_code == 200
+
+
+def test_adding_an_alias_leaves_the_random_address_as_it_was_handed_out(hub, anon, event, hub_settings):
+    original = "_Ew2Ua25vw8uG6v3PxPFoz"  # what `new_address` can make: mixed case, and characters a typed name can't have
+    flag_event(hub_settings, event["id"], address=original)
+    hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "address": "finals"})
+    edited = hub.patch(f"/api/events/{event['id']}", json={"aliases": f"{original},Finals"})  # the web sends the whole list
+    assert edited.status_code == 200, edited.text
+    for address in ("finals", "finals", original):
+        assert anon.get(f"/api/share/{address}").status_code == 200
 
 
 def test_event_folder_is_readable_and_unique(hub, event):
@@ -90,7 +100,7 @@ def test_restoring_a_deleted_gallery_brings_its_kept_files_back(hub, event, stor
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
 
     out = hub.post(f"/api/events/{event['id']}/restore").json()
-    assert out["counts"] == {"restored": 1}
+    assert (out["counts"], out["errors"]) == ({"restored": 1}, [])
     states = {f["kind"]: f["state"] for f in files_of(hub, event["id"])}
     assert states == {"jpeg": "present", "raw": "trashed"}  # the decision decides what comes back
     assert [e["id"] for e in hub.get("/api/events").json()] == [event["id"]]  # visible again
@@ -216,18 +226,6 @@ def test_restore_stays_deleted_until_every_kept_file_is_back(hub, event, storage
     assert out["errors"]
     assert hub.get("/api/events").json() == []  # still hidden: nothing came back
     assert [e["id"] for e in hub.get("/api/events", params={"include_deleted": True}).json()] == [event["id"]]
-
-
-def test_a_clean_restore_reports_no_errors(hub, event, storage, tmp_path):
-    pid = register(hub, event["id"], kinds=("jpeg",))
-    store(hub, storage, tmp_path, event, pid)
-    hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
-    out = hub.post(f"/api/events/{event['id']}/restore").json()
-    assert out["errors"] == []
-    assert [e["id"] for e in hub.get("/api/events").json()] == [event["id"]]
-
-
-# --- mark_uploaded ---------------------------------------------------------------------------------
 
 
 def test_an_event_name_cannot_be_blank(hub, event, hub_settings):

@@ -22,19 +22,24 @@ import uvicorn
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from pics.config import CopypartySettings, HubSettings, ProfileLink
+from pics.config import CopypartySettings, HubSettings, ImporterSettings, ProfileLink, models_dir
 from pics.hub.app import create_app, create_guest_app
 from pics.storage import Storage, open_storage
 
+# Settings exported in the developer's shell must not reach a test either
+for name in [n for n in os.environ if n.startswith(("COPYPARTY_", "HUB_", "IMPORTER_"))]:
+    del os.environ[name]
+
+EXAMPLE_CONF = Path(__file__).resolve().parents[2] / "copyparty.example.conf"
 ADMIN_PW, APP_PW, OWNER_PW = "admin-pw", "app-pw", "owner-password-for-tests"
 
 # Tests that read EXIF or recognise faces need these on the machine; without them they skip, not fail.
-# insightface looks for its model at <root>/models/buffalo_l, and downloads it only when asked to run.
-FACE_MODELS = Path.home() / ".insightface"
+# insightface looks for its model at <root>/models/buffalo_l.
+FACE_MODELS = models_dir()
 needs_exiftool = pytest.mark.skipif(shutil.which("exiftool") is None, reason="exiftool is not installed")
 needs_face_models = pytest.mark.skipif(
     not (FACE_MODELS / "models" / "buffalo_l").is_dir(),
-    reason=f"face models missing: {FACE_MODELS}/models/buffalo_l (insightface downloads it on first use)",
+    reason=f"face models missing: {FACE_MODELS}/models/buffalo_l (run `pics hub` once to download it)",
 )
 
 
@@ -65,48 +70,30 @@ def fresh_rate_limits():
 
 @pytest.fixture(scope="session")
 def copyparty_server(tmp_path_factory):
-    """Mirrors the NAS: admin owns `/`; the photos account has rwm (no d) on `/photos` and rwmd only on
-    `/photos-trash`; `daw` everywhere."""
+    """copyparty.example.conf, so the accounts and permissions a reader copies are the ones every test relies on. Only
+    the places and secrets differ, plus indexing (e2dsa) and WebDAV overwriting (daw), which must not weaken the refusals."""
     root = tmp_path_factory.mktemp("copyparty")
-    (root / "files" / "photos").mkdir(parents=True)
-    (root / "files" / "photos-trash").mkdir(parents=True)
-    conf = root / "cp.conf"
-    conf.write_text(f"""[global]
-  e2dsa
-  rproxy: 1
-[accounts]
-  admin: {ADMIN_PW}
-  photos: {APP_PW}
-[/]
-  {root / "files"}
-  accs:
-    A: admin
-  flags:
-    daw
-[/photos]
-  {root / "files" / "photos"}
-  accs:
-    A: admin
-    rwm: photos
-  flags:
-    daw
-[/photos-trash]
-  {root / "files" / "photos-trash"}
-  accs:
-    A: admin
-    rwmd: photos
-  flags:
-    daw
-""")
     port = free_port()
+    text = EXAMPLE_CONF.read_text()
+    for example, ours in {
+        "p: 3923": f"p: {port}\n  daw\n  e2dsa",
+        "admin: change-me-admin": f"admin: {ADMIN_PW}",
+        "pics: change-me-pics": f"pics: {APP_PW}",
+        "  data/photos\n": f"  {root / 'photos'}\n",
+        "  data/photos-trash\n": f"  {root / 'photos-trash'}\n",
+    }.items():
+        assert text.count(example) == 1, f"{EXAMPLE_CONF.name} no longer has {example!r} once"
+        text = text.replace(example, ours)
+    conf = root / "cp.conf"
+    conf.write_text(text)
     proc = subprocess.Popen(
-        [sys.executable, "-m", "copyparty", "-c", str(conf), "-p", str(port), "-q"],
+        [sys.executable, "-m", "copyparty", "-c", str(conf), "-q"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
     url = f"http://127.0.0.1:{port}"
     wait_for(url)
-    yield {"url": url, "disk": root / "files" / "photos"}
+    yield {"url": url, "disk": root / "photos"}
     proc.terminate()
     proc.wait()
 
@@ -275,7 +262,11 @@ def card(tmp_path, group_photo) -> Path:
 
 
 @pytest.fixture
-def owner(live_hub) -> TestClient:
-    from httpx import Client
+def importer_settings(live_hub) -> ImporterSettings:
+    return ImporterSettings(hub_url=live_hub, hub_password=OWNER_PW)
 
-    return Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+
+@pytest.fixture
+def owner(live_hub) -> httpx.Client:
+    """The hub on a real port, as the owner."""
+    return httpx.Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})

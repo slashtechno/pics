@@ -3,13 +3,22 @@
 import base64
 from types import SimpleNamespace
 
-import pytest
-
 from pics.hub.events.models import Event
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.trash.plan import trash_path
 from pics.storage import join
-from tests.helpers import db_of, file_state, files_of, first_file, flag_event, ingest, jpeg_bytes, register, store
+from tests.helpers import (
+    apply_plan,
+    db_of,
+    file_state,
+    files_of,
+    first_file,
+    flag_event,
+    ingest,
+    jpeg_bytes,
+    register,
+    store,
+)
 
 
 def forget(hub, event_id):
@@ -38,7 +47,7 @@ def test_apply_finishes_a_move_that_happened_before_the_crash(hub, event, storag
         storage.at(paths["raw"]), storage.at_trash(trash_path(SimpleNamespace(id=raw["id"], path=paths["raw"])))
     )
 
-    result = hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()
+    result = apply_plan(hub, event["id"]).json()
     assert (result["counts"], result["errors"], result["running"]) == ({"trashed": 1, "restored": 0}, [], False)
     assert hub.get("/api/trash").json()["file_count"] == 1
 
@@ -79,8 +88,8 @@ def test_reporting_an_upload_twice_changes_nothing(hub, event, hub_settings):
 
 
 def test_the_forget_adopts_files_that_landed_on_the_nas(hub, event, storage, tmp_path):
-    """The owner's report: 'pending' was never proof of absence. A RAW uploaded but never marked —
-    because the importer crashed between the upload and the mark — must be adopted, not forgotten."""
+    """'Pending' doesn't prove a file is absent: one uploaded just before the importer crashed, and so never reported,
+    must be adopted, not forgotten."""
     pid = register(hub, event["id"], stem="HALF", sha="hx")
     files = files_of(hub, event["id"], pid)
     jpeg = next(f for f in files if f["kind"] == "jpeg")
@@ -117,7 +126,7 @@ def test_a_stale_mark_uploaded_does_not_revive_a_trashed_or_purged_file(
 ):
     pid = register(hub, event["id"], decision="keep_jpeg")
     paths = store(hub, storage, tmp_path, event, pid)
-    hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1})
+    apply_plan(hub, event["id"])
     raw = first_file(hub, event, "raw")
     assert raw["state"] == "trashed"
 
@@ -132,9 +141,6 @@ def test_a_stale_mark_uploaded_does_not_revive_a_trashed_or_purged_file(
     assert file_state(hub_settings, raw["id"]) == FileState.deleted
 
 
-# --- deleted and canary galleries are read-only ------------------------------------------------------
-
-
 def test_ingest_attaches_nothing_to_a_deleted_or_canary_event(hub, event, hub_settings):
     pid = register(hub, event["id"], kinds=("jpeg",))
     jpeg = first_file(hub, event)
@@ -144,11 +150,7 @@ def test_ingest_attaches_nothing_to_a_deleted_or_canary_event(hub, event, hub_se
         flag_event(hub_settings, event["id"], **flag)
         assert hub.post(f"/api/ingest/photos/{pid}/files", json=new_file).status_code == 404
         assert hub.post(f"/api/ingest/files/{jpeg['id']}/uploaded", json={"path": "x"}).status_code == 404
-        with pytest.raises(AssertionError):  # register() asserts a 200
-            register(hub, event["id"], stem="NEW", sha="new")
-
-
-# --- names and ids ---------------------------------------------------------------------------------
+        assert ingest(hub, event["id"], stem="NEW", sha="new").status_code == 404
 
 
 def test_a_face_embedding_must_be_512_float32s(hub, event):

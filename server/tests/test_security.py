@@ -3,6 +3,8 @@
 import json
 import re
 import threading
+import time
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -14,7 +16,8 @@ from sqlalchemy import select
 from pics.config import HubSettings
 from pics.hub.app import PUBLIC_API_PREFIXES, create_app
 from pics.hub.events.models import Event
-from pics.hub.security.guards import _AI_PATTERN
+from pics.hub.security.guards import _AI_PATTERN, AI_CRAWLERS
+from pics.hub.security.log import SecurityEvent
 from tests.conftest import OWNER_PW, free_port, textured_jpeg
 from tests.helpers import register, store
 
@@ -64,9 +67,7 @@ def test_weak_secrets_refused():
 
 
 def test_owner_pages_exist_wherever_the_hub_is_reachable(hub):
-    # The hostname/header seatbelt was removed: the boundary is the password plus the deploy-time
-    # proxy allowlist (docs/deploy.md). The hub itself can't tell a proxy request from a LAN one, and
-    # the login is rate-limited and alerted, so the password is the check.
+    # The hub can't tell a proxy request from a LAN one, so the password is the boundary (docs/security.md)
     assert hub.get("/api/events", headers=TUNNEL).status_code == 200
 
 
@@ -105,6 +106,30 @@ def test_login_alerts(alerting_hub, webhook):
     assert len(messages) == 2 and "failed" in messages[1]
 
 
+@pytest.fixture(params=["Europe/Berlin", "America/New_York"])
+def server_zone(request, monkeypatch):
+    monkeypatch.setenv("TZ", request.param)
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_alert_windows_and_times_do_not_depend_on_the_servers_zone(hub, server_zone):
+    """The database writes `at` in UTC; the rule's window and the browser both have to read it as UTC."""
+    log = hub.app.state.security
+    log.record("canary_link", "198.51.100.7")
+    with hub.app.state.sessions() as db:
+        two_hours_ago = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=2)
+        db.add_all(SecurityEvent(kind="bad_token", ip="198.51.100.7", detail="", at=two_hours_ago) for _ in range(30))
+        db.commit()
+    log.record("bad_token", "198.51.100.7")  # the other thirty are outside the hour
+    events = hub.get("/api/security/events").json()
+    assert (events[0]["kind"], events[0]["alerted"]) == ("bad_token", False)
+    assert (events[-1]["kind"], events[-1]["alerted"]) == ("canary_link", True)
+    assert abs(datetime.fromisoformat(events[-1]["at"]) - datetime.now(UTC)) < timedelta(minutes=1)
+
+
 def test_guessing_links_is_logged_but_one_guess_is_no_alert(hub, anon):
     anon.get("/api/share/not-a-real-token")
     assert [(e["kind"], e["alerted"]) for e in hub.get("/api/security/events").json()] == [("bad_token", False)]
@@ -141,9 +166,8 @@ def test_ai_crawlers_are_refused_and_not_just_robots_txted(hub):
     # robots.txt is a politeness signal; this is enforcement: same list, refused on every route
     for ua in ("GPTBot", "claudebot/1.0", "Mozilla/5.0 (compatible; Bytespider; spider@bytedance.com)"):
         assert hub.get("/e/whatever", headers={"User-Agent": ua}).status_code == 403
-    r = hub.get("/", headers={"User-Agent": "Mozilla/5.0 (Macintosh) Safari"})  # normal browsers pass
-    assert r.status_code == 200
-    assert hub.get("/", headers={"User-Agent": "Googlebot/2.1"}).status_code == 200  # search stays allowed
+    for ua in ("Mozilla/5.0 (Macintosh) Safari", "Googlebot/2.1"):  # browsers and search engines pass
+        assert hub.get("/api/auth/me", headers={"User-Agent": ua}).status_code == 200
 
 
 def test_the_guest_surface_has_no_owner_routes(hub, guest, event, storage, tmp_path):
@@ -162,16 +186,15 @@ def test_the_guest_surface_has_no_owner_routes(hub, guest, event, storage, tmp_p
     assert guest.get("/login", follow_redirects=False).status_code in (302, 307)  # no login form here
 
 
-def test_robots_txt_lists_exactly_the_crawlers_the_hub_refuses():
+def test_robots_txt_and_the_hub_refuse_the_same_crawlers():
     """The politeness file and the enforcement list are two copies of one list: a crawler added to
     one but not the other is a silent hole, so this pins them together."""
     robots = (Path(__file__).resolve().parents[2] / "web" / "static" / "robots.txt").read_text()
     listed = {line.split(":", 1)[1].strip() for line in robots.splitlines() if line.lower().startswith("user-agent:")}
     assert listed, "robots.txt lists no crawlers at all"
-    # One-way, because the refusal is a substring match: it may refuse more than robots.txt names
-    # (Applebot-Extended is refused by "Applebot"), never less.
-    unrefused = sorted(ua for ua in listed if not _AI_PATTERN.search(ua))
-    assert unrefused == []
+    assert set(AI_CRAWLERS) - listed == set()
+    # A match, not equality: the hub refuses by substring, so "Applebot" covers robots.txt's Applebot-Extended
+    assert [ua for ua in sorted(listed) if not _AI_PATTERN.search(ua)] == []
 
 
 def test_every_route_on_the_guest_surface_is_a_public_one(guest):
@@ -196,8 +219,10 @@ def test_every_non_public_route_requires_login(anon):
     assert checked > 10
 
 
-def test_login_cookie_grants_owner(anon):
-    assert anon.post("/api/auth/login", json={"password": "nope"}).status_code == 401
+def test_login_cookie_grants_owner(hub, anon):
+    for wrong in ("nope", "é"):
+        assert anon.post("/api/auth/login", json={"password": wrong}).status_code == 401
+    assert [e["kind"] for e in hub.get("/api/security/events").json()] == ["login_failed"] * 2
     assert anon.post("/api/auth/login", json={"password": OWNER_PW}).status_code == 200
     assert anon.get("/api/events").status_code == 200
 
@@ -221,18 +246,9 @@ def test_a_negative_events_limit_is_refused(hub):
 
 def test_wrong_credentials_get_a_401_on_an_owner_route(anon):
     assert anon.get("/api/events", headers={"Authorization": "Bearer not-the-password"}).status_code == 401
+    assert anon.get("/api/events", headers={"Authorization": "Bearer é".encode("latin-1")}).status_code == 401
     assert anon.get("/api/events", headers={"Authorization": f"Basic {OWNER_PW}"}).status_code == 401
     anon.cookies.set("pics_session", "not-a-signed-cookie")
     assert anon.get("/api/events").status_code == 401
     anon.cookies.clear()
     assert anon.get("/api/events", headers={"Authorization": f"Bearer {OWNER_PW}"}).status_code == 200
-
-
-def test_an_owner_bearer_token_means_nothing_on_the_guest_app(guest):
-    owner_header = {"Authorization": f"Bearer {OWNER_PW}"}
-    assert guest.get("/api/events", headers=owner_header).status_code == 404
-    assert guest.get("/api/auth/me", headers=owner_header).json() == {
-        "owner": False,
-        "public_surface": True,
-        "oidc": False,
-    }

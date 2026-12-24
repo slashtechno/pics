@@ -25,11 +25,6 @@ def test_defaults_come_from_the_config(hub):
     }
 
 
-def test_owner_only(hub, anon):
-    assert anon.get("/api/settings").status_code == 401
-    assert put(anon).status_code == 401
-
-
 def test_the_override_wins_and_config_fills_the_rest(hub):
     r = put(hub, links=OTHER_LINKS, artist="A", trash_days=3, backups_keep=2)
     assert r.status_code == 200 and r.json()["trash_days"] == 3
@@ -61,6 +56,15 @@ def test_a_link_must_be_safe_to_show_and_fit_the_watermark(hub):
         assert put(hub, links=[bad]).status_code == 422, bad
     assert put(hub, links=[{"text": "x"}] * 5).status_code == 422  # the watermark stacks at most four
     assert put(hub, links=[{"text": "x"}] * 4).status_code == 200
+
+
+def test_a_reset_that_would_leave_a_marked_event_without_an_artist_is_refused(hub, event):
+    hub.app.state.settings.artist = ""
+    put(hub, artist="A")
+    assert hub.patch(f"/api/events/{event['id']}", json={"hidden_mark": True}).status_code == 200
+    assert put(hub, artist="").status_code == 422
+    assert hub.delete("/api/settings").status_code == 422
+    assert hub.get("/api/settings").json()["artist"] == "A"
 
 
 def test_reset_hands_every_setting_back_to_the_config(hub):

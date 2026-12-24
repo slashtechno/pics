@@ -2,6 +2,7 @@
 
 import io
 import json
+from pathlib import Path
 
 from PIL import Image
 from sqlalchemy import update
@@ -13,8 +14,10 @@ from pics.hub.events.models import Event
 from pics.hub.ingest.schemas import FileIn, PhotoIn
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.storage import join
+from tests.conftest import FACE_MODELS, OWNER_PW, make_photo, make_raw_for
 
 GREY = (90, 90, 90)
+RED, BLUE = (200, 30, 30), (30, 30, 200)
 
 
 def jpeg_bytes(color=GREY) -> bytes:
@@ -68,16 +71,50 @@ def files_of(hub, event_id, photo_id=None) -> list[dict]:
     return [f for p in photos if photo_id in (None, p["id"]) for f in p["files"]]
 
 
-def store(hub, storage, tmp_path, event, pid, color=GREY, jpeg=None) -> dict[str, str]:
-    """Put each of the photo's files on the NAS and report it uploaded, like the importer does. Returns
-    the NAS path of each kind."""
+def store(hub, storage, tmp_path, event, pid, jpeg: bytes | None = None, raw: bytes | None = None) -> dict[str, str]:
+    """Put each of the photo's files on the NAS and report it uploaded, like the importer does. `jpeg` and `raw` are
+    what the files hold, a small grey JPEG unless given. Returns the NAS path of each kind."""
     paths = {}
     for f in files_of(hub, event["id"], pid):
         local = tmp_path / f["name"]
-        local.write_bytes(jpeg or jpeg_bytes(color))
+        local.write_bytes({"jpeg": jpeg, "raw": raw}[f["kind"]] or jpeg_bytes())
         paths[f["kind"]] = storage.relative(storage.upload(local, join(storage.at(event["folder"]), f["name"])).path)
         assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": paths[f["kind"]]}).status_code == 204
     return paths
+
+
+def red_blue_pair(tmp_path, size=(1600, 1067)) -> tuple[Path, Path]:
+    """A red camera JPEG and a RAW whose embedded JPEG is blue, so a test can tell which one a picture came from."""
+    jpeg = make_photo(tmp_path / "CAM.jpg", color=RED, size=size)
+    return jpeg, make_raw_for(make_photo(tmp_path / "other" / "CAM.jpg", color=BLUE, size=size))
+
+
+def store_red_blue_pair(hub, storage, tmp_path, event, **kwargs) -> int:
+    """`red_blue_pair` as a photo with both files on the NAS. Returns its id."""
+    jpeg, raw = red_blue_pair(tmp_path)
+    pid = register(hub, event["id"], stem="CAM", **kwargs)
+    store(hub, storage, tmp_path, event, pid, jpeg=jpeg.read_bytes(), raw=raw.read_bytes())
+    return pid
+
+
+def share_photo(hub, storage, tmp_path, event, stem="DSC_9") -> str:
+    """Put one photo on the NAS, share it in an open gallery, and return its guest URL."""
+    pid = register(hub, event["id"], stem=stem, kinds=("jpeg",), shared=True)
+    store(hub, storage, tmp_path, event, pid)
+    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
+    token = hub.get(f"/api/share/{address}/gallery").json()["photos"][0]["token"]
+    return f"/api/share/{address}/photos/{token}"
+
+
+def apply_plan(client, event_id):
+    """Confirm the event's plan as it stands and return the response."""
+    plan = client.get(f"/api/events/{event_id}/plan").json()
+    return client.post(f"/api/events/{event_id}/apply", json={"token": plan["token"]})
+
+
+def empty_trash(client):
+    """Confirm emptying the trash as it stands and return the response."""
+    return client.post("/api/trash/empty", json={"token": client.get("/api/trash").json()["token"]})
 
 
 def thumb_color(anon, address, token):
@@ -111,7 +148,6 @@ def do_import(card, event_id, live_hub, storage, **options):
     """Import a card through the real importer and hub; fail unless it finished cleanly."""
     from pics.importer.hub_client import HubClient
     from pics.importer.pipeline import Status, run_import
-    from tests.conftest import FACE_MODELS, OWNER_PW
 
     status = Status()
     run_import(card, event_id, HubClient(live_hub, OWNER_PW), storage, FACE_MODELS, status, **options)

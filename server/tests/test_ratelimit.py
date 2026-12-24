@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pics.hub.app import create_guest_app
 from pics.hub.ratelimit import DOWNLOADS, LOGINS, SELFIES, RateLimit, client_ip, limited, reset_limits
 from tests.conftest import OWNER_PW
-from tests.helpers import register, store
+from tests.helpers import register, share_photo, store
 
 
 class Clock:
@@ -111,16 +111,8 @@ def test_the_owner_app_ignores_a_forged_header_whoever_the_peer_is(hub, peer):
     assert int(attempts[-1].headers["Retry-After"]) >= 1
 
 
-def _download_url(hub, event, storage, tmp_path):
-    pid = register(hub, event["id"], stem="DSC_9", sha="peers", shared=True)
-    store(hub, storage, tmp_path, event, pid)
-    address = hub.patch(f"/api/events/{event['id']}", json={"visibility": "link", "gallery": True}).json()["address"]
-    token = TestClient(create_guest_app(hub.app)).get(f"/api/share/{address}/gallery").json()["photos"][0]["token"]
-    return f"/api/share/{address}/photos/{token}/download"
-
-
 def test_the_guest_app_counts_each_visitor_the_tunnel_reports(hub, event, storage, tmp_path):
-    url = _download_url(hub, event, storage, tmp_path)
+    url = share_photo(hub, storage, tmp_path, event) + "/download"
     tunnel = TestClient(create_guest_app(hub.app), client=("192.168.1.5", 5000))
     for i in range(DOWNLOADS.limit + 5):  # more than one window's worth, from a different visitor each time
         r = tunnel.get(url, headers={"CF-Connecting-IP": f"198.51.100.{i}"})
@@ -128,7 +120,7 @@ def test_the_guest_app_counts_each_visitor_the_tunnel_reports(hub, event, storag
 
 
 def test_the_guest_app_does_not_believe_the_header_from_a_public_peer(hub, event, storage, tmp_path):
-    url = _download_url(hub, event, storage, tmp_path)
+    url = share_photo(hub, storage, tmp_path, event) + "/download"
     stranger = TestClient(create_guest_app(hub.app), client=("93.184.216.34", 5000))
     codes = [
         stranger.get(url, headers={"CF-Connecting-IP": f"198.51.100.{i}"}).status_code for i in range(DOWNLOADS.limit + 1)
@@ -152,8 +144,7 @@ def test_the_work_is_limited():
 
 
 def test_reads_are_not_limited():
-    """The bug this table now prevents: a gallery is a screenful of thumbnails and a room shares one
-    public IP, so anything a guest reads has to be free."""
+    """A gallery is a screenful of thumbnails and a room shares one public IP, so anything a guest reads has to be free."""
     for path in (
         "/api/share/abc/photos/tok/thumb",
         "/api/share/abc/photos/tok/view",

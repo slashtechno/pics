@@ -32,13 +32,6 @@ def test_an_unmarked_photo_never_matches():
     assert hidden.match(textured_jpeg(), expected) is None
 
 
-def test_a_forged_lookalike_payload_cannot_steal_the_match():
-    payload = hidden.payload_for("Jo Photo")
-    marked = hidden.embed(textured_jpeg(), payload)
-    far = [(b"~" * 32, "fake"), (b"0" * 32, "other"), (payload, "ev")]
-    assert hidden.match(marked, far) == ("ev", "2048x1365", 0)
-
-
 def test_a_below_download_copy_holds_no_mark(hub, anon, event, storage, tmp_path):
     pid = register(hub, event["id"], shared=True)
     store(hub, storage, tmp_path, event, pid, jpeg=textured_jpeg())

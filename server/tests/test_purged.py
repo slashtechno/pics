@@ -9,16 +9,16 @@ from pics.hub.photos.models import FileState, Photo, PhotoFile, PhotoNumber, Pur
 from pics.hub.previews import Previews
 from pics.hub.stats.models import Stat
 from pics.hub.trash.purge import retire_purged_photos
-from tests.helpers import db_of, files_of, ingest, register, store
+from tests.helpers import apply_plan, db_of, empty_trash, files_of, ingest, register, store
 
 
 def _count(db, model) -> int:
     return db.scalar(select(func.count()).select_from(model))
 
 
-def _reject_and_empty_trash(hub, event_id, files) -> None:
-    assert hub.post(f"/api/events/{event_id}/apply", json={"trash_count": files}).status_code == 200
-    assert hub.post("/api/trash/empty", json={"file_count": files}).status_code == 200
+def _apply_and_empty_trash(hub, event_id, files) -> None:
+    assert apply_plan(hub, event_id).json()["counts"]["trashed"] == files
+    assert empty_trash(hub).json()["counts"] == {"deleted": files}
 
 
 def _known(hub, *hashes) -> dict[str, dict]:
@@ -36,7 +36,7 @@ def test_purging_the_last_file_removes_the_photo_and_everything_derived_from_it(
         db.commit()
     assert (hub_settings.data_dir / "previews" / str(pid)).exists()
 
-    _reject_and_empty_trash(hub, event["id"], 2)
+    _apply_and_empty_trash(hub, event["id"], 2)
 
     with db_of(hub_settings) as db:
         assert (_count(db, Photo), _count(db, PhotoFile), _count(db, PhotoNumber)) == (0, 0, 0)
@@ -66,7 +66,7 @@ def test_a_crash_between_the_last_file_and_the_cleanup_is_finished_by_the_next_p
 def test_a_purged_file_is_a_duplicate_until_the_import_says_otherwise(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], decision="reject")
     store(hub, storage, tmp_path, event, pid)
-    _reject_and_empty_trash(hub, event["id"], 2)
+    _apply_and_empty_trash(hub, event["id"], 2)
 
     known = _known(hub, "a-jpeg")["a-jpeg"]
     assert known["purged"] and known["file_id"] is None and known["photo_id"] is None
@@ -83,7 +83,7 @@ def test_reimporting_a_purged_file_of_a_live_photo_gives_the_row_back_and_undoes
 ):
     pid = register(hub, event["id"], decision="keep_jpeg")
     store(hub, storage, tmp_path, event, pid)
-    _reject_and_empty_trash(hub, event["id"], 1)
+    _apply_and_empty_trash(hub, event["id"], 1)
     raw = {"kind": "raw", "name": "DSC_1.raw", "size": 1, "sha256": "a-raw"}
 
     assert hub.post(f"/api/ingest/photos/{pid}/files", json=[raw]).status_code == 409  # not without the option
@@ -95,6 +95,18 @@ def test_reimporting_a_purged_file_of_a_live_photo_gives_the_row_back_and_undoes
         assert _count(db, PhotoFile) == 2  # the purged row was reused, not duplicated
         assert db.get(Photo, pid).decision.value == "undecided"
     assert {f["kind"]: f["state"] for f in files_of(hub, event["id"], pid)} == {"jpeg": "present", "raw": "pending"}
+
+
+def test_reimporting_a_file_of_a_rejected_photo_undoes_the_reject(hub, event, storage, tmp_path):
+    """Rejected after its RAW was purged: left alone, the next apply would trash the file just asked back."""
+    pid = register(hub, event["id"], decision="keep_jpeg")
+    store(hub, storage, tmp_path, event, pid)
+    _apply_and_empty_trash(hub, event["id"], 1)
+    hub.patch(f"/api/photos/{pid}", json={"decision": "reject"})
+    raw = {"kind": "raw", "name": "DSC_1.raw", "size": 1, "sha256": "a-raw"}
+    r = hub.post(f"/api/ingest/photos/{pid}/files", params={"reimport": True}, json=[raw])
+    assert r.json()[0]["decision_reset"] is True
+    assert hub.get(f"/api/events/{event['id']}/plan").json()["trash_count"] == 0
 
 
 def test_forgetting_unfinished_uploads_keeps_the_hash_of_a_file_that_was_already_purged(hub, event, hub_settings):

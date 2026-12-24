@@ -11,7 +11,6 @@ from sqlalchemy.pool import QueuePool
 
 import pics.hub.models  # noqa: F401  registers every table on Base.metadata
 from pics.gen import generate
-from pics.hub import db as dbmod
 from pics.hub.backup import daily_backup, is_sound
 from pics.hub.db import MIGRATIONS_DIR as MIGRATIONS
 from pics.hub.db import Base, dbmate, make_engine, migrate
@@ -40,7 +39,7 @@ def test_migrations_match_the_models(tmp_path):
 
 
 def test_generated_files_are_current():
-    assert generate(check=True) == 0, "run `uv run pics gen`"
+    assert generate(check=True) == 0, "run `uv run --project server pics gen`"
 
 
 def test_daily_backup_is_written_once_and_pruned(tmp_path):
@@ -63,11 +62,12 @@ def test_an_empty_or_damaged_snapshot_is_written_again(tmp_path):
         snap.write_bytes(bad)
         assert daily_backup(tmp_path, keep=3, today=day) is True
         assert is_sound(snap)
+    assert [f.name for f in snap.parent.iterdir()] == [snap.name]  # no -wal or -shm left beside it
 
 
 def test_no_test_is_accidentally_a_fixture():
-    """A `def test_*` carrying @pytest.fixture is collected as a fixture, so it never runs — pytest
-    reports no error, and a whole guard can go missing (this happened to the route-auth guard)."""
+    """A `def test_*` carrying @pytest.fixture is collected as a fixture, so it never runs and
+    pytest reports no error."""
     offenders = []
     test_files = sorted(Path(__file__).parent.glob("test_*.py"))
     assert test_files, "found no test files to check"
@@ -82,10 +82,17 @@ def test_no_test_is_accidentally_a_fixture():
     assert offenders == []
 
 
+# The columns these tables had when the migrations below were written: today's models may have others
+EVENT = "INSERT INTO events (id, name, date, folder, share_token, visibility) VALUES (:id, 'E', '2026-10-02', :folder, :folder, 'link')"
+PHOTO = """INSERT INTO photos (id, event_id, stem, camera, serial, camera_rating, rating, exposure, mean_luma, sharpness, dhash)
+    VALUES (:id, 1, 'S', 'C', '1', 0, 0, 'ok', 1, 1, 0)"""
+FILE = """INSERT INTO photo_files (id, photo_id, kind, name, size, sha256, state, path, trash_path)
+    VALUES (:id, :photo, :kind, 'f', 1, :sha, :state, :path, :trash_path)"""
+
+
 def test_the_db_pool_is_never_the_bottleneck(tmp_path):
-    """A pool smaller than the threadpool that runs the endpoints turns every burst of requests into
-    30s timeouts (a guest gallery loading its thumbnails exhausted 15 connections and 500ed). The pool
-    must be able to serve everything the threadpool can run at once."""
+    """A pool smaller than the threadpool that runs the endpoints turns a burst of requests, such as a gallery
+    loading its thumbnails, into 30 s timeouts."""
     async def anyio_ceiling() -> int:
         return anyio.to_thread.current_default_thread_limiter().total_tokens
 
@@ -94,21 +101,13 @@ def test_the_db_pool_is_never_the_bottleneck(tmp_path):
     assert pool.size() + pool._max_overflow >= anyio.run(anyio_ceiling)
 
 
-def test_the_address_merge_keeps_links_that_were_already_handed_out(tmp_path, monkeypatch):
-    """The data half of the one-address migration, on a database that predates it: an event whose name
-    had taken over the link must still answer to the random link that came before it, and aliases must
-    survive. Links people already hold are the thing this migration could lose."""
-    merge = dbmod.MIGRATIONS_DIR / "20261004200000_one_address.sql"
-    earlier = tmp_path / "earlier"
-    earlier.mkdir()
-    for f in dbmod.MIGRATIONS_DIR.glob("*.sql"):
-        if f != merge:
-            (earlier / f.name).write_bytes(f.read_bytes())
-
-    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", earlier)  # the schema before the merge
-    data_dir = tmp_path / "hub"
-    dbmod.migrate(data_dir)
-    with dbmod.make_engine(data_dir).begin() as conn:
+def test_the_address_merge_keeps_links_that_were_already_handed_out(tmp_path):
+    """An event whose name had taken over the link must still answer to the random link that came before it, and
+    aliases must survive. Links people already hold are what this migration could lose."""
+    migrate(tmp_path)
+    _roll_back_past(tmp_path, "20261004200000")
+    engine = make_engine(tmp_path)
+    with engine.begin() as conn:
         conn.execute(
             text(
                 "INSERT INTO events (name, date, folder, share_token, slug, slug_aliases, visibility) VALUES "
@@ -116,78 +115,37 @@ def test_the_address_merge_keeps_links_that_were_already_handed_out(tmp_path, mo
                 "('Bare', '2026-10-03', '/photos/bare', 'An0ther-ToKen', NULL, '', 'link')"
             )
         )
-
-    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", merge.parent)  # now the merge itself
-    dbmod.migrate(data_dir)
-    with dbmod.make_engine(data_dir).connect() as conn:
+    migrate(tmp_path)
+    with engine.connect() as conn:
         # share_token is the column the address lives in (the model maps it to `address`)
         rows = dict(conn.execute(text("SELECT name, share_token || '|' || aliases FROM events")).all())
-    assert rows["Named"] == "named-2026|RaNd0m-ToKen,old-one"
-    assert rows["Bare"] == "An0ther-ToKen|"
+    assert rows == {"Named": "named-2026|RaNd0m-ToKen,old-one", "Bare": "An0ther-ToKen|"}
 
 
 def test_the_relative_paths_migration_strips_a_nested_volume(tmp_path):
-    from datetime import date as day
-
-    from sqlalchemy.orm import Session
-
-    from pics.hub.events.models import Event
-    from pics.hub.photos.models import FileState, Photo, PhotoFile
-
     migrate(tmp_path)
+    _roll_back_past(tmp_path, "20261106120000")
     engine = make_engine(tmp_path)
-    with Session(engine) as db:
-        db.add(Event(id=1, name="Game", date=day(2026, 10, 3), folder="/apps/pics/photos/2026-10-03 Game"))
-        db.add(Event(id=2, name="Canary", date=day(2026, 10, 3), folder="/apps/pics/photos/.canary"))
-        db.add(
-            Photo(
-                id=1,
-                event_id=1,
-                stem="A",
-                camera="",
-                serial="",
-                camera_rating=0,
-                rating=0,
-                exposure="",
-                mean_luma=0,
-                sharpness=0,
-                dhash=0,
-            )
-        )
-        db.add(
-            PhotoFile(
-                id=7,
-                photo_id=1,
-                kind="jpeg",
-                name="A.JPG",
-                size=1,
-                sha256="s1",
-                state=FileState.present,
-                path="/apps/pics/photos/2026-10-03 Game/A.JPG",
-            )
-        )
-        db.add(
-            PhotoFile(
-                id=8,
-                photo_id=1,
-                kind="raw",
-                name="A.NEF",
-                size=1,
-                sha256="s2",
-                state=FileState.trashed,
-                path="/apps/pics/photos/2026-10-03 Game/A.NEF",
-                trash_path="/apps/pics/trash/2026-10-03 Game/8-A.NEF",
-            )
-        )
-        db.commit()
-    sql = next(MIGRATIONS.glob("*_relative_paths.sql")).read_text().split("-- migrate:down")[0]
+    folder = "/apps/pics/photos/2026-10-03 Game"
+    file = {"photo": 1, "trash_path": None}
     with engine.begin() as conn:
-        conn.connection.executescript(sql)
-    with Session(engine) as db:
-        assert {e.folder for e in db.query(Event)} == {"2026-10-03 Game", ".canary"}
-        assert db.get(PhotoFile, 7).path == "2026-10-03 Game/A.JPG"
-        assert db.get(PhotoFile, 8).path == "2026-10-03 Game/A.NEF"
-        assert db.get(PhotoFile, 8).trash_path == "2026-10-03 Game/8-A.NEF"
+        conn.execute(text(EVENT), [{"id": 1, "folder": folder}, {"id": 2, "folder": "/apps/pics/photos/.canary"}])
+        conn.execute(text(PHOTO), {"id": 1})
+        conn.execute(
+            text(FILE),
+            [
+                {**file, "id": 7, "kind": "jpeg", "sha": "s1", "state": "present", "path": f"{folder}/A.JPG"},
+                {**file, "id": 8, "kind": "raw", "sha": "s2", "state": "trashed", "path": f"{folder}/A.NEF",
+                 "trash_path": "/apps/pics/trash/2026-10-03 Game/8-A.NEF"},
+            ],
+        )
+    migrate(tmp_path)
+    with engine.connect() as conn:
+        assert set(conn.execute(text("SELECT folder FROM events")).scalars()) == {"2026-10-03 Game", ".canary"}
+        assert conn.execute(text("SELECT id, path, trash_path FROM photo_files ORDER BY id")).all() == [
+            (7, "2026-10-03 Game/A.JPG", None),
+            (8, "2026-10-03 Game/A.NEF", "2026-10-03 Game/8-A.NEF"),
+        ]
 
 
 def test_the_profile_links_migration_turns_website_and_instagram_into_links(tmp_path):
@@ -205,36 +163,29 @@ def test_the_profile_links_migration_turns_website_and_instagram_into_links(tmp_
     ]
 
 
-def test_the_purged_files_migration_turns_fully_deleted_photos_into_hashes(tmp_path, monkeypatch):
-    """The data half of the migration, on a database that predates it: a photo whose every file was purged goes with
-    what hangs off it, a photo with a file left stays, and the hashes of the first are kept."""
-    this = dbmod.MIGRATIONS_DIR / "20261119120000_purged_files.sql"
-    earlier = tmp_path / "earlier"
-    earlier.mkdir()
-    for f in dbmod.MIGRATIONS_DIR.glob("*.sql"):
-        if f != this:
-            (earlier / f.name).write_bytes(f.read_bytes())
-    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", earlier)
-    data_dir = tmp_path / "hub"
-    dbmod.migrate(data_dir)
-    engine = dbmod.make_engine(data_dir)
-    photo = (
-        "INSERT INTO photos (id, event_id, stem, camera, serial, camera_rating, rating, exposure, mean_luma, sharpness, dhash) "
-        "VALUES ({id}, 1, 'S{id}', 'C', '1', 0, 0, 'ok', 1, 1, 0)"
-    )
-    file = "INSERT INTO photo_files (photo_id, kind, name, size, sha256, state) VALUES ({id}, '{kind}', 'f', 1, '{sha}', '{state}')"
+def test_the_purged_files_migration_turns_fully_deleted_photos_into_hashes(tmp_path):
+    """A photo whose every file was purged goes with what hangs off it, and its hashes are kept. A photo with a file
+    left stays."""
+    migrate(tmp_path)
+    _roll_back_past(tmp_path, "20261119120000")
+    engine = make_engine(tmp_path)
+    file = {"path": None, "trash_path": None}
     with engine.begin() as conn:
-        conn.execute(text("INSERT INTO events (id, name, date, folder, share_token, visibility) VALUES (1, 'E', '2026-10-02', '/photos/e', 'tok', 'link')"))
-        for pid, files in {1: [("jpeg", "a", "deleted"), ("raw", "b", "deleted")], 2: [("jpeg", "c", "deleted"), ("raw", "d", "trashed")]}.items():
-            conn.execute(text(photo.format(id=pid)))
-            for kind, sha, state in files:
-                conn.execute(text(file.format(id=pid, kind=kind, sha=sha, state=state)))
+        conn.execute(text(EVENT), {"id": 1, "folder": "e"})
+        conn.execute(text(PHOTO), [{"id": 1}, {"id": 2}])
+        conn.execute(
+            text(FILE),
+            [
+                {**file, "id": 1, "photo": 1, "kind": "jpeg", "sha": "a", "state": "deleted"},
+                {**file, "id": 2, "photo": 1, "kind": "raw", "sha": "b", "state": "deleted"},
+                {**file, "id": 3, "photo": 2, "kind": "jpeg", "sha": "c", "state": "deleted"},
+                {**file, "id": 4, "photo": 2, "kind": "raw", "sha": "d", "state": "trashed"},
+            ],
+        )
         conn.execute(text("INSERT INTO photo_numbers (photo_id, number) VALUES (1, '7'), (2, '8')"))
         conn.execute(text("INSERT INTO stats (event_id, photo_id, day, kind, label, count) VALUES (1, 1, '2026-10-02', 'view', '', 4), (1, 2, '2026-10-02', 'view', '', 5)"))
         conn.execute(text("UPDATE events SET cover_photo_id = 1"))
-
-    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", this.parent)
-    dbmod.migrate(data_dir)
+    migrate(tmp_path)
     with engine.connect() as conn:
         one = lambda sql: conn.execute(text(sql)).scalars().all()  # noqa: E731
         assert one("SELECT id FROM photos") == [2]

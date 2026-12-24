@@ -4,15 +4,8 @@ import io
 
 from PIL import Image
 
-from pics.storage import join
-from tests.conftest import make_photo, make_raw_for, needs_exiftool
-from tests.helpers import files_of, register
-
-
-def put(hub, storage, event, pid, **sources):
-    for f in files_of(hub, event["id"], pid):
-        path = storage.relative(storage.upload(sources[f["kind"]], join(storage.at(event["folder"]), f["name"])).path)
-        assert hub.post(f"/api/ingest/files/{f['id']}/uploaded", json={"path": path}).status_code == 204
+from tests.conftest import needs_exiftool
+from tests.helpers import apply_plan, red_blue_pair, register, store, store_red_blue_pair
 
 
 def pixels(r):
@@ -22,10 +15,7 @@ def pixels(r):
 
 @needs_exiftool
 def test_a_pair_zooms_into_the_camera_jpeg(hub, event, storage, tmp_path):
-    camera = make_photo(tmp_path / "CAM.jpg", color=(200, 30, 30), size=(1600, 1067))
-    raw = make_raw_for(make_photo(tmp_path / "other" / "CAM.jpg", color=(30, 30, 200), size=(1600, 1067)))
-    pid = register(hub, event["id"], stem="CAM", kinds=("jpeg", "raw"))
-    put(hub, storage, event, pid, jpeg=camera, raw=raw)
+    pid = store_red_blue_pair(hub, storage, tmp_path, event)
     r = hub.get(f"/api/photos/{pid}/full")
     size, centre = pixels(r)
     assert size == (1600, 1067) and centre[0] > 150
@@ -34,9 +24,9 @@ def test_a_pair_zooms_into_the_camera_jpeg(hub, event, storage, tmp_path):
 
 @needs_exiftool
 def test_a_raw_only_photo_zooms_into_its_embedded_jpeg(hub, event, storage, tmp_path):
-    raw = make_raw_for(make_photo(tmp_path / "other" / "R.jpg", color=(30, 30, 200), size=(1600, 1067)))
+    _, raw = red_blue_pair(tmp_path)
     pid = register(hub, event["id"], stem="R", kinds=("raw",))
-    put(hub, storage, event, pid, raw=raw)
+    store(hub, storage, tmp_path, event, pid, raw=raw.read_bytes())
     r = hub.get(f"/api/photos/{pid}/full")
     assert pixels(r)[1][2] > 150 and r.headers["x-picture-source"] == "raw_embedded"
     assert hub.get(f"/api/events/{event['id']}/photos").json()[0]["preview_source"] == "raw_embedded"
@@ -57,14 +47,9 @@ def test_a_url_with_the_current_revision_is_cached_for_good_and_any_other_is_che
 
 
 @needs_exiftool
-def test_cutting_the_previews_again_changes_the_revision(hub, event, storage, tmp_path, hub_settings):
-    camera = make_photo(tmp_path / "CAM.jpg", color=(200, 30, 30), size=(1600, 1067))
-    raw = make_raw_for(make_photo(tmp_path / "other" / "CAM.jpg", color=(30, 30, 200), size=(1600, 1067)))
-    pid = register(hub, event["id"], stem="CAM", kinds=("jpeg", "raw"), decision="keep_raw")
-    put(hub, storage, event, pid, jpeg=camera, raw=raw)
+def test_cutting_the_previews_again_changes_the_revision(hub, event, storage, tmp_path):
+    store_red_blue_pair(hub, storage, tmp_path, event, decision="keep_raw")
     revs = lambda: hub.get(f"/api/events/{event['id']}/photos").json()[0]["preview_rev"]  # noqa: E731
     before = revs()
-    plan = hub.get(f"/api/events/{event['id']}/plan").json()
-    body = {"trash_count": plan["trash_count"], "restore_count": plan["restore_count"]}
-    assert hub.post(f"/api/events/{event['id']}/apply", json=body).status_code == 200
+    assert apply_plan(hub, event["id"]).status_code == 200
     assert revs() != before

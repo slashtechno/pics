@@ -6,7 +6,7 @@ from contextlib import nullcontext
 import pytest
 
 from pics.hub.trash.ops import Busy, FileOps, Operation
-from tests.helpers import register, store
+from tests.helpers import apply_plan, empty_trash, register, store
 
 
 def ops_in_a_thread() -> FileOps:
@@ -59,7 +59,7 @@ def test_the_web_reads_progress_and_the_finished_result_from_the_server(hub, eve
     assert hub.get("/api/file-ops").json() is None
     pid = register(hub, event["id"], decision="keep_jpeg")
     store(hub, storage, tmp_path, event, pid)
-    hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1})
+    apply_plan(hub, event["id"])
     op = hub.get("/api/file-ops").json()
     assert (op["kind"], op["event_id"], op["running"], op["done"], op["total"]) == ("apply", event["id"], False, 1, 1)
     assert op["counts"] == {"trashed": 1, "restored": 0}
@@ -68,10 +68,10 @@ def test_the_web_reads_progress_and_the_finished_result_from_the_server(hub, eve
 def test_routes_refuse_while_busy_but_a_repeat_of_the_running_one_just_answers(hub, event):
     ops: FileOps = hub.app.state.file_ops
     ops._op = Operation(id=7, kind="apply", event_id=event["id"], total=10, done=4)  # an apply mid-run
-    r = hub.post("/api/trash/empty", json={"file_count": 0})
+    r = empty_trash(hub)
     assert r.status_code == 409 and "still running" in r.json()["detail"]
     # The stale-plan check must not turn a double click into an error: the plan changed because it is running
-    again = hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 999}).json()
+    again = hub.post(f"/api/events/{event['id']}/apply", json={"token": "stale"}).json()
     assert (again["id"], again["done"], again["total"], again["running"]) == (7, 4, 10, True)
 
 
@@ -80,7 +80,7 @@ def test_the_threaded_path_reports_the_same_result(hub, event, storage, tmp_path
     hub.app.state.file_ops = ops = FileOps(hub.app.state.sessions, background=True)
     pid = register(hub, event["id"], decision="keep_jpeg")
     store(hub, storage, tmp_path, event, pid)
-    hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1})
+    apply_plan(hub, event["id"])
     ops.wait()
     op = hub.get("/api/file-ops").json()
     assert (op["running"], op["failure"], op["errors"], op["counts"]) == (False, None, [], {"trashed": 1, "restored": 0})
@@ -90,7 +90,7 @@ def test_emptying_the_trash_finishes_a_deleted_gallery_so_it_cannot_be_restored_
     pid = register(hub, event["id"])
     store(hub, storage, tmp_path, event, pid)
     hub.delete(f"/api/events/{event['id']}", params={"confirmed": event["name"]})
-    assert hub.post("/api/trash/empty", json={"file_count": 2}).json()["counts"] == {"deleted": 2}
+    assert empty_trash(hub).json()["counts"] == {"deleted": 2}
     assert hub.get("/api/events", params={"include_deleted": True}).json() == []
     assert hub.post(f"/api/events/{event['id']}/restore").status_code == 404
 

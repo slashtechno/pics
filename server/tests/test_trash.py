@@ -7,7 +7,7 @@ from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.previews import Previews
 from pics.hub.trash.ops import FileOps
 from pics.hub.trash.purge import purge_cycle
-from tests.helpers import db_of, first_file, register, store
+from tests.helpers import apply_plan, db_of, first_file, register, store
 
 
 def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, storage, tmp_path, hub_settings, caplog):
@@ -30,7 +30,7 @@ def test_the_purge_cycle_logs_what_it_could_not_delete(hub, event, storage, tmp_
 def test_a_photo_in_the_trash_takes_only_a_restore(hub, event, storage, tmp_path):
     pid = register(hub, event["id"], decision="reject")
     store(hub, storage, tmp_path, event, pid)
-    hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2})
+    apply_plan(hub, event["id"])
     card = hub.get(f"/api/events/{event['id']}").json()
     assert (card["photo_count"], card["trashed_count"], card["undecided_count"]) == (0, 1, 0)  # figures count what is on the NAS
 
@@ -43,5 +43,4 @@ def test_a_photo_in_the_trash_takes_only_a_restore(hub, event, storage, tmp_path
     hub.patch(f"/api/photos/{pid}", json={"decision": "keep_both"})
     plan = hub.get(f"/api/events/{event['id']}/plan").json()
     assert (plan["restore_count"], plan["restoring"]) == (2, [pid])  # which photos, so the owner can take one back
-    wrong = {"trash_count": 0, "restore_count": 2, "token": "not-this-plan"}  # same counts, different files
-    assert hub.post(f"/api/events/{event['id']}/apply", json=wrong).status_code == 409
+    assert hub.post(f"/api/events/{event['id']}/apply", json={"token": "another-plan"}).status_code == 409

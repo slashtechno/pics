@@ -53,7 +53,7 @@ def test_a_missing_folder_is_empty_not_an_error(backend):
 
 def test_list_walk_and_exists_see_what_was_stored(backend, tmp_path):
     top = put(backend, tmp_path, name="a.jpg", folder="ev")
-    deep = put(backend, tmp_path, data=b"deeper", name="b.jpg", folder="ev/sub")
+    deep = put(backend, tmp_path, data=b"deeper", name="b.jpg", folder="ev/1/2/3/4/5/6/7/8")
     assert [(f.name, f.size) for f in backend.list_files(join(backend.root, "ev"))] == [("a.jpg", 8)]
     assert sorted(backend.walk(join(backend.root, "ev"))) == sorted([(top, 8), (deep, 6)])
     assert backend.exists(top) and not backend.exists(join(backend.root, "ev", "nope.jpg"))

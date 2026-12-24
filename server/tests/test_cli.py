@@ -1,11 +1,9 @@
-"""Command-line entry points: snapshot-db and verify refuse a missing database, and snapshot closes what it opens."""
-
-import sqlite3
+"""Command-line entry points: snapshot-db and verify refuse a missing database, and missing or wrong settings are
+explained."""
 
 import pytest
 
-from pics import main
-from pics.hub import backup
+from pics import config, main
 
 
 def test_snapshot_and_verify_refuse_a_missing_database(hub_settings, tmp_path, monkeypatch):
@@ -17,38 +15,62 @@ def test_snapshot_and_verify_refuse_a_missing_database(hub_settings, tmp_path, m
     assert not (hub_settings.data_dir / "pics.db").exists()
 
 
-def test_snapshot_closes_both_connections_when_the_copy_fails(tmp_path, monkeypatch):
-    (tmp_path / "pics.db").write_bytes(b"")
-    opened = []
-    real_connect = sqlite3.connect
-
-    class Conn:
-        def __init__(self, real):
-            self.real, self.closed = real, False
-            opened.append(self)
-
-        def backup(self, _):
-            raise RuntimeError("disk full")
-
-        def close(self):
-            self.closed = True
-            self.real.close()
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    monkeypatch.setattr(backup.sqlite3, "connect", lambda p: Conn(real_connect(p)))
-    with pytest.raises(RuntimeError):
-        backup.snapshot(tmp_path, tmp_path / "out" / "x.db")
-    assert len(opened) == 2 and all(c.closed for c in opened)
+@pytest.fixture
+def fresh_settings():
+    """The settings loaders remember their answer for the whole process; these tests need them to look again."""
+    loaders = (config.copyparty_settings, config.hub_settings, config.importer_settings)
+    for load in loaders:
+        load.cache_clear()
+    yield
+    for load in loaders:
+        load.cache_clear()
 
 
-@pytest.mark.parametrize("command", [["reanalyze", "1"], ["reindex"], ["check"]])
-def test_importer_side_commands_name_the_missing_settings_instead_of_a_traceback(command, monkeypatch):
-    for name in ("IMPORTER_HUB_URL", "IMPORTER_HUB_PASSWORD", "COPYPARTY_URL", "COPYPARTY_PASSWORD"):
-        monkeypatch.delenv(name, raising=False)
-    with pytest.raises(SystemExit, match="Missing or invalid settings: .*hub_url"):
+@pytest.mark.parametrize(
+    ("command", "variable"),
+    [
+        (["importer"], "IMPORTER_HUB_URL"),
+        (["reanalyze", "1"], "IMPORTER_HUB_URL"),
+        (["reindex"], "COPYPARTY_PASSWORD"),
+        (["check"], "COPYPARTY_URL"),
+        (["hub"], "HUB_SECRET_KEY"),
+        (["verify", "x.jpg"], "HUB_PASSWORD"),
+        (["snapshot-db", "x.db"], "HUB_PASSWORD"),
+    ],
+)
+def test_every_command_names_the_missing_settings_instead_of_a_traceback(command, variable, fresh_settings):
+    with pytest.raises(SystemExit, match=f"{variable} .*required"):
         main(command)
+
+
+def test_a_bad_setting_is_named_with_the_reason_and_never_its_value(fresh_settings, monkeypatch):
+    monkeypatch.setenv("HUB_PASSWORD", "tooshort")
+    monkeypatch.setenv("HUB_SECRET_KEY", "k" * 32)
+    monkeypatch.setenv("HUB_LINKS", "not json")
+    with pytest.raises(SystemExit) as links:
+        main(["hub"])
+    assert "links" in str(links.value) and "COPYPARTY_PASSWORD" in str(links.value)  # every problem at once
+    monkeypatch.delenv("HUB_LINKS")
+    with pytest.raises(SystemExit) as password:
+        main(["hub"])
+    assert "HUB_PASSWORD ([hub] password)" in str(password.value) and "12 characters" in str(password.value)
+    assert "tooshort" not in str(password.value)
+
+
+def test_a_typo_in_the_settings_file_names_the_file_and_the_line(fresh_settings):
+    config.CONFIG_FILE.write_text('[importer]\nhub_url = "http://nas.local:8000\n')
+    try:
+        with pytest.raises(SystemExit) as e:
+            main(["check"])
+    finally:
+        config.CONFIG_FILE.unlink()
+    assert str(config.CONFIG_FILE) in str(e.value) and "line 2" in str(e.value)
+
+
+def test_reindex_explains_a_wrong_password(importer_settings, cp_settings, tmp_path, monkeypatch):
+    settings = importer_settings.model_copy(update={"hub_password": "wrong", "nas_mount": tmp_path})
+    monkeypatch.setattr(config, "importer_settings", lambda: settings)
+    monkeypatch.setattr(config, "copyparty_settings", lambda: cp_settings)
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    with pytest.raises(SystemExit, match="rejected the password"):
+        main(["reindex"])

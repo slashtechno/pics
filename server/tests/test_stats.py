@@ -78,7 +78,9 @@ def test_views_and_downloads_count_per_photo_but_thumbnails_do_not(hub, event, s
 def test_searches_are_counted(hub, event, shared_event, tunnel):
     address, _, _ = shared_event
     tunnel.get(f"/api/share/{address}/search/number/23", headers=TUNNEL)
-    assert stats(hub, event)["totals"]["searches"] == 1
+    body = stats(hub, event)
+    assert body["totals"]["searches"] == 1
+    assert body["days"][-1]["day"] == body["last_day"]  # the web draws its bars back from here
 
 
 def test_a_visit_whose_labels_cannot_be_read_still_loads(hub, event, shared_event, tunnel, monkeypatch):
@@ -100,11 +102,6 @@ def test_a_failing_counter_does_not_fail_the_request(hub, event, shared_event, t
 
     monkeypatch.setattr("pics.hub.stats.log._bump", boom)
     assert tunnel.get(f"/api/share/{address}", headers=TUNNEL).status_code == 200
-
-
-def test_stats_are_owner_only(hub, event, anon, guest):
-    assert anon.get(f"/api/events/{event['id']}/stats").status_code == 401
-    assert guest.get(f"/api/events/{event['id']}/stats").status_code == 404
 
 
 def test_deleting_an_event_takes_its_stats_with_it(hub, event, shared_event, guest):

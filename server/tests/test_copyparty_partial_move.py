@@ -1,6 +1,6 @@
 """A move that fails partway must not leave a stuck photo behind. Between two filesystems copyparty copies, and a
 full disk leaves a truncated file at the destination. These use a faked server, because making a real copyparty
-run out of disk needs two filesystems; what a real one does is recorded in docs/dumps/2026-11-10-storage-plan.md."""
+run out of disk needs two filesystems. A real one answers with a 5xx and leaves the source intact."""
 
 import httpx
 import pytest

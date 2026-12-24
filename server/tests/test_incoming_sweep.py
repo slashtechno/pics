@@ -67,6 +67,3 @@ def test_the_sweep_retries_only_when_the_destination_name_is_taken():
     assert sweep_incoming(broken) == 0 and broken.moves == 1  # a real failure: not 20 more tries
     crowded = _FailingStorage(taken=True)
     assert sweep_incoming(crowded) == 0 and crowded.moves == 20
-
-
-# --- face embeddings -------------------------------------------------------------------------------

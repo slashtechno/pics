@@ -25,8 +25,9 @@ def test_burst_groups_close_frames_and_picks_sharpest():
 
 
 def test_burst_splits_on_camera_scene_change_and_missing_time():
-    frames = [frame(1, 0), frame(2, 0.2, serial="B"), frame(3, 0.4, dhash=(1 << 40) - 1), Frame(4, "A", None, 0, 1.0)]
-    assert group(frames) == []
+    # Each frame differs from frame 1 in one way only, so one broken rule can't hide behind another
+    for other in (frame(2, 0.2, serial="B"), frame(2, 0.2, dhash=(1 << 40) - 1), Frame(2, "A", None, 0, 1.0)):
+        assert group([frame(1, 0), other]) == [], other
 
 
 def test_exposure_flags():
@@ -42,7 +43,7 @@ def test_a_night_flash_shot_is_judged_by_the_people_not_the_black_background():
     night_flash = dark.copy()
     night_flash.paste(lit, (40, 40))
     face = (0.2, 0.2, 0.4, 0.4)  # fractions, as the face detector reports them
-    assert measure(night_flash, [face]).exposure == "ok"  # was "under" before
+    assert measure(night_flash, [face]).exposure == "ok"
     assert measure(night_flash).exposure == "under"  # without faces the frame rule still applies
 
     # A face that is itself dark means a genuinely underexposed people shot
@@ -64,6 +65,14 @@ def test_pairs_raw_with_jpeg_case_insensitively(tmp_path):
         (tmp_path / name).write_bytes(b"x")
     pairs = {p.stem: (p.jpeg and p.jpeg.name, p.raw and p.raw.name) for p in find_pairs(tmp_path)}
     assert pairs == {"DSC_1": ("DSC_1.JPG", "DSC_1.NEF"), "DSC_2": (None, "DSC_2.nef"), "IMG_3": ("IMG_3.jpeg", None)}
+
+
+def test_two_files_of_one_kind_with_the_same_name_are_both_kept(tmp_path):
+    # e.g. a DNG converted from the NEF beside it: dropping either silently would lose a photo when the card is wiped
+    for name in ["A.JPG", "A.NEF", "A.DNG", "B.JPG", "B.jpeg"]:
+        (tmp_path / name).write_bytes(b"x")
+    pairs = [{p.name for _, p in pair.files} for pair in find_pairs(tmp_path)]
+    assert sorted(pairs, key=sorted) == [{"A.DNG"}, {"A.JPG", "A.NEF"}, {"B.JPG"}, {"B.jpeg"}]
 
 
 @needs_exiftool
@@ -96,12 +105,11 @@ def _jpeg_claiming(width: int, height: int) -> bytes:
 
 
 def test_a_photo_past_pils_bomb_guard_still_analyzes():
-    """A stitched panorama runs to a few hundred Mpx; PIL refuses those by default (its guard is for
-    untrusted uploads), so pics raises the ceiling for the owner's own files — 294 Mpx is a real one
-    this repo's owner hit at import."""
+    """A stitched panorama runs to a few hundred Mpx. PIL refuses those by default (its guard is for untrusted
+    uploads), so pics raises the ceiling for the owner's own files."""
     import io
 
-    claimed = _jpeg_claiming(14700, 20000)  # 294 Mpx, the size that failed to import
+    claimed = _jpeg_claiming(14700, 20000)  # 294 Mpx
     with pytest.raises(Image.DecompressionBombError):  # what PIL does with it by default
         Image.open(io.BytesIO(claimed))
     with _owner_file():  # and what pics does
@@ -121,15 +129,13 @@ def test_the_analysis_ceiling_covers_the_whole_decode_and_is_restored(tmp_path, 
 
 
 def test_a_face_box_that_overshoots_the_frame_is_clipped_not_a_bomb():
-    """The face detector returns boxes past the frame edges, and everything downstream — the torso crop
-    for jersey OCR, the face luma — is computed from them. Unclipped, a big one made torso_crops ask PIL
-    for a crop box larger than its guard allows, so four ordinary 20 Mpx photos were reported as
-    "Image size (294191104 pixels) exceeds limit of 178956970 pixels, could be decompression bomb"."""
+    """The face detector returns boxes past the frame edges. The torso crop is computed from them, and an unclipped
+    one can be larger than PIL's bomb guard allows, which fails an ordinary photo."""
     from pics.analysis.faces import Face
     from pics.analysis.numbers import torso_crops
 
     full = Image.new("RGB", (2048, 1365), "white")
-    # 50x the frame with its centre far outside: nothing to OCR, and no bomb (it raised before the clip)
+    # 50x the frame with its centre far outside: nothing to OCR, and no bomb
     absurd = Face((0.0, 0.0, 50.0, 50.0), 0.9, np.zeros(512, dtype=np.float32), 0.0)
     assert torso_crops(full, [absurd]) == []
     # The common case: a box reaching past the right edge, its centre inside the frame. The crop is

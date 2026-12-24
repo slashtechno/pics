@@ -8,7 +8,6 @@ from datetime import timedelta
 
 import numpy as np
 import pytest
-from httpx import Client
 from PIL import Image
 
 from pics.analysis import photo as analysis_photo
@@ -18,7 +17,7 @@ from pics.importer.reanalyze import reanalyze
 from pics.storage import join
 from tests.conftest import CARD_START, OWNER_PW, make_photo, make_raw_for, needs_exiftool, needs_face_models
 from tests.conftest import FACE_MODELS as MODELS
-from tests.helpers import do_import, files_of, ingest, jpeg_bytes, register, store
+from tests.helpers import apply_plan, do_import, files_of, ingest, jpeg_bytes, red_blue_pair, register, store
 
 NEW = (200, 30, 30)
 
@@ -93,7 +92,7 @@ def test_only_files_on_the_nas_are_offered_for_reanalysis(hub, event, storage, t
     ]
 
     hub.patch(f"/api/photos/{pid}", json={"decision": "reject"})
-    assert hub.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2}).json()["counts"]["trashed"] == 2
+    assert apply_plan(hub, event["id"]).json()["counts"]["trashed"] == 2
     assert hub.get(present).json() == []  # trashed files are not reanalysed
     assert files_of(hub, event["id"], pid)  # the rows are still there
 
@@ -103,8 +102,7 @@ def test_only_files_on_the_nas_are_offered_for_reanalysis(hub, event, storage, t
 
 @needs_exiftool
 @needs_face_models
-def test_reanalyze_measures_again_and_keeps_every_choice_the_owner_made(card, live_hub, storage, monkeypatch):
-    owner = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+def test_reanalyze_measures_again_and_keeps_every_choice_the_owner_made(card, live_hub, owner, storage, monkeypatch):
     event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     do_import(card, event["id"], live_hub, storage)
     before = {p["stem"] + str(i): p for i, p in enumerate(owner.get(f"/api/events/{event['id']}/photos").json())}
@@ -131,8 +129,7 @@ def test_reanalyze_measures_again_and_keeps_every_choice_the_owner_made(card, li
 
 @needs_exiftool
 @needs_face_models
-def test_reanalyze_can_be_limited_to_named_photos(card, live_hub, storage, monkeypatch):
-    owner = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+def test_reanalyze_can_be_limited_to_named_photos(card, live_hub, owner, storage, monkeypatch):
     event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     do_import(card, event["id"], live_hub, storage)
     numbers_before = {p["stem"]: p["numbers"] for p in owner.get(f"/api/events/{event['id']}/photos").json()}
@@ -150,8 +147,7 @@ def test_reanalyze_can_be_limited_to_named_photos(card, live_hub, storage, monke
 
 @needs_exiftool
 @needs_face_models
-def test_a_raw_only_photo_is_measured_from_its_embedded_jpeg(live_hub, storage, tmp_path):
-    owner = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
+def test_a_raw_only_photo_is_measured_from_its_embedded_jpeg(live_hub, owner, storage, tmp_path):
     event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     jpeg = make_photo(tmp_path / "card" / "DSC_0001.JPG", when=CARD_START + timedelta(seconds=1), color=(20, 120, 60))
     raw = make_raw_for(jpeg)
@@ -188,23 +184,22 @@ def drop_by_hand(storage, event, tmp_path):
 @needs_exiftool
 @needs_face_models
 def test_new_files_are_registered_in_place_and_known_photos_are_left_alone(
-    card, live_hub, storage, tmp_path, monkeypatch
+    card, live_hub, owner, storage, tmp_path, monkeypatch
 ):
-    api = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
-    event = api.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     do_import(card, event["id"], live_hub, storage)
-    before = {p["id"]: p for p in api.get(f"/api/events/{event['id']}/photos").json()}
+    before = {p["id"]: p for p in owner.get(f"/api/events/{event['id']}/photos").json()}
     by_hand = drop_by_hand(storage, event, tmp_path)
 
     monkeypatch.setattr(analysis_photo.numbers, "read_numbers", lambda *a, **k: ["99"])
     result = reanalyze(event["id"], hub_client(live_hub), storage, MODELS, say=lambda line: None)
 
     assert (result.registered, result.done, result.errors) == (2, 0, [])  # a RAW+JPEG pair is one photo
-    after = {p["id"]: p for p in api.get(f"/api/events/{event['id']}/photos").json()}
+    after = {p["id"]: p for p in owner.get(f"/api/events/{event['id']}/photos").json()}
     assert len(after) == len(before) + 2
     assert all(after[i]["numbers"] == before[i]["numbers"] for i in before)  # the default measures only what's new
     assert sorted(p["numbers"] == ["99"] for i, p in after.items() if i not in before) == [True, True]
-    stored = {f["path"] for p in api.get(f"/api/ingest/events/{event['id']}/present").json() for f in p["files"]}
+    stored = {f["path"] for p in owner.get(f"/api/ingest/events/{event['id']}/present").json() for f in p["files"]}
     assert by_hand <= stored
     assert [f.name for f in storage.list_files(storage.at(event["folder"]))].count(
         "DSC_0099.JPG"
@@ -216,9 +211,8 @@ def test_new_files_are_registered_in_place_and_known_photos_are_left_alone(
 
 @needs_exiftool
 @needs_face_models
-def test_all_measures_known_photos_once_and_new_ones_are_not_measured_twice(card, live_hub, storage, tmp_path):
-    api = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
-    event = api.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+def test_all_measures_known_photos_once_and_new_ones_are_not_measured_twice(card, live_hub, owner, storage, tmp_path):
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     do_import(card, event["id"], live_hub, storage)
     drop_by_hand(storage, event, tmp_path)
 
@@ -229,29 +223,48 @@ def test_all_measures_known_photos_once_and_new_ones_are_not_measured_twice(card
 
 @needs_exiftool
 @needs_face_models
-def test_a_copy_of_an_imported_photo_is_reported_not_registered_again(card, live_hub, storage, tmp_path):
-    api = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
-    event = api.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+def test_a_copy_of_an_imported_photo_is_reported_not_registered_again(card, live_hub, owner, storage, tmp_path):
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     do_import(card, event["id"], live_hub, storage)
-    known = len(api.get(f"/api/events/{event['id']}/photos").json())
+    known = len(owner.get(f"/api/events/{event['id']}/photos").json())
     copy = tmp_path / "copy.JPG"
     copy.write_bytes((card / "100NIKON" / "DSC_0002.JPG").read_bytes())
     path = storage.relative(storage.upload(copy, join(storage.at(event["folder"]), "copy-of-0002.JPG")).path)
+    broken = tmp_path / "broken.JPG"
+    broken.write_bytes(b"not a picture")
+    storage.upload(broken, join(storage.at(event["folder"]), "broken.JPG"))
 
     result = reanalyze(event["id"], hub_client(live_hub), storage, MODELS, say=lambda line: None)
 
-    assert (result.registered, result.unregistered, result.errors) == (0, [path], [])
-    assert len(api.get(f"/api/events/{event['id']}/photos").json()) == known
+    # The broken file is new, so it is an error: calling it a copy would invite deleting the only one
+    assert (result.registered, result.unregistered) == (0, [path])
+    assert len(result.errors) == 1 and result.errors[0].startswith("broken:")
+    assert len(owner.get(f"/api/events/{event['id']}/photos").json()) == known
 
 
 @needs_exiftool
-def test_a_file_the_hub_thinks_is_still_uploading_but_is_already_stored_is_marked_uploaded(live_hub, storage, tmp_path):
-    api = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
-    event = api.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+def test_a_raw_beside_a_copied_jpeg_joins_its_photo(live_hub, owner, storage, tmp_path):
+    """Both JPEGs are new to the hub, so the second is refused as a copy only when it is registered. Its RAW is not a
+    copy: calling it one would invite deleting the only one."""
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+    jpeg, raw = red_blue_pair(tmp_path)
+    for source, name in ((jpeg, "x/A.JPG"), (jpeg, "y/A.JPG"), (raw, "y/A.NEF")):
+        storage.upload(source, join(storage.at(event["folder"]), name))
+
+    result = reanalyze(event["id"], hub_client(live_hub), storage, MODELS, say=lambda line: None)
+
+    assert (result.registered, result.errors) == (1, [])
+    assert [path.split("/", 1)[1] for path in result.unregistered] == ["y/A.JPG"]
+    assert sorted((f["kind"], f["state"]) for f in files_of(owner, event["id"])) == [("jpeg", "present"), ("raw", "present")]
+
+
+@needs_exiftool
+def test_a_file_the_hub_thinks_is_still_uploading_but_is_already_stored_is_marked_uploaded(live_hub, owner, storage, tmp_path):
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     data = jpeg_bytes()
     sha = {"jpeg": hashlib.sha256(data).hexdigest()}
-    assert ingest(api, event["id"], stem="DSC_7", kinds=("jpeg",), sha256s=sha).status_code == 200
-    assert [f["state"] for f in files_of(api, event["id"])] == ["pending"]
+    assert ingest(owner, event["id"], stem="DSC_7", kinds=("jpeg",), sha256s=sha).status_code == 200
+    assert [f["state"] for f in files_of(owner, event["id"])] == ["pending"]
     local = tmp_path / "DSC_7.jpeg"
     local.write_bytes(data)
     path = storage.relative(
@@ -261,13 +274,12 @@ def test_a_file_the_hub_thinks_is_still_uploading_but_is_already_stored_is_marke
     result = reanalyze(event["id"], hub_client(live_hub), storage, MODELS, say=lambda line: None)
 
     assert (result.registered, result.errors) == (0, [])
-    assert [f["state"] for f in files_of(api, event["id"])] == ["present"]
-    assert api.get(f"/api/ingest/events/{event['id']}/present").json()[0]["files"][0]["path"] == path
+    assert [f["state"] for f in files_of(owner, event["id"])] == ["present"]
+    assert owner.get(f"/api/ingest/events/{event['id']}/present").json()[0]["files"][0]["path"] == path
 
 
 @needs_exiftool
-def test_a_stem_that_names_no_photo_is_reported(live_hub, storage):
-    api = Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
-    event = api.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
+def test_a_stem_that_names_no_photo_is_reported(live_hub, owner, storage):
+    event = owner.post("/api/events", json={"name": "Game", "date": "2026-10-03"}).json()
     result = reanalyze(event["id"], hub_client(live_hub), storage, MODELS, {"NOPE_0001"}, say=lambda line: None)
     assert (result.registered, result.done, result.unknown_stems) == (0, 0, ["NOPE_0001"])

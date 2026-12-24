@@ -4,18 +4,22 @@ then cull, apply, restore, and a stranger's selfie search and download."""
 import io
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from pics.analysis import faces
+from pics.check import run_check
 from pics.importer import pipeline
+from pics.importer.app import create_app
 from pics.importer.hub_client import HubClient
 from pics.importer.pipeline import Status, run_import
 from tests.conftest import CARD_START, OWNER_PW, make_photo, needs_exiftool, needs_face_models
 from tests.conftest import FACE_MODELS as MODELS
-from tests.helpers import do_import
+from tests.helpers import apply_plan, do_import, empty_trash
 
 pytestmark = [needs_exiftool, needs_face_models]
+
 
 def by_stem(owner, event_id) -> dict:
     return {
@@ -52,10 +56,8 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
     owner.patch(f"/api/photos/{photos['DSC_0004']['id']}", json={"decision": "reject"})
     plan = owner.get(f"/api/events/{event['id']}/plan").json()
     assert (plan["trash_count"], plan["restore_count"]) == (2, 0)
-    assert (
-        owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1, "restore_count": 0}).status_code == 409
-    )
-    result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 2, "restore_count": 0}).json()
+    assert owner.post(f"/api/events/{event['id']}/apply", json={"token": "another-plan"}).status_code == 409
+    result = apply_plan(owner, event["id"]).json()
     assert (result["counts"], result["errors"]) == ({"trashed": 2, "restored": 0}, [])
     names = {f.name for f in storage.list_files(storage.at(event["folder"]))}
     assert "DSC_0001.NEF" not in names and "DSC_0001.JPG" in names
@@ -64,15 +66,15 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
 
     # Change of mind: back from the trash
     owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_both"})
-    result = owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 0, "restore_count": 1}).json()
+    result = apply_plan(owner, event["id"]).json()
     assert result["counts"]["restored"] == 1
     assert "DSC_0001.NEF" in {f.name for f in storage.list_files(storage.at(event["folder"]))}
 
     # Empty the trash: the dark frame goes for good; it must not come back on a re-import
     trash = owner.get("/api/trash").json()
     assert trash["file_count"] == 1 and trash["grace_days"] == 14
-    assert owner.post("/api/trash/empty", json={"file_count": 5}).status_code == 409
-    assert owner.post("/api/trash/empty", json={"file_count": 1}).json()["counts"] == {"deleted": 1}
+    assert owner.post("/api/trash/empty", json={"token": "another-trash"}).status_code == 409
+    assert empty_trash(owner).json()["counts"] == {"deleted": 1}
     assert storage.list_files(trash_folder) == []
     skipped = do_import(card, event["id"], live_hub, storage)
     assert (skipped.skipped, skipped.previously_deleted) == (6, 1)  # the dark frame is told apart from the plain duplicates
@@ -95,9 +97,7 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
     buf = io.BytesIO()
     selfie.resize((selfie.width * 3, selfie.height * 3)).save(buf, "JPEG")
     token = event["share_url"].rsplit("/", 1)[1]
-    from httpx import Client
-
-    stranger = Client(base_url=live_hub)
+    stranger = httpx.Client(base_url=live_hub)
     found = stranger.post(f"/api/share/{token}/search/selfie", files={"selfie": ("me.jpg", buf.getvalue())}).json()
     assert "photos" in found, found
     assert len(found["photos"]) == 1 and found["photos"][0]["score"] > 0.6
@@ -108,7 +108,7 @@ def test_import_cull_apply_share(card, live_hub, owner, storage, hub_settings):
 
     # RAW only: the JPEG goes to the trash and strangers get the JPEG embedded in the RAW
     owner.patch(f"/api/photos/{p1['id']}", json={"decision": "keep_raw"})
-    assert owner.post(f"/api/events/{event['id']}/apply", json={"trash_count": 1}).json()["counts"]["trashed"] == 1
+    assert apply_plan(owner, event["id"]).json()["counts"]["trashed"] == 1
     r = stranger.get(photo_url)
     assert r.status_code == 200, r.text
     img = Image.open(io.BytesIO(r.content))
@@ -183,12 +183,8 @@ def test_a_file_stored_but_never_reported_is_not_uploaded_twice(card, live_hub, 
     )
 
 
-def test_the_folder_picker_lists_directories_not_files(live_hub, cp_settings, tmp_path):
-    from pics.config import ImporterSettings
-    from pics.importer.app import create_app
-
-    settings = ImporterSettings.model_construct(hub_url=live_hub, hub_password=OWNER_PW, nas_mount=None, port=0)
-    client = TestClient(create_app(settings, cp_settings, tmp_path))
+def test_the_folder_picker_lists_directories_not_files(importer_settings, cp_settings, tmp_path):
+    client = TestClient(create_app(importer_settings, cp_settings, tmp_path), base_url="http://127.0.0.1")
     (tmp_path / "DCIM/101NIKON").mkdir(parents=True)
     (tmp_path / "DCIM/.hidden").mkdir()
     (tmp_path / "DCIM/a file.txt").write_text("not a folder")
@@ -198,53 +194,38 @@ def test_the_folder_picker_lists_directories_not_files(live_hub, cp_settings, tm
     assert client.get("/api/import/browse").json()["path"] == str(Path.home())  # empty: the home folder
 
 
-def test_a_wrong_hub_password_is_explained_not_a_500(live_hub, cp_settings, tmp_path):
-    from pics.config import ImporterSettings
-    from pics.importer.app import create_app
-
-    settings = ImporterSettings.model_construct(
-        hub_url=live_hub, hub_password="not-the-password", nas_mount=None, port=0
-    )
-    client = TestClient(create_app(settings, cp_settings, tmp_path))
+def test_a_wrong_hub_password_is_explained_not_a_500(live_hub, importer_settings, cp_settings, tmp_path):
+    settings = importer_settings.model_copy(update={"hub_password": "not-the-password"})
+    client = TestClient(create_app(settings, cp_settings, tmp_path), base_url="http://127.0.0.1")
     r = client.get("/api/import/events")
     assert r.status_code == 502
     assert "rejected the password" in r.json()["detail"] and live_hub in r.json()["detail"]
 
 
 def test_check_names_the_source_of_each_setting_and_never_prints_a_secret(
-    live_hub, cp_settings, storage, tmp_path, monkeypatch
+    importer_settings, cp_settings, storage, tmp_path, monkeypatch
 ):
-    from pics.check import run_check
-    from pics.config import ImporterSettings
-
     (tmp_path / "x.txt").write_text("x")
     storage.upload(
         tmp_path / "x.txt", f"{cp_settings.root}/x.txt"
     )  # the test's root folder exists once it holds a file
 
-    good = ImporterSettings.model_construct(hub_url=live_hub, hub_password=OWNER_PW, nas_mount=None, port=0)
-    text = "\n".join(run_check(good, cp_settings))
+    text = "\n".join(run_check(importer_settings, cp_settings))
     assert "accepted the password" in text and "can see /photos" in text
     assert OWNER_PW not in text and cp_settings.password not in text
 
     monkeypatch.setenv("IMPORTER_HUB_PASSWORD", "from-the-shell")
-    bad = good.model_copy(update={"hub_password": "from-the-shell"})
+    bad = importer_settings.model_copy(update={"hub_password": "from-the-shell"})
     text = "\n".join(run_check(bad, cp_settings))
     assert "IMPORTER_HUB_PASSWORD, which overrides the settings file" in text
     assert "rejected the password" in text and "from-the-shell" not in text
 
     wrong_cp = cp_settings.model_copy(update={"password": "nope"})
-    assert "can't see /photos" in "\n".join(run_check(good, wrong_cp))
+    assert "can't see /photos" in "\n".join(run_check(importer_settings, wrong_cp))
 
 
-def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, storage, monkeypatch):
-    import httpx
-
-    from pics.importer.hub_client import HubClient as HC
-
-    hub = HC(live_hub, OWNER_PW)
-    client_owner = httpx.Client(base_url=live_hub, headers={"Authorization": f"Bearer {OWNER_PW}"})
-    event = client_owner.post("/api/events", json={"name": "Stopped", "date": "2026-10-03"}).json()
+def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, owner, storage, monkeypatch):
+    event = owner.post("/api/events", json={"name": "Stopped", "date": "2026-10-03"}).json()
 
     # stop as soon as the first pair is analysed: everything after it must be pending, not absent
     status = Status()
@@ -259,10 +240,10 @@ def test_stop_drops_nothing_queued_and_marks_the_run_stopped(card, live_hub, sto
         return result
 
     monkeypatch.setattr(pipeline, "_analyze_one", analyze_then_abort)
-    run_import(card, event["id"], hub, storage, MODELS, status)
+    run_import(card, event["id"], HubClient(live_hub, OWNER_PW), storage, MODELS, status)
     assert status.phase == "stopped" and status.aborted
     # The stop is seen before the third pair, so exactly the two analysed ones are registered.
-    photos = client_owner.get(f"/api/events/{event['id']}/photos").json()
+    photos = owner.get(f"/api/events/{event['id']}/photos").json()
     assert len(photos) == status.analyzed == 2
     states = [f["state"] for p in photos for f in p["files"]]
     assert states.count("present") == status.uploaded  # what was uploaded is what the hub knows is stored
