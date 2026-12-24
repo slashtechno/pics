@@ -16,6 +16,7 @@
 	import { fileOps } from '$lib/trash/ops.svelte';
 	import OperationProgress from '$lib/trash/OperationProgress.svelte';
 	import TrashSummary from '$lib/trash/TrashSummary.svelte';
+	import { plural } from '$lib/format';
 
 	let events = $state<EventOut[] | null>(null);
 	let deleted = $state<EventOut[] | null>(null);
@@ -55,7 +56,7 @@
 		<LoadingList rows={3} class="h-28" />
 	{:else if events?.length === 0}
 		<EmptyState title="No events yet" icon={CalendarPlus}>
-			Create one here, or import photos with the import page on your Mac.
+			Create one here, or import photos with <code>pics importer</code> on the computer that has them.
 			{#snippet action()}
 				<Button onclick={() => (creating = true)}><Plus />Create your first event</Button>
 			{/snippet}
@@ -71,7 +72,7 @@
 			<div class="grid gap-2">
 				{#each deleted as event (event.id)}
 					<div class="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-sm">
-						<span class="truncate text-muted-foreground">{event.name} · {event.trashed_count} photos — files wait in the trash until it empties; Restore brings the kept ones back</span>
+						<span class="truncate text-muted-foreground">{event.name} · {plural(event.trashed_count, 'photo')} — files wait in the trash until it empties; Restore brings the kept ones back</span>
 						<Button variant="outline" size="sm" disabled={fileOps.busy} onclick={() => restore(event.id)}>Restore</Button>
 					</div>
 				{/each}

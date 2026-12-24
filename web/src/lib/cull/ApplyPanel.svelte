@@ -6,7 +6,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { onMount } from 'svelte';
-	import { ApiError, errorMessage } from '$lib/api/client';
+	import { errorMessage, isConflict } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
 	import { notify } from '$lib/toast';
 	import ForgetUploads from './ForgetUploads.svelte';
@@ -86,7 +86,7 @@
 			await fileOps.start(() => applyPlan(cull.eventId, plan!));
 			confirming = false;
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 409) notify('warn', e.detail);
+			if (isConflict(e)) notify('warn', errorMessage(e));
 			else {
 				confirming = false;
 				notify('error', errorMessage(e));

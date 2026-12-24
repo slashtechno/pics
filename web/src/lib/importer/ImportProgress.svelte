@@ -28,12 +28,13 @@
 		{PHASES[status.phase ?? ''] ?? status.phase}
 	</h3>
 	{#if status.total}
-		<ProgressRow label="Analysed" value={(status.analyzed ?? 0) + (status.skipped ?? 0)} max={status.total} />
+		<ProgressRow label="Analysed" value={(status.analyzed ?? 0) + (status.skipped ?? 0) + (status.failed ?? 0)} max={status.total} />
 	{/if}
 	{#if status.to_upload}
 		<ProgressRow label="Uploaded to the NAS" value={status.uploaded ?? 0} max={status.to_upload} />
 	{/if}
 	{#if status.skipped}<p class="text-sm text-muted-foreground">{status.skipped} already imported before, skipped.</p>{/if}
+	{#if status.failed}<p class="text-sm text-muted-foreground">{plural(status.failed, 'photo')} not imported; the reasons are listed below.</p>{/if}
 	{#if status.previously_deleted}
 		<p class="text-sm text-muted-foreground">
 			{status.previously_deleted} of those were deleted from the trash earlier. To bring them back, import again with “Also import files I deleted before” on.
@@ -47,8 +48,8 @@
 
 	{#if status.phase === 'stopped'}
 		<Callout tone="warn">
-			Stopped early. Uploaded photos are imported as usual; the rest stays pending on the hub — a next run
-			of the same folder resumes it, or “Forget unfinished uploads” on the event's cull page drops it instead.
+			Stopped early. Uploaded photos are imported as usual; the rest stays pending on the hub. Import the same
+			folder again to resume it, or open Apply decisions on the event's page and choose “Forget the unfinished uploads”.
 		</Callout>
 	{/if}
 	{#if running && onstop}

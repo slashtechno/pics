@@ -2,14 +2,13 @@
 	import type { EventStats } from './api';
 
 	/** One bar per day of the window, as tall as that day's visits. Days with nothing are empty slots. */
-	let { days, window }: { days: EventStats['days']; window: number } = $props();
+	let { days, lastDay, window }: { days: EventStats['days']; lastDay: string; window: number } = $props();
 
 	const slots = $derived.by(() => {
 		const byDay = new Map(days.map((d) => [d.day, d.visits]));
 		return Array.from({ length: window }, (_, i) => {
-			const d = new Date();
-			d.setDate(d.getDate() - (window - 1 - i));
-			const iso = d.toLocaleDateString('sv'); // yyyy-mm-dd, in the owner's day
+			// Back from the server's last day: it counts by its own date, which need not be the browser's.
+			const iso = new Date(Date.parse(lastDay) - (window - 1 - i) * 86_400_000).toISOString().slice(0, 10);
 			return { iso, visits: byDay.get(iso) ?? 0 };
 		});
 	});

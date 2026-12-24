@@ -21,7 +21,7 @@ export const getPlan = (eventId: number) =>
 export const applyPlan = (eventId: number, plan: PlanOut) =>
 	applyPlanApiEventsEventIdApplyPost({
 		path: { event_id: eventId },
-		body: { trash_count: plan.trash_count, restore_count: plan.restore_count, token: plan.token },
+		body: { token: plan.token },
 		throwOnError: true
 	});
 

@@ -1,5 +1,5 @@
-import { ApiError } from '$lib/api/client';
-import { saveUrl } from '$lib/download';
+import { apiError } from '$lib/api/client';
+import { downloadName, saveUrl } from '$lib/download';
 import {
 	discoverableEventsApiDiscoverableGet,
 	eventInfoApiShareAddressGet,
@@ -29,21 +29,20 @@ export const photoUrl = (address: string, photo: string, variant: 'thumb' | 'vie
  *  hub's only refusal on a download is a rate limit, and `<a download>` would quietly save that error
  *  as a file. Throws `ApiError`, so the page can say the hub's own words instead. */
 export async function savePhoto(address: string, photo: string): Promise<void> {
-	const response = await fetch(photoUrl(address, photo, 'download'));
-	if (!response.ok) {
-		const body = await response.json().catch(() => null);
-		throw new ApiError(response.status, body?.detail ?? `That download didn't go through (${response.status}).`);
-	}
-	const named = /filename="?([^"]+)"?/.exec(response.headers.get('content-disposition') ?? '');
-	const blobUrl = URL.createObjectURL(await response.blob());
-	saveUrl(blobUrl, named?.[1] ?? 'photo.jpg');
+	const response = await fetch(photoUrl(address, photo, 'download')).catch(() => undefined);
+	if (!response?.ok) throw apiError(response, await response?.json().catch(() => null));
+	const blob = await response.blob().catch(() => {
+		throw apiError(undefined); // the connection dropped halfway
+	});
+	const blobUrl = URL.createObjectURL(blob);
+	saveUrl(blobUrl, downloadName(response.headers.get('content-disposition')) ?? 'photo.jpg');
 	setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
 /** The portfolio: events the owner made discoverable, no link needed. */
 export const discoverable = () =>
-	discoverableEventsApiDiscoverableGet({ throwOnError: true }) as unknown as Promise<DiscoverableEvent[]>;
+	discoverableEventsApiDiscoverableGet({ throwOnError: true });
 
 /** The owner's profile links, for the home page footer. */
 export const profile = () =>
-	publicProfileApiProfileGet({ throwOnError: true }) as unknown as Promise<ProfileOut>;
+	publicProfileApiProfileGet({ throwOnError: true });

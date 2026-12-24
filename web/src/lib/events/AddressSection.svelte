@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Dices from '@lucide/svelte/icons/dices';
 	import X from '@lucide/svelte/icons/x';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import type { EventOut, EventPatch } from './api';
@@ -30,6 +31,15 @@
 		const alias = newAlias.trim().toLowerCase();
 		if (!alias) return;
 		if (await save({ aliases: [...aliasList, alias].join(',') })) newAlias = '';
+	}
+
+	let confirming = $state(false);
+	let revoking = $state(''); // the alias the dialog is about
+	let busy = $state(false);
+	async function revoke() {
+		busy = true;
+		if (await save({ aliases: aliasList.filter((a) => a !== revoking).join(',') })) confirming = false;
+		busy = false;
 	}
 </script>
 
@@ -65,8 +75,9 @@
 			<button
 				type="button"
 				class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:border-destructive/50 hover:text-foreground"
-				title="Stop {a} working, for good"
-				onclick={() => save({ aliases: aliasList.filter((x) => x !== a).join(',') })}
+				title="Revoke this link"
+				aria-label="Revoke the link /e/{a}"
+				onclick={() => ((revoking = a), (confirming = true))}
 			>{a}<X class="size-3" /></button>
 		{/each}
 		<Input
@@ -83,3 +94,14 @@
 		</p>
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Stop /e/{revoking} working?"
+	confirmLabel="Revoke link"
+	destructive
+	{busy}
+	onconfirm={revoke}
+>
+	<p>The link and any printed QR code of it stop opening this event. A random link can't be brought back.</p>
+</ConfirmDialog>

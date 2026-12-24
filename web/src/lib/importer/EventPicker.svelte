@@ -3,12 +3,12 @@
 	import OrDivider from '$lib/components/OrDivider.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import NewEventForm from '$lib/events/NewEventForm.svelte';
-	import { day } from '$lib/format';
+	import { day, plural } from '$lib/format';
 	import { createHubEvent, type HubEvent } from './api';
 
 	let { events, selected = $bindable(), oncreated }: { events: HubEvent[]; selected: number | null; oncreated: (e: HubEvent) => void } =
 		$props();
-	const label = (e: HubEvent) => `${e.name} · ${day(e.date)} · ${e.photo_count} photos`;
+	const label = (e: HubEvent) => `${e.name} · ${day(e.date)} · ${plural(e.photo_count, 'photo')}`;
 	const chosen = $derived(events.find((e) => e.id === selected));
 </script>
 

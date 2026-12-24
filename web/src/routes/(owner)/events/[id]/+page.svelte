@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import { errorMessage } from '$lib/api/client';
 	import Callout from '$lib/components/Callout.svelte';
 	import LoadingGrid from '$lib/components/LoadingGrid.svelte';
 	import PageShell from '$lib/components/PageShell.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Cull } from '$lib/cull/cull.svelte';
 	import CullHeader from '$lib/cull/CullHeader.svelte';
@@ -36,12 +37,12 @@
 			cull.coverFrom(e.cover, e.cover_picked);
 			cull.defaultSort = e.sort;
 		} catch (e) {
-			error = errorMessage(e);
+			if (event) notify('error', "Couldn't refresh the event", errorMessage(e)); // keep the screen that is up
+			else error = errorMessage(e);
 		}
 	}
 
-	/** The `c` key: pick the cover, or hand the choice back to the event (cover_photo_id 0 = automatic).
-	 *  Failures are a toast, not `error`: a rejected cover must not take the whole cull screen down. */
+	/** The `c` key: pick the cover, or hand the choice back to the event (cover_photo_id 0 = automatic). */
 	async function setCover(photoId: number | null) {
 		try {
 			const updated = await updateEvent(id, { cover_photo_id: photoId ?? 0 });
@@ -58,31 +59,27 @@
 	// A reload or closed tab puts you back where you were: the photo you left off at, filters, an open loupe, a picked set,
 	// staged shares. `ready` holds the saving back until that is done, or the first empty screen would overwrite it.
 	let ready = $state(false);
-	$effect(() => {
-		// Once per event: `load` reads the sort, which must not re-run this (setSort loads for itself).
-		untrack(() => {
-			const saved = recall(resumeKey(id), parseResume);
-			if (saved?.sort) cull.sortOrder = saved.sort;
-			const read = readEvent();
-			cull.load().then(async () => {
-				await read;
-				if (!cull.loaded) return; // the read failed: saving now would overwrite what was remembered with an empty screen
-				if (saved && saved.folder === event?.folder) cull.restore(saved); // not another event that was given this id later
-				if (cull.loupe) viewerHistory.adopt(); // the reload kept the entry the loupe pushed
-				ready = true;
-			});
-		});
-	});
+	async function open() {
+		error = cull.loadError = '';
+		const saved = recall(resumeKey(id), parseResume);
+		if (saved?.sort) cull.sortOrder = saved.sort;
+		await readEvent(); // first: it says which order to ask for the photos in
+		if (!event) return;
+		await cull.load();
+		if (!cull.loaded) return; // the read failed: saving now would overwrite what was remembered with an empty screen
+		if (saved && saved.folder === event.folder) cull.restore(saved); // not another event that was given this id later
+		if (cull.loupe) viewerHistory.adopt(); // the reload kept the entry the loupe pushed
+		ready = true;
+	}
+	onMount(open);
 	$effect(() => {
 		if (ready && event) remember(resumeKey(id), cull.snapshot(event.folder));
 	});
 
-	// Staged sharing lives only in memory: leaving the page would drop it without a word.
-	const LEAVE = 'You have staged sharing changes that are not saved. Leave anyway?';
+	// Staged sharing is remembered per tab, so it survives moving around the app but not a closed tab. The browser asks
+	// then (and on a reload, which it can't tell apart).
 	beforeNavigate((nav) => {
-		if (!cull.stagedShared.size) return;
-		if (nav.type === 'leave') nav.cancel(); // closing the tab: the browser asks for itself (a confirm() is blocked there)
-		else if (nav.to?.url.pathname !== nav.from?.url.pathname && !confirm(LEAVE)) nav.cancel(); // Back out of the loupe is not leaving
+		if (nav.type === 'leave' && cull.stagedShared.size) nav.cancel();
 	});
 
 	// Back closes the loupe instead of leaving the event.
@@ -105,8 +102,13 @@
 	onpopstate={() => viewerHistory.popped()}
 />
 
-{#if error}
-	<PageShell><Callout tone="error">{error}</Callout></PageShell>
+{#if error || cull.loadError}
+	<PageShell>
+		<Callout tone="error" title="Couldn't load this event">
+			<p>{error || cull.loadError}</p>
+			<Button variant="outline" size="sm" class="mt-2" onclick={open}>Try again</Button>
+		</Callout>
+	</PageShell>
 {:else if !event || !cull.loaded}
 	<PageShell size="wide">
 		<Skeleton class="h-14 w-72" />

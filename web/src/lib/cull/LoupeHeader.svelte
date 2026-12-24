@@ -24,9 +24,9 @@
 <header class="flex items-center justify-between gap-3 loupe-bar border-b px-3 py-2 sm:px-4">
 	<div class="grid min-w-0 flex-1 gap-1">
 		<div class="flex min-w-0 items-baseline gap-2">
-			<strong class="truncate font-mono text-sm">{p.stem}</strong>
+			<strong class="max-w-3/5 shrink-0 truncate font-mono text-sm">{p.stem}</strong>
 			{#if filesLabel(p)}<Pill>{filesLabel(p)}</Pill>{/if}
-			{#if trashLabel(p)}<Pill class="max-sm:hidden">{trashLabel(p)}</Pill>{/if}
+			{#if trashLabel(p)}<Pill>{trashLabel(p)}</Pill>{/if}
 			<PictureSource photo={p} />
 			<span class="truncate text-xs text-muted-foreground">{time(p.captured_at)}<span class="max-sm:hidden">{' · '}{p.camera}</span></span>
 		</div>

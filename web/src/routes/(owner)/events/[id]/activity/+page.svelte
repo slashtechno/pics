@@ -13,6 +13,7 @@
 	import { eventStats, type EventStats } from '$lib/stats/api';
 	import DayBars from '$lib/stats/DayBars.svelte';
 	import LabelList from '$lib/stats/LabelList.svelte';
+	import { plural } from '$lib/format';
 
 	const id = Number(page.params.id);
 	const WINDOWS = [7, 30, 90];
@@ -52,7 +53,7 @@
 			<StatCard label="Photos viewed" value={stats.totals.views} />
 			<StatCard label="Downloads" value={stats.totals.downloads} />
 		</div>
-		<DayBars days={stats.days} {window} />
+		<DayBars days={stats.days} lastDay={stats.last_day} {window} />
 		<div class="grid gap-6 sm:grid-cols-3">
 			<LabelList title="Countries" rows={stats.countries} />
 			<LabelList title="Systems" rows={stats.systems} />
@@ -65,7 +66,7 @@
 					{#each stats.top_photos as p (p.photo_id)}
 						<li class="grid gap-1 text-xs text-muted-foreground">
 							<img src={thumbUrl(p.photo_id)} alt="" loading="lazy" class="aspect-[3/2] w-full rounded-md object-cover ring-1 ring-border" />
-							{p.views} views · {p.downloads} downloads
+							{plural(p.views, 'view')} · {plural(p.downloads, 'download')}
 						</li>
 					{/each}
 				</ul>

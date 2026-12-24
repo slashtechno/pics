@@ -10,7 +10,12 @@
 	import { Input } from '$lib/components/ui/input';
 	import { browse, type BrowseOut, type Source } from './api';
 
-	let { sources, recents, onpick }: { sources: Source[]; recents: string[]; onpick: (path: string) => void } = $props();
+	let {
+		sources,
+		recents,
+		busy,
+		onpick
+	}: { sources: Source[]; recents: string[]; busy: boolean; onpick: (path: string) => void } = $props();
 	let manual = $state('');
 	let browsing = $state<BrowseOut | null>(null);
 	let error = $state('');
@@ -31,7 +36,8 @@
 		<div class="grid gap-3 sm:grid-cols-2">
 			{#each sources as s (s.path)}
 				<button
-					class="flex items-center gap-3 rounded-xl border p-4 text-left transition-colors hover:border-primary focus-ring"
+					class="flex items-center gap-3 rounded-xl border p-4 text-left transition-colors hover:border-primary focus-ring disabled:opacity-50"
+					disabled={busy}
 					onclick={() => onpick(s.path)}
 				>
 					<HardDrive class="size-8 shrink-0 text-muted-foreground" />
@@ -50,7 +56,7 @@
 		<div class="flex flex-wrap items-center gap-2">
 			<span class="text-sm text-muted-foreground">Recent:</span>
 			{#each recents as r (r)}
-				<Button variant="outline" size="sm" onclick={() => onpick(r)}>{r}</Button>
+				<Button variant="outline" size="sm" disabled={busy} onclick={() => onpick(r)}>{r}</Button>
 			{/each}
 		</div>
 	{/if}
@@ -86,7 +92,7 @@
 				{/if}
 			</div>
 			<div class="flex gap-2">
-				<Button variant="outline" size="sm" onclick={() => onpick(b.path)}>
+				<Button variant="outline" size="sm" disabled={busy} onclick={() => onpick(b.path)}>
 					<FolderOpen />Use this folder
 				</Button>
 				<Button variant="ghost" size="sm" onclick={() => (browsing = null)}>Close</Button>
@@ -99,7 +105,7 @@
 				class="flex items-end gap-2"
 				onsubmit={(e) => {
 					e.preventDefault();
-					if (manual.trim()) onpick(manual.trim());
+					if (manual.trim() && !busy) onpick(manual.trim());
 				}}
 			>
 				<div class="flex-1 min-w-48">
@@ -107,7 +113,7 @@
 						<Input bind:value={manual} placeholder="/Volumes/NIKON Z 30/DCIM" />
 					</FormField>
 				</div>
-				<Button type="submit" variant="outline" disabled={!manual.trim()}>Use folder</Button>
+				<Button type="submit" variant="outline" disabled={busy || !manual.trim()}>Use folder</Button>
 			</form>
 		</div>
 	{/if}

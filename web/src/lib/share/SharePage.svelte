@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import LinkIcon from '@lucide/svelte/icons/link-2-off';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Search from '@lucide/svelte/icons/search';
 	import SearchX from '@lucide/svelte/icons/search-x';
 	import { replaceState } from '$app/navigation';
@@ -12,8 +13,9 @@
 	import LoadingList from '$lib/components/LoadingList.svelte';
 	import OrDivider from '$lib/components/OrDivider.svelte';
 	import PageShell from '$lib/components/PageShell.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
-	import { day } from '$lib/format';
+	import { day, plural } from '$lib/format';
 	import { rise } from '$lib/motion';
 	import { notify } from '$lib/toast';
 	import { cn } from '$lib/utils';
@@ -27,7 +29,8 @@
 	let { address }: { address: string } = $props();
 
 	let info = $state<EventInfo | null>(null);
-	let broken = $state('');
+	let broken = $state(''); // the hub says there is no such link
+	let failed = $state(''); // the page couldn't load, which says nothing about the link
 	let results = $state<SharePhoto[] | null>(null);
 	let searching = $state(false);
 	let error = $state('');
@@ -43,15 +46,25 @@
 	let searchOpen = $state(false);
 	let lastSearch = $state<'selfie' | 'number'>('selfie');
 
-	$effect(() => {
+	function load() {
+		failed = '';
 		eventInfo(address).then(
 			(i) => {
 				info = i;
-				if (i.gallery) gallery(address).then(showGallery, (e) => (galleryError = errorMessage(e)));
+				if (i.gallery) loadGallery();
 			},
-			(e) => (broken = errorMessage(e))
+			(e) => {
+				if (e instanceof ApiError && e.status === 404) broken = e.detail;
+				else failed = errorMessage(e);
+			}
 		);
-	});
+	}
+	$effect(load);
+
+	function loadGallery() {
+		galleryError = '';
+		gallery(address).then(showGallery, (e) => (galleryError = errorMessage(e)));
+	}
 
 	/** A link to one photo (`?photo=78`) opens it from the gallery list, so it only works where there is a gallery. */
 	function showGallery(g: { photos: SharePhoto[] }) {
@@ -74,7 +87,7 @@
 		try {
 			results = (await run()).photos;
 		} catch (e) {
-			error = e instanceof ApiError && e.status === 0 ? 'No connection. Try again.' : errorMessage(e);
+			error = errorMessage(e);
 		} finally {
 			searching = false;
 		}
@@ -86,12 +99,19 @@
 		<div class="mx-auto w-full max-w-md">
 			<EmptyState title="This link doesn't work" icon={LinkIcon}>{broken}</EmptyState>
 		</div>
+	{:else if failed}
+		<div class="mx-auto w-full max-w-md">
+			<EmptyState title="Couldn't load this page" icon={RefreshCw}>
+				{failed}
+				{#snippet action()}<Button variant="outline" onclick={load}>Try again</Button>{/snippet}
+			</EmptyState>
+		</div>
 	{:else if !info}
 		<LoadingList rows={2} class="mx-auto h-40 w-full max-w-md" />
 	{:else}
 		<header class="grid gap-1 text-center">
 			<h1 class="text-3xl font-semibold tracking-tight">{info.name}</h1>
-			<p class="text-sm text-muted-foreground">{day(info.date)} · {info.photo_count} photos</p>
+			<p class="text-sm text-muted-foreground">{day(info.date)} · {plural(info.photo_count, 'photo')}</p>
 			{#if info.notice}
 				<!-- The owner's line, rendered and sanitized server-side (hub/share/notice.py) — the only
 				     thing this page ever puts in as HTML, and never anything the server didn't whitelist. -->
@@ -147,7 +167,12 @@
 			</section>
 		{/if}
 		{#if galleryError}
-			<div class="mx-auto w-full max-w-md"><Callout tone="error">Couldn't load the gallery: {galleryError}</Callout></div>
+			<div class="mx-auto w-full max-w-md">
+				<Callout tone="error" title="Couldn't load the gallery">
+					<p>{galleryError}</p>
+					<Button variant="outline" size="sm" class="mt-2" onclick={loadGallery}>Try again</Button>
+				</Callout>
+			</div>
 		{/if}
 		{#if info.gallery && all?.length}
 			<section class="grid gap-3">

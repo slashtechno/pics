@@ -4,4 +4,5 @@ import type { SecurityEventOut } from '$lib/api/hub/types.gen';
 
 export type { SecurityEventOut };
 
+/** The newest ones; the Security page's description says how many. */
 export const listSecurityEvents = () => listEventsApiSecurityEventsGet({ query: { limit: 500 }, throwOnError: true });

@@ -4,7 +4,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { ApiError, errorMessage } from '$lib/api/client';
+	import { errorMessage, isConflict } from '$lib/api/client';
 	import { bytes, plural } from '$lib/format';
 	import { notify } from '$lib/toast';
 	import { fileOps } from './ops.svelte';
@@ -33,11 +33,11 @@
 	async function empty() {
 		if (!trash) return;
 		try {
-			const count = trash.file_count;
-			await fileOps.start(() => emptyTrash(count));
+			const { token } = trash;
+			await fileOps.start(() => emptyTrash(token));
 			confirming = false;
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 409) notify('warn', e.detail);
+			if (isConflict(e)) notify('warn', errorMessage(e));
 			else {
 				confirming = false;
 				notify('error', errorMessage(e));
@@ -70,7 +70,7 @@
 <ConfirmDialog
 	bind:open={confirming}
 	title="Empty the trash?"
-	confirmLabel="Delete {trash?.file_count ?? ''} files"
+	confirmLabel="Delete {plural(trash?.file_count ?? 0, 'file')}"
 	busyLabel="Deleting…"
 	destructive
 	busy={fileOps.busy}
@@ -81,6 +81,6 @@
 			<b class="text-foreground">{plural(trash.file_count, 'file')}</b> ({bytes(trash.bytes)}) will be deleted from the
 			NAS for good. This frees the space and can't be undone.
 		</p>
-		<p>Only culled files are in the trash. Nightly backups may still hold them for a while.</p>
+		<p>This includes the files of deleted galleries, which can't be restored afterwards.</p>
 	{/if}
 </ConfirmDialog>

@@ -20,7 +20,7 @@
 <PageShell>
 	<PageHeader
 		title="Security"
-		description="Logins, blocked requests, searches and downloads from the last 180 days. Rows marked “alert” also push a notification when alerts are set up. Failed logins, link guessing and bulk downloads alert once they pass a threshold."
+		description="The latest 500 logins, blocked requests, searches and downloads, kept for 180 days. Rows marked “alert” also push a notification when alerts are set up. Failed logins and link guessing alert once they pass a threshold."
 	/>
 	{#if error}<Callout tone="error">{error}</Callout>{/if}
 	{#if events === null && !error}

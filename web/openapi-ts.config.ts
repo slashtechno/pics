@@ -1,6 +1,6 @@
 import { defineConfig } from '@hey-api/openapi-ts';
 
-// Typed API clients, generated from the schemas `uv run pics gen` writes. Output is gitignored.
+// Typed API clients, generated from the schemas `pics gen` writes. Output is gitignored.
 const job = (name: string) => ({
 	input: `./openapi/${name}.json`,
 	output: `./src/lib/api/${name}`,

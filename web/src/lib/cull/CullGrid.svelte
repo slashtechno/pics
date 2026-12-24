@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import Images from '@lucide/svelte/icons/images';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import PhotoGrid from '$lib/components/PhotoGrid.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -42,12 +43,25 @@
 </script>
 
 {#if cull.loaded && cull.entries.length === 0}
-	<EmptyState title="Nothing here" icon={Images}>
-		No photos match this filter.
-		{#snippet action()}
-			<Button variant="outline" onclick={() => cull.clearFilters()}>Show all photos</Button>
-		{/snippet}
-	</EmptyState>
+	{#if !cull.photos.length}
+		<EmptyState title="No photos yet" icon={Images}>
+			Run <code>pics importer</code> on the computer with the photos and choose this event there. They show up here as they are analysed.
+		</EmptyState>
+	{:else if cull.filters.length}
+		<EmptyState title="Nothing here" icon={Images}>
+			No photos match this filter.
+			{#snippet action()}
+				<Button variant="outline" onclick={() => cull.clearFilters()}>Show all photos</Button>
+			{/snippet}
+		</EmptyState>
+	{:else}
+		<EmptyState title="Every photo is in the trash" icon={Trash2}>
+			You can restore them until the trash empties.
+			{#snippet action()}
+				<Button variant="outline" onclick={() => cull.toggleFilter('trash')}>Show photos in the trash</Button>
+			{/snippet}
+		</EmptyState>
+	{/if}
 {:else}
 	<PhotoGrid bind:ref={grid}>
 		{#each sections as section (section.kind === 'group' ? `g${section.burstId}` : section.kind === 'burst' ? `b${section.burstId}` : section.photo.id)}

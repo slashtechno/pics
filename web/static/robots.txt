@@ -1,7 +1,6 @@
 # Politeness layer: the AI crawlers that honor robots.txt. The hub also refuses these
 # user-agents outright (hub/security/guards.py) — robots.txt is not enforcement.
-# Normal search engines are allowed (Google-Extended/GoogleOther are Google's AI/secondary
-# crawlers; Googlebot itself stays free for the portfolio).
+# Search engines may read pages, but every response says noindex.
 
 User-agent: GPTBot
 Disallow: /

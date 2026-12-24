@@ -61,5 +61,6 @@ export function handleKey(e: KeyboardEvent, cull: Cull, showHelp: () => void) {
 	const binding = findBinding(BINDINGS, e, cull.loupe ? 'loupe' : 'grid');
 	if (!binding) return;
 	e.preventDefault();
+	if (e.repeat && !binding.repeat) return;
 	binding.run({ cull, showHelp }, e);
 }

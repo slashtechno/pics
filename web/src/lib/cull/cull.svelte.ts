@@ -58,6 +58,8 @@ export class Cull {
 	/** Set by the grid: the tile one visual row up/down from a photo, by where tiles are on screen. */
 	rowFinder: ((from: number, direction: 1 | -1) => number | null) | null = null;
 	loaded = $state(false);
+	/** Why the first load failed: there is no screen to keep then. Later failures are a toast. */
+	loadError = $state('');
 	/** The event's own order, set by the page. The switch overrides it for this visit only: which order
 	 *  a gallery opens in is an event setting, not something culling here should quietly rewrite. */
 	defaultSort = $state<Sort>('best');
@@ -106,9 +108,12 @@ export class Cull {
 			if (!this.gate.accept(ticket)) return;
 			this.photos = photos;
 			this.loaded = true;
+			this.loadError = '';
 			this.keepCursorListed();
 		} catch (e) {
-			if (this.gate.isCurrent(ticket)) this.fail(e);
+			if (!this.gate.isCurrent(ticket)) return;
+			if (this.loaded) this.fail(e);
+			else this.loadError = errorMessage(e);
 		}
 	}
 
@@ -420,11 +425,15 @@ export class Cull {
 		if (!targets.length) return true;
 		const undoTo = snapshotOf(targets);
 		const before = new Map(targets.map((p) => [p.id, { ...p }]));
+		const unstaged: [number, boolean][] = [];
 		for (const p of targets) {
 			Object.assign(p, patch);
 			if (p.decision === 'reject') {
 				p.shared = false; // the server does the same
-				this.stagedShared.delete(p.id); // a staged share can't survive a rejection
+				// a staged share can't survive a rejection
+				const staged = this.stagedShared.get(p.id);
+				if (staged !== undefined) unstaged.push([p.id, staged]);
+				this.stagedShared.delete(p.id);
 			}
 		}
 		// Land on the nearest photo still listed: `step` finds it whether or not the edit took the cursor's photo out.
@@ -436,13 +445,14 @@ export class Cull {
 			await this.gate.edit(async () => {
 				const skipped = await this.send(targets.map((p) => p.id), patch);
 				if (skipped) this.gate.reloadAfterEdits(); // the server knows which ones it refused
-			});
+			}, true); // the rollback below may also undo a newer edit of the same photo that did land
 			// Editing the cover itself can hand the event's choice back (unshare, reject): re-read it.
 			if (targets.some((p) => p.id === this.coverPhotoId)) this.onEventEdited?.();
 			if (label) this.remember(label, undoTo, targets.length);
 			return true;
 		} catch (e) {
 			for (const p of targets) Object.assign(p, before.get(p.id));
+			this.staging.restore(unstaged);
 			this.fail(e);
 			return false;
 		}
@@ -476,12 +486,12 @@ export class Cull {
 			});
 	}
 
-	/** ⌘Z: put back what the last edit changed (decision, rating, shared), as the fewest requests. */
 	/** Files moved: what an undo would put back may now be in the trash, where a photo only takes a restore. */
 	filesMoved() {
 		this.undos.clear();
 	}
 
+	/** ⌘Z: put back what the last edit changed (decision, rating, shared), as the fewest requests. */
 	async undo() {
 		const entry = this.undos.pop();
 		if (!entry) return notify('info', 'Nothing to undo');

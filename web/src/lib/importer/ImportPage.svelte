@@ -45,6 +45,9 @@
 	let status = $state<Status | null>(null);
 	let error = $state('');
 	let ready = $state(false);
+	let busy = $state<'scanning' | 'starting' | null>(null); // one request at a time, so a slow scan can't land after a newer one
+	let missedPolls = $state(0);
+	const lost = $derived(missedPolls >= 3);
 
 	const running = $derived(isRunning(status));
 
@@ -79,7 +82,12 @@
 			try {
 				if (status) {
 					const next = await getStatus().catch(() => null);
-					if (next && status) status = next; // `status` is null again if the page was reset meanwhile
+					missedPolls = next ? 0 : missedPolls + 1;
+					if (!next || !status) return; // `status` is null again if the page was reset meanwhile
+					if (next.phase === 'idle') {
+						reset();
+						error = 'The importer was restarted, so the import stopped. Import the same folder again to resume it.';
+					} else status = next;
 				} else detected = await sources().catch(() => detected);
 			} finally {
 				waiting = false;
@@ -94,6 +102,7 @@
 		try {
 			const saved = recall(CHOICES_KEY, parseChoices);
 			if (!saved) return;
+			busy = 'scanning';
 			scanned = await scan(saved.path); // silently: a card that is gone is not an error on a page that just opened
 			if (events.some((e) => e.id === saved.eventId && e.folder === saved.eventFolder)) eventId = saved.eventId;
 			subfolder = saved.subfolder;
@@ -102,6 +111,7 @@
 		} catch {
 			// the folder is gone: start from the top
 		} finally {
+			busy = null;
 			choicesRestored = true;
 		}
 	}
@@ -113,22 +123,28 @@
 
 	async function pick(path: string) {
 		error = '';
+		busy = 'scanning';
 		try {
 			scanned = await scan(path);
 			recents = saveRecent(recents, path);
 		} catch (e) {
 			error = errorMessage(e);
+		} finally {
+			busy = null;
 		}
 	}
 
 	async function go() {
-		if (!scanned || eventId === null) return;
+		if (!scanned || eventId === null || busy) return;
 		error = '';
+		busy = 'starting';
 		try {
 			status = await start(scanned.path, eventId, subfolder, mirror, reimport);
 			forget(CHOICES_KEY); // from here the importer's own status is the memory
 		} catch (e) {
 			error = errorMessage(e);
+		} finally {
+			busy = null;
 		}
 	}
 
@@ -161,13 +177,21 @@
 		<LoadingList rows={2} class="h-32" />
 	{:else if status}
 		<StepCard title={running ? 'Importing' : 'Import'}>
-			<ImportProgress {status} {hubUrl} onstop={stop} />
+			{#if lost}
+				<Callout tone="error" title="The importer isn't answering">
+					If it was closed, start it again with <code>pics importer</code> and import the same folder to resume.
+				</Callout>
+			{:else}
+				<ImportProgress {status} {hubUrl} onstop={stop} />
+			{/if}
 			{#if !running}<div><Button variant="outline" onclick={reset}>Import another folder</Button></div>{/if}
 		</StepCard>
 	{:else if ready}
 		<StepCard step={1} title="Choose a folder or card">
-			<SourcePicker sources={detected} {recents} onpick={pick} />
-			{#if scanned}
+			<SourcePicker sources={detected} {recents} busy={busy !== null} onpick={pick} />
+			{#if busy === 'scanning'}
+				<p class="text-sm text-muted-foreground" role="status">Reading the folder…</p>
+			{:else if scanned}
 				<Callout tone="info">
 					<b class="break-all">{scanned.path}</b>
 					<div class="mt-2 flex gap-6">
@@ -201,7 +225,7 @@
 					label="Also import files I deleted before (optional)"
 					hint="Files you emptied from the trash are skipped otherwise, so a card you re-import doesn’t bring back the rejects"
 				/>
-				<div><Button type="submit" size="lg" disabled={eventId === null}>Start import</Button></div>
+				<div><Button type="submit" size="lg" disabled={eventId === null || busy !== null}>Start import</Button></div>
 				</form>
 			</StepCard>
 		{/if}

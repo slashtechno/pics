@@ -11,19 +11,29 @@ export class ApiError extends Error {
 	}
 }
 
+/** One FastAPI validation error, with the field it is about: `loc` is a path like ["body", "links", 0, "text"]. */
+function validationMessage(e: { msg: string; loc: (string | number)[] }) {
+	const field = e.loc.findLast((part) => typeof part === 'string');
+	return field ? `${field}: ${e.msg}` : e.msg;
+}
+
 export function detailOf(body: unknown): string {
 	if (body && typeof body === 'object' && 'detail' in body) {
 		const d = (body as { detail: unknown }).detail;
 		if (typeof d === 'string') return d;
-		if (Array.isArray(d)) return d.map((e) => e?.msg ?? String(e)).join('; ');
+		if (Array.isArray(d)) return d.map(validationMessage).join('; ');
 	}
 	if (body instanceof Error) return body.message;
-	return typeof body === 'string' && body ? body : 'Something went wrong';
+	return 'Something went wrong'; // not one of our answers: a proxy's own error page, say
 }
+
+/** The error for a failed request. No `response` means the request never got an answer. */
+export const apiError = (response: Response | undefined, body?: unknown) =>
+	response ? new ApiError(response.status, detailOf(body)) : new ApiError(0, 'No connection. Try again.');
 
 for (const c of [hub, importer]) {
 	c.setConfig({ baseUrl: '', throwOnError: true });
-	c.interceptors.error.use((error, response) => new ApiError(response?.status ?? 0, detailOf(error)));
+	c.interceptors.error.use((error, response) => apiError(response, error));
 }
 
 /** The server refused because what you were looking at has changed (apply, empty trash, forget uploads). */

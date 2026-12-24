@@ -1,4 +1,4 @@
-/** Keyboard-handling predicates shared by every screen that binds keys (the cull screen today, the guest viewer next). */
+/** Keyboard-handling predicates shared by every screen that binds keys. */
 
 /** Controls that own Enter and Space themselves: a focused button must press, not trigger a shortcut. */
 const ACTIVATES_ON_ENTER_SPACE =
@@ -15,13 +15,9 @@ export const isControl = (t: EventTarget | null) => {
 	return control !== null && !control.hasAttribute(CURSOR_SURFACE);
 };
 
-/** Only moving should repeat while a key is held; a decision, toggle or apply is one press each. */
-export const repeatsWhenHeld = (key: string) => key.startsWith('Arrow');
-
-/** Whether a global shortcut handler should leave this keydown alone (typing, a focused control's own keys, a held non-arrow key). */
+/** Whether a global shortcut handler should leave this keydown alone (typing, a focused control's own keys). */
 export function shouldIgnoreKey(e: KeyboardEvent): boolean {
 	if (isTyping(e.target)) return true;
-	if (e.repeat && !repeatsWhenHeld(e.key)) return true;
 	return (e.key === 'Enter' || e.key === ' ') && isControl(e.target);
 }
 

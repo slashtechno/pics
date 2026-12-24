@@ -1,4 +1,4 @@
-import { ApiError } from '$lib/api/client';
+import { isConflict } from '$lib/api/client';
 import { currentOperationApiFileOpsGet } from '$lib/api/hub/sdk.gen';
 import { notify } from '$lib/toast';
 import { outcome, type OperationOut } from './ops';
@@ -43,7 +43,7 @@ class FileOps {
 			this.adopt(await request(), true);
 		} catch (e) {
 			// Refused because another is running (started in another tab, say): find out which, so its bar shows here
-			if (e instanceof ApiError && e.status === 409) void this.refresh();
+			if (isConflict(e)) void this.refresh();
 			throw e;
 		} finally {
 			this.starting = false;

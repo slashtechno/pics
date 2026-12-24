@@ -19,6 +19,7 @@
 	let failed = $state(false);
 	let img = $state<HTMLImageElement>();
 	let tries = $state(0);
+	let retryTimer: ReturnType<typeof setTimeout> | undefined;
 	let attempt = $state(''); // a cache-buster, so a retry asks again instead of reusing the failure
 
 	// A cached image can finish loading before Svelte attaches onload
@@ -32,11 +33,12 @@
 		loaded = failed = false;
 		tries = 0;
 		attempt = '';
+		return () => clearTimeout(retryTimer);
 	});
 
 	function retry() {
 		if (tries < RETRY_MS.length) {
-			setTimeout(
+			retryTimer = setTimeout(
 				() => {
 					tries += 1;
 					attempt = `${src.includes('?') ? '&' : '?'}retry=${tries}`; // previews already carry ?v=

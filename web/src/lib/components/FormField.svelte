@@ -2,7 +2,8 @@
 	import type { Snippet } from 'svelte';
 	import { Label } from '$lib/components/ui/label';
 
-	// The label wraps the control, so no ids are needed to connect them.
+	// For a single control: the label wraps it, so no ids are needed to connect them, and clicking the label activates
+	// the first control inside. A group of controls is a <fieldset>.
 	let { label, hint, error, children }: { label: string; hint?: string; error?: string; children: Snippet } = $props();
 </script>
 
