@@ -1,50 +1,71 @@
 # pics
 
-Cull event photos, keep only the files worth keeping, and let the people in them find their own photos by selfie or jersey number, without DMs.
+Cull event photos, keep only the files worth keeping, and let the people in them find their own photos by selfie or jersey number.
 
-- **Import** (on your Mac): reads a memory card or any folder of photos, finds faces, jersey numbers, bursts and bad exposure, and uploads to the NAS (copyparty) with verified checksums.
-- **Cull** (in the browser): keyboard-driven review with bursts stacked. Per photo: keep both, JPEG only, RAW only, or reject. Culled files go to a trash that empties itself after 14 days by default.
-- **Export**: the RAW, the camera JPEG as it is, or a reduced and watermarked copy for Google Photos or Instagram, as a file, a zip or a phone share-sheet send ([docs/export.md](docs/export.md)).
-- **Share**: one link and QR code per event. Guests see only photos you explicitly shared, find them by selfie or number, and download a watermarked, smaller copy.
+- **Import**, on the computer with the photos: reads a memory card or any folder, finds faces, jersey numbers, bursts and bad exposure, and uploads the originals with verified checksums.
+- **Cull**, in the browser: keyboard-driven review with bursts stacked. For each photo keep every file, only the JPEG, only the RAW, or nothing. Culled files go to a trash that empties itself after 14 days by default.
+- **Share**: one link and QR code per event. Guests see only the photos you shared, search them by selfie or number, and download a watermarked, smaller copy.
+- **Export**: the RAW, the camera JPEG as it is, or a reduced and watermarked copy, as one file or a zip.
 
-## Run it
+pics has two parts. The **importer** runs where the photos are and does the heavy analysis. The **hub** is the web app and its database, and runs where it can stay on. The photos themselves live in [copyparty](https://github.com/9001/copyparty), a file server, under an account that can't delete them.
 
-Needs [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and exiftool (`brew install exiftool`). Photos live in copyparty, which needs an account for pics that can't delete from the photos volume: [docs/storage.md](docs/storage.md).
+## Try it on one computer
 
+You need [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh), exiftool (`brew install exiftool`, or `apt install libimage-exiftool-perl`) and a folder with a few JPEGs. Run everything from this folder.
 
-1. Run `uv run --project server pics config`. It creates the settings file readable only by you (it holds passwords) and prints where it is (on macOS, `~/Library/Application Support/pics/config.toml`). Fill it in; every setting is in [docs/config.md](docs/config.md), and environment variables override the file.
+1. Start copyparty in one terminal. It comes with the development dependencies, and [copyparty.example.conf](copyparty.example.conf) keeps its files in `data/`. Its warning about TLS certificates doesn't matter here.
+
+   ```sh
+   uv run --project server python -m copyparty -c copyparty.example.conf
+   ```
+
+2. In a second terminal, run `uv run --project server pics config`. It creates the settings file and prints where it is. Replace what is in it with:
 
    ```toml
    [copyparty]
-   url = "http://10.0.0.2:3923 http://nas.local:3923"  # direct cable first, then LAN
-   password = "..."                                       # the photos service account
+   url = "http://127.0.0.1:3923"
+   password = "change-me-pics"  # as in copyparty.example.conf
+
+   [hub]
+   password = "change-me-hub-login"  # 12 characters or more
+   secret_key = "only-for-trying-pics-on-this-computer"
 
    [importer]
-   hub_url = "http://nas.local:8100"
-   hub_password = "..."                                   # the hub's login password
+   hub_url = "http://127.0.0.1:8000"
+   hub_password = "change-me-hub-login"  # the same as the hub's password
    ```
 
-2. Run `uv run --project server pics importer`. It opens the import page in your browser; everything after that happens there. The first run downloads the face model (about 280 MB).
-   If it can't connect, `uv run --project server pics check` shows where each setting came from (the file, or an environment variable that overrides it) and whether the hub and Copyparty accept them, without printing any password.
-3. Cull and share from the hub's own address, `http://nas.local:8100`. Log in with the hub password, or with Tinyauth when the hub is configured for it ([security.md](docs/security.md#owner-login)).
+3. Start the hub with `uv run --project server pics hub`. The first start builds the web app and downloads the face model (about 280 MB); wait until the download is done, because the importer uses the same copy.
+4. In a third terminal, run `uv run --project server pics importer`. It opens the import page: choose the folder, create an event and start.
+5. Open `http://127.0.0.1:8000`, log in with the hub's password and open the event. `?` lists the keyboard shortcuts. To see what a guest sees, press `S` then `A` on a photo to share it, set the event to **Link only** with its gallery on under Share, and open its link.
 
-To run the hub on your Mac instead (development), add a `[hub]` table with `password` (12+ characters) and `secret_key` (`openssl rand -base64 48`), point `hub_url` at `http://127.0.0.1:8000`, and run `uv run --project server pics hub` in another terminal. Let its first start finish before importing, since both use the same model folder.
+If something can't connect, `uv run --project server pics check` shows where each importer setting comes from and whether the hub and copyparty accept it, without printing a password.
 
-For frontend work, `bun run dev` in `web/` serves the pages with live reload against the running hub.
+## Set it up for real
 
-## Tests
+1. On your NAS or server, give copyparty the account and the two volumes in [docs/storage.md](docs/storage.md), and run the hub next to it in Docker: [docs/deploy.md](docs/deploy.md).
+2. On the computer you import from, put the `[copyparty]` and `[importer]` tables in the settings file, with the server's addresses and your own passwords. Every setting is in [docs/config.md](docs/config.md).
+3. Run `uv run --project server pics importer` there whenever you have photos to import.
 
-`uv run --project server pytest` runs the server suite; tests start their own copyparty, and the end-to-end ones also need exiftool and the face model (without them those tests are skipped, with the reason shown by `pytest -rs`). In `web/`, `bun test` runs the pure-logic tests and `bun run check` type-checks. `uv run --project server pics gen` regenerates docs/config.md and the API schemas after changing settings or routes; a test fails if you forget.
+## Develop
+
+`./check` runs everything CI runs: the linter, the server tests (they start their own copyparty), and the web app's tests, type check and build. Tests that need exiftool or the face model are skipped without them; running `pics hub` once downloads the model.
+
+`bun run dev` in `web/` serves the pages with live reload against a hub on this computer. After changing a setting or a route, run `uv run --project server pics gen`.
 
 ## Docs
 
 | Doc | Covers | Code |
 |---|---|---|
-| [architecture.md](docs/architecture.md) | What runs where and why, where code lives, how to change things | `server/src/pics/hub/app.py`, `importer/app.py` |
-| [storage.md](docs/storage.md) | NAS volumes and permissions, trash, backups, duplicates, adding a storage backend | `storage/`, `hub/trash/`, `hub/backup.py` |
+| [architecture.md](docs/architecture.md) | What runs where and why, where code lives, how to change things | `server/src/pics/` |
+| [storage.md](docs/storage.md) | copyparty volumes and permissions, trash, duplicates, adding a storage backend | `storage/`, `hub/trash/` |
 | [importing.md](docs/importing.md) | Analysis: faces, numbers, bursts, exposure, RAW previews | `analysis/`, `importer/` |
-| [web.md](docs/web.md) | The web app: stack, theme, adding components | `web/src/` |
-| [export.md](docs/export.md) | Downloads and exports | `hub/export/` |
-| [security.md](docs/security.md) | Who can see what, what a download carries, rate limits, alerts, canary | `hub/auth.py`, `hub/ratelimit.py`, `hub/share/`, `hub/security/`, `hub/stats/`, `hub/photos/covers.py`, `hub/photos/order.py` |
-| [deploy.md](docs/deploy.md) | Running the hub, ports, backups, recovery | `Dockerfile` |
+| [web.md](docs/web.md) | The web app: stack, theme, adding components, cull screen rules | `web/src/` |
+| [export.md](docs/export.md) | What an export contains | `hub/export/` |
+| [security.md](docs/security.md) | Who can see what, what a download carries, login, rate limits, alerts | `hub/auth.py`, `hub/ratelimit.py`, `hub/share/`, `hub/security/`, `hub/stats/` |
+| [deploy.md](docs/deploy.md) | Running the hub, ports, backups, recovery | `Dockerfile`, `hub/backup.py` |
 | [config.md](docs/config.md) | Every setting (generated) | `config.py` |
+
+## Face model license
+
+The face recognition models (insightface `buffalo_l`) are licensed for non-commercial use only, so pics as it stands can't be used to sell photos. They are downloaded at first start and are not part of this repository.
