@@ -5,6 +5,7 @@ Selfies are embedded in memory and discarded; only the search's IP and result co
 """
 
 import io
+import threading
 from datetime import date
 from typing import Literal
 
@@ -40,6 +41,7 @@ router = APIRouter(prefix="/share/{address}", tags=["share"])
 MAX_SELFIE_BYTES = 15 * 1024 * 1024
 MAX_SELFIE_PIXELS = 50_000_000  # anything bigger is a decompression bomb, not a phone photo
 MAX_RESULTS = 100
+_decoding = threading.Lock()  # one selfie at a time: at the pixel limit each takes 150 MB or more, and a NAS has little
 
 
 class EventInfo(BaseModel):
@@ -140,11 +142,12 @@ def search_selfie(
     security: SecurityLog = Depends(get_security_log),
     stats: Stats = Depends(get_stats),
 ) -> SearchResult:
-    data = selfie.file.read(MAX_SELFIE_BYTES + 1)
-    if len(data) > MAX_SELFIE_BYTES:
-        raise HTTPException(413, "That photo is too big. Try a smaller one.")
-    img = _open_selfie(data)
-    img.thumbnail((1600, 1600))
+    with _decoding:
+        data = selfie.file.read(MAX_SELFIE_BYTES + 1)
+        if len(data) > MAX_SELFIE_BYTES:
+            raise HTTPException(413, "That photo is too big. Try a smaller one.")
+        img = _open_selfie(data)
+        img.thumbnail((1600, 1600))
     me = face_model.largest(face_model.detect(img, models_dir(settings.data_dir)))
     if not me:
         raise HTTPException(422, "No face found. Try a clear, front-on photo in good light.")
