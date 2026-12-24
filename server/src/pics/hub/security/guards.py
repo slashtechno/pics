@@ -4,7 +4,8 @@
 The CSP's script-src comes from the <meta> tag SvelteKit writes with hashes of its inline scripts.
 Share links carry secret tokens, so they must never leak via referrer (and must never be indexed).
 AI crawlers are refused outright below, not just robots.txt-ed: robots.txt is a politeness signal,
-not enforcement. Normal search engines stay allowed for the portfolio.
+not enforcement. Search engines may read pages, but nothing is indexed: every
+response says noindex, the portfolio included.
 """
 
 import re

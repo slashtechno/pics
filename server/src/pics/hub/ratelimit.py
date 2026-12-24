@@ -4,10 +4,9 @@ Enforced by middleware (`RateLimits`, registered in hub/app.py beside the header
 route handler has to remember that a limit exists: `limited()` is the one place that decides, and it
 takes a path.
 
-Only calls that *do work* are limited. Reading a photo is a file off disk, and the access control there
-is the event's address and its signed links — a limit on reads protects nothing and refuses a whole
-wifi network that shares one public IP. What's left is a render (a download), a face model (a selfie
-search) and a password guess (login).
+Limited: a full download, a selfie search (it runs a face model) and a password guess. On-screen views are
+not, though each one is rendered from the stored preview: people paging through a gallery on one shared
+wifi have one public address, and a limit would refuse them all.
 """
 
 import ipaddress
@@ -75,9 +74,8 @@ class RateLimit:
         self._hits.clear()
 
 
-# Every one of these is work: a render with a watermark and a hidden mark; a face model run on a Pi;
-# a password being guessed. Each limit sits above what a person can do by hand — a guest's own download
-# button takes one press every two seconds (web/src/lib/guard.svelte.ts) — so only a script reaches it.
+# Each limit sits above what a person can do by hand (a guest's own download button takes one press every
+# two seconds, web/src/lib/guard.svelte.ts), so only a script reaches it.
 DOWNLOADS = RateLimit(120, 60, "downloads")
 SELFIES = RateLimit(20, 60, "selfie searches")
 LOGINS = RateLimit(5, 60, "login attempts")

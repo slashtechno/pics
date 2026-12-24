@@ -13,6 +13,7 @@ from pics.hub.events.models import Event
 from pics.hub.photos.models import Decision, FileState, Photo, PhotoFile
 from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.previews import Previews
+from pics.hub.trash.plan import DROPS
 from pics.hub.trash.purge import retire_purged_photos
 from pics.storage import Storage
 
@@ -78,8 +79,7 @@ def _decision_loses_its_file(p: Photo, arrived: dict[int, str]) -> bool:
     arrived). Left alone it would keep nothing, and the plan would skip it for good while the badge still
     said "JPEG only"; so its decision goes back to undecided."""
     kinds = {f.kind for f in _kept_files(p, arrived)}
-    wanted = {Decision.keep_jpeg: "jpeg", Decision.keep_raw: "raw"}.get(p.decision)
-    return bool(kinds) and wanted is not None and wanted not in kinds
+    return p.decision != Decision.reject and bool(kinds) and kinds <= DROPS[p.decision]
 
 
 @router.get("")

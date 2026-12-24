@@ -39,6 +39,7 @@ class LabelCount(BaseModel):
 
 
 class EventStats(BaseModel):
+    last_day: date  # the window ends here: the server's today, which need not be the browser's
     totals: Counts
     days: list[DayCounts]  # only days something happened, oldest first
     top_photos: list[TopPhoto]  # by views plus downloads
@@ -92,11 +93,13 @@ def _breakdown(db: Session, event_id: int, since: date, kind: str) -> list[Label
 def event_stats(
     days: int = Query(30, ge=1, le=730), event: Event = Depends(get_event), db: Session = Depends(get_db)
 ) -> EventStats:
-    since = date.today() - timedelta(days=days - 1)
+    last_day = date.today()
+    since = last_day - timedelta(days=days - 1)
     per_day = _per_day(db, event.id, since)
     totals = Counts(**{f: sum(getattr(d, f) for d in per_day) for f in Counts.model_fields})
     country, system, browser = (_breakdown(db, event.id, since, kind) for kind in BREAKDOWNS)
     return EventStats(
+        last_day=last_day,
         totals=totals,
         days=per_day,
         top_photos=_top_photos(db, event.id, since),

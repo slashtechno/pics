@@ -57,7 +57,10 @@ def dbmate(data_dir: Path, *args: str) -> str:
         "--no-dump-schema",
         *args,
     ]
-    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(f"dbmate {args[0]} failed on {db_path(data_dir)}: {result.stderr.strip()}")
+    return result.stdout
 
 
 def migrate(data_dir: Path) -> None:

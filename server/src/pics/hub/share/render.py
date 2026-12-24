@@ -13,7 +13,7 @@ from pics.hub.settings.effective import RuntimeOut
 from pics.hub.share import hidden
 from pics.hub.share.watermark import watermark
 
-REDUCED_EDGE = 2400  # long edge of every reduced copy: guest downloads and reduced exports (docs/storage.md)
+REDUCED_EDGE = 2400  # long edge of every reduced copy: guest downloads and reduced exports (docs/export.md)
 REDUCED_QUALITY, FULL_QUALITY = 85, 95
 MARK_WIDTH = 0.18  # watermark width as a share of the photo's width
 MARK_MARGIN = 0.02  # gap to the bottom-right corner, as a share of the photo's width

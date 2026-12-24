@@ -1,5 +1,5 @@
 """Which photo stands for an event: the owner's pick if guests may see it, else the newest photo they
-may see, else none. Rule and its other two enforcement points: AGENTS.md.
+may see, else none. See docs/security.md.
 """
 
 from collections.abc import Collection

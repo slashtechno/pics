@@ -1,11 +1,10 @@
 """Deleting an event gallery into the trash volume, and bringing it back."""
 
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from pics.hub.clock import utc_now
 from pics.hub.deps import get_db, get_file_ops, get_storage, get_sweeper
 from pics.hub.events.deps import event_photos, get_event
 from pics.hub.events.models import Event
@@ -58,7 +57,7 @@ def delete_event(
                     PhotoFile.state == FileState.trashed,
                     PhotoFile.photo_id.in_(select(Photo.id).where(Photo.event_id == event.id)),
                 )
-                .values(trashed_at=datetime.now())
+                .values(trashed_at=utc_now())
             )
             db.commit()
             # Fresh counts, not the snapshot: a concurrent upload could have flipped a pending file to present

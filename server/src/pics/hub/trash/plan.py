@@ -1,6 +1,7 @@
 """Turn cull decisions into file moves. Pure: no I/O, so it's easy to test and to show before acting."""
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -16,6 +17,11 @@ DROPS: dict[Decision, set[str]] = {
     Decision.keep_raw: {"jpeg"},
     Decision.reject: {"jpeg", "raw"},
 }
+
+
+def token_of(items: Iterable[str]) -> str:
+    """A short name for a set of things the owner was shown, sent back with the confirmation."""
+    return hashlib.sha256(",".join(sorted(items)).encode()).hexdigest()[:16]
 
 
 @dataclass
@@ -45,8 +51,7 @@ class Plan:
     @property
     def token(self) -> str:
         """Names exactly which files move which way, so a confirmation can't match a different plan with the same counts."""
-        moves = sorted(f"{m.file_id}{'>' if m.to_trash else '<'}" for m in self.moves)
-        return hashlib.sha256(",".join(moves).encode()).hexdigest()[:16]
+        return token_of(f"{m.file_id}{'>' if m.to_trash else '<'}" for m in self.moves)
 
     @property
     def restoring(self) -> list[int]:

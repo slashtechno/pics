@@ -96,7 +96,3 @@ def event_out(event: Event, db: Session, settings: HubSettings) -> EventOut:
         shared_count=shared,
         deleted=event.deleted,
     )
-
-
-class RestoredEventOut(EventOut):
-    errors: list[str]  # files that couldn't come back; if any, the gallery stays deleted so you can retry

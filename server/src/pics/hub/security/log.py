@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
 
+from pics.hub.clock import utc_now
 from pics.hub.db import Base
 
 log = logging.getLogger(__name__)
@@ -76,14 +77,14 @@ class SecurityLog:
 
     def prune(self) -> None:
         with self._sessions() as db:
-            db.execute(delete(SecurityEvent).where(SecurityEvent.at < datetime.now() - timedelta(days=RETENTION_DAYS)))
+            db.execute(delete(SecurityEvent).where(SecurityEvent.at < utc_now() - timedelta(days=RETENTION_DAYS)))
             db.commit()
 
     def _count(self, db: Session, kind: str, rule: Rule) -> int:
         # Every address together, on purpose: a guesser spread over many addresses is what the alert is for.
         # The per-address limit is the rate limiter's job (hub/ratelimit.py).
         return db.scalar(
-            select(func.count()).where(SecurityEvent.kind == kind, SecurityEvent.at >= datetime.now() - rule.window)
+            select(func.count()).where(SecurityEvent.kind == kind, SecurityEvent.at >= utc_now() - rule.window)
         )
 
     def _alert(self, kind: str, body: str) -> None:

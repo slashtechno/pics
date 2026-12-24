@@ -16,6 +16,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from pics.config import HubSettings
+from pics.hub.clock import utc_now
 from pics.hub.events.deps import event_photos
 from pics.hub.events.models import Event
 from pics.hub.photos.covers import clear_pick_of
@@ -25,10 +26,10 @@ from pics.hub.settings.effective import effective
 from pics.hub.stats.log import forget_photos
 from pics.hub.trash.ops import FileOps
 from pics.storage import Storage, StorageError, join
+from pics.storage.base import INCOMING
 
 log = logging.getLogger(__name__)
 CHECK_EVERY_S = 3600
-INCOMING = "_incoming"  # the folder the importer uploads through; a truncated upload is junk
 JUNK_AFTER = timedelta(days=1)  # a completed upload never waits in `_incoming` this long
 
 
@@ -63,10 +64,8 @@ def purge(
 
 
 def retire_purged_photos(db: Session, previews: Previews) -> int:
-    """A photo with no file left (every one purged, or the rows gone after an interrupted forget or a re-import) keeps nothing but its files' hashes (`PurgedFile`, so importing the same
-    files again still skips them): the photo, its faces, numbers, previews, counters and any cover pick go. It looks at
-    every photo, not just the ones this purge touched, so a crash between the per-file commits and here is finished
-    by the next purge. Returns how many photos went."""
+    """Delete every photo with no file left, keeping its hashes in `PurgedFile`. Looks at all photos, so a purge
+    that crashed is finished by the next one. Returns how many went. See docs/storage.md."""
     fully_purged = select(Photo.id).where(~exists().where(PhotoFile.photo_id == Photo.id, PhotoFile.state != FileState.deleted))
     # The hashes go in first, in one statement: it is a write, so SQLite takes the write lock here and holds it until the
     # commit. An import that brings a file back can't slip in between choosing the photos and deleting them.
@@ -87,7 +86,7 @@ def retire_purged_photos(db: Session, previews: Previews) -> int:
 
 
 def sweep_incoming(storage: Storage, now: datetime | None = None, older_than: timedelta = JUNK_AFTER) -> int:
-    """Move `_incoming` files older than `older_than` to the trash volume's `_incoming`. The service
+    """Move `_incoming` files older than `older_than` to the trash volume's `_incoming`. The pics
     account may not delete on the photos volume, so the move is the only way out; the files are junk
     (every finished upload is moved away within seconds), but moving is cheap and idempotent. A name
     collision on the destination (another sweep crashed mid-move) gets a numbered suffix."""
@@ -160,7 +159,7 @@ def _purge_pass(sessions: sessionmaker, storage: Storage, previews: Previews, se
     with sessions() as db:
         days = effective(db, settings).trash_days
         if days > 0:
-            _, errors = purge(db, storage, previews, trashed(db, datetime.now() - timedelta(days=days)))
+            _, errors = purge(db, storage, previews, trashed(db, utc_now() - timedelta(days=days)))
             _, junk_errors = purge_incoming_junk(storage, days=days)
             for error in errors + junk_errors:
                 log.warning("purge: %s", error)

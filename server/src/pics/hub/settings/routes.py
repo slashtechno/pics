@@ -17,9 +17,14 @@ from pics.hub.events.models import Event
 from pics.hub.settings.effective import RUNTIME_KEYS, RuntimeOut, effective
 from pics.hub.settings.models import RuntimeSettings
 from pics.hub.share import hidden
-from pics.hub.share.watermark import watermark
 
 router = APIRouter(tags=["settings"])
+
+
+def _check_artist(artist: str, db: Session) -> None:
+    """Refuse a name the hidden mark can't carry while an event marks its downloads with it."""
+    if db.scalar(select(Event.id).where(Event.hidden_mark).limit(1)):
+        hidden.payload_for(artist)
 
 
 @router.get("/settings")
@@ -31,24 +36,22 @@ def show_settings(db: Session = Depends(get_db), settings: HubSettings = Depends
 def change_settings(
     body: RuntimeOut, db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)
 ) -> RuntimeOut:
-    if db.scalar(select(Event.id).where(Event.hidden_mark).limit(1)):
-        hidden.payload_for(body.artist)  # an event marks its downloads with this name: it must still fit
+    _check_artist(body.artist, db)
     row = db.get(RuntimeSettings, 1) or RuntimeSettings(id=1)
     values = body.model_dump()
     for key in RUNTIME_KEYS:
         setattr(row, key, values[key])
     db.merge(row)
     db.commit()
-    watermark.cache_clear()  # the mark is cached per line set: clear it so a change shows up at once
     return effective(db, settings)
 
 
 @router.delete("/settings")
 def reset_settings(db: Session = Depends(get_db), settings: HubSettings = Depends(get_settings)) -> RuntimeOut:
     """Hand every setting back to the deploy-time config: the overrides are the row, so deleting it is the reset."""
+    _check_artist(settings.artist, db)
     row = db.get(RuntimeSettings, 1)
     if row:
         db.delete(row)
         db.commit()
-    watermark.cache_clear()
     return effective(db, settings)

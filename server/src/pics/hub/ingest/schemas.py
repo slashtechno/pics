@@ -84,7 +84,7 @@ class PhotoIn(Analysis):
 class RegisteredFile(BaseModel):
     id: int
     sha256: str
-    decision_reset: bool = False  # bringing this file back undid the photo's "keep only the other kind", so it is undecided again
+    decision_reset: bool = False  # the photo's decision would have dropped this file again, so it is undecided now
 
 
 class Registered(BaseModel):

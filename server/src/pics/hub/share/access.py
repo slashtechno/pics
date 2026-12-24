@@ -45,7 +45,7 @@ def public_event(db: Session, security: SecurityLog, ip: str, name: str) -> Even
 
 def _event_by_alias(name: str):
     """Alias lookup. The column is CSV, so it is wrapped in commas on both sides before matching:
-    whole names only, never substrings. Uniqueness is enforced on write (hub/events/routes.py)."""
+    whole names only, never substrings. Uniqueness is enforced on write (`set_links` in hub/events/links.py)."""
     return select(Event).where(func.instr("," + Event.aliases + ",", f",{name},") > 0)
 
 

@@ -25,6 +25,7 @@ def snapshot(data_dir: Path, dest: Path) -> None:
     partial.unlink(missing_ok=True)
     with closing(sqlite3.connect(db_path(data_dir))) as src, closing(sqlite3.connect(partial)) as out:
         src.backup(out)
+        out.execute("PRAGMA journal_mode = DELETE")  # in WAL mode, every later look leaves -wal and -shm files beside it
     if not is_sound(partial):
         partial.unlink(missing_ok=True)
         raise RuntimeError("the snapshot failed its integrity check, so it was not kept")

@@ -121,30 +121,15 @@
         "type": "object"
       },
       "Confirmed": {
+        "description": "What the owner saw and confirmed. If it changed since, refuse rather than surprise.",
         "properties": {
-          "restore_count": {
-            "default": 0,
-            "title": "Restore Count",
-            "type": "integer"
-          },
           "token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token"
-          },
-          "trash_count": {
-            "title": "Trash Count",
-            "type": "integer"
+            "title": "Token",
+            "type": "string"
           }
         },
         "required": [
-          "trash_count"
+          "token"
         ],
         "title": "Confirmed",
         "type": "object"
@@ -296,19 +281,6 @@
           "event_gone"
         ],
         "title": "DroppedPending",
-        "type": "object"
-      },
-      "EmptyIn": {
-        "properties": {
-          "file_count": {
-            "title": "File Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "file_count"
-        ],
-        "title": "EmptyIn",
         "type": "object"
       },
       "EventIn": {
@@ -668,6 +640,11 @@
             "title": "Days",
             "type": "array"
           },
+          "last_day": {
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
           "systems": {
             "items": {
               "$ref": "#/components/schemas/LabelCount"
@@ -687,6 +664,7 @@
           }
         },
         "required": [
+          "last_day",
           "totals",
           "days",
           "top_photos",
@@ -903,7 +881,7 @@
         "type": "object"
       },
       "Me": {
-        "description": "Who \"you\" are on this surface. `public_surface` is the guest app's tell: it has no login, so\nthe SPA sends /login and /import home instead of showing forms that can never work. `oidc` is\nwhether this app offers the Tinyauth button.",
+        "description": "Who \"you\" are on this surface. `public_surface` is the guest app's tell: it has no login, so\nthe SPA sends /login and /import home instead of showing forms that can never work. `oidc` is\nwhether this app offers the single sign-on button.",
         "properties": {
           "oidc": {
             "default": false,
@@ -1584,11 +1562,16 @@
               }
             ],
             "title": "Purge After"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
           }
         },
         "required": [
           "file_count",
           "bytes",
+          "token",
           "oldest_at",
           "grace_days",
           "purge_after"
@@ -2816,7 +2799,7 @@
     },
     "/api/ingest/photos/{photo_id}/files": {
       "post": {
-        "description": "Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).\nNo faces or analysis: the photo already has them. `reimport` brings back a file of this photo that was purged:\nits row is reused. If the photo had decided to keep only the other kind, it is undecided again, or the next\napply would send the file straight back to the trash (reported as `decision_reset`).",
+        "description": "Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).\nNo faces or analysis: the photo already has them. `reimport` brings back a file of this photo that was purged:\nits row is reused. If the photo's decision would drop that file, it is undecided again, or the next apply\nwould send the file straight back to the trash (reported as `decision_reset`).",
         "operationId": "add_files_api_ingest_photos__photo_id__files_post",
         "parameters": [
           {
@@ -3511,7 +3494,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmptyIn"
+                "$ref": "#/components/schemas/Confirmed"
               }
             }
           },

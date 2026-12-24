@@ -7,7 +7,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from pics.config import HubSettings
-from pics.hub.deps import get_db, get_settings, get_storage
+from pics.hub.deps import get_db, get_settings
 from pics.hub.events import pending
 from pics.hub.events.deps import get_event
 from pics.hub.events.links import set_links
@@ -39,7 +39,6 @@ def create_event(
     body: EventIn,
     db: Session = Depends(get_db),
     settings: HubSettings = Depends(get_settings),
-    storage=Depends(get_storage),
 ) -> EventOut:
     if body.folder:
         folder = body.folder

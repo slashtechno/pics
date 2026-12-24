@@ -20,13 +20,21 @@ def _names_taken(db: Session, exclude: Event) -> set[str]:
     return names - ({exclude.address} | exclude.alias_set())
 
 
+def _typed(name: str, own: set[str]) -> str:
+    """A name as the owner means it. One the event already answers to stays exactly as it is: a random address
+    mixes cases and may hold characters a typed name can't."""
+    name = name.strip()
+    return name if name in own else name.lower()
+
+
 def set_links(event: Event, db: Session, links: dict[str, str]) -> None:
     """Apply a typed `address` and/or `aliases`. One namespace: names the owner types must be
     link-shaped and free; every value the event answered to before keeps working, as an alias the owner
     can delete to revoke a link."""
-    typed_address = (links.get("address") or "").strip().lower()
-    typed_aliases = {a.strip().lower() for a in (links.get("aliases") or "").split(",") if a.strip()}
-    for name in ({typed_address} if typed_address else set()) | typed_aliases:
+    own = {event.address} | event.alias_set()
+    typed_address = _typed(links.get("address") or "", own)
+    typed_aliases = {_typed(a, own) for a in (links.get("aliases") or "").split(",") if a.strip()}
+    for name in ({typed_address} | typed_aliases) - own - {""}:
         if not SLUG.fullmatch(name):
             raise HTTPException(422, f"'{name}' isn't a valid link: lowercase letters, digits, dashes")
     address = typed_address or (new_address() if "address" in links else event.address)

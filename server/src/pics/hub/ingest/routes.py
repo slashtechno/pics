@@ -22,10 +22,11 @@ from pics.hub.ingest.schemas import (
     RegisteredFile,
     UploadedIn,
 )
-from pics.hub.photos.deps import get_live_photo
+from pics.hub.photos.deps import get_live_photo, require_live
 from pics.hub.photos.models import Decision, Face, FileState, Photo, PhotoFile, PhotoNumber, PurgedFile
 from pics.hub.photos.reconcile import PreviewSweeper
 from pics.hub.previews import Previews
+from pics.hub.trash.plan import DROPS
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
@@ -90,9 +91,7 @@ def register_photo(
     previews: Previews = Depends(get_previews),
 ) -> Registered:
     data = _parse_meta(PhotoIn, meta)
-    event = db.get(Event, data.event_id)
-    if not event or event.deleted or event.is_canary:
-        raise HTTPException(404, "No such event")
+    get_event(data.event_id, db)
     _refuse_duplicates(db, [f.sha256 for f in data.files], data.reimport)
     photo = Photo(
         event_id=data.event_id,
@@ -153,15 +152,15 @@ def replace_analysis(
 
 @router.post("/photos/{photo_id}/files")
 def add_files(
-    photo_id: int, files: list[FileIn], reimport: bool = False, db: Session = Depends(get_db)
+    files: list[FileIn],
+    reimport: bool = False,
+    photo: Photo = Depends(get_live_photo),
+    db: Session = Depends(get_db),
 ) -> list[RegisteredFile]:
     """Files a pair gained after its photo was registered (e.g. a JPEG added to the source folder later).
     No faces or analysis: the photo already has them. `reimport` brings back a file of this photo that was purged:
-    its row is reused. If the photo had decided to keep only the other kind, it is undecided again, or the next
-    apply would send the file straight back to the trash (reported as `decision_reset`)."""
-    photo = db.get(Photo, photo_id)
-    if not photo or photo.event.deleted or photo.event.is_canary:
-        raise HTTPException(404, "No such photo")
+    its row is reused. If the photo's decision would drop that file, it is undecided again, or the next apply
+    would send the file straight back to the trash (reported as `decision_reset`)."""
     for f in files:
         if photo.file(f.kind):
             raise HTTPException(409, f"This photo already has its {f.kind}")
@@ -176,8 +175,7 @@ def add_files(
             added.append(row)
         else:
             added.append(_file_row(f))
-    wanted = {Decision.keep_jpeg: "jpeg", Decision.keep_raw: "raw"}.get(photo.decision)
-    reset = wanted is not None and any(f.kind != wanted for f in files if f.sha256 in brought_back)
+    reset = any(f.kind in DROPS[photo.decision] for f in files if f.sha256 in brought_back)
     if reset:
         photo.decision = Decision.undecided
     photo.files += [row for row in added if row not in photo.files]
@@ -195,8 +193,9 @@ def mark_uploaded(
     file_id: int, body: UploadedIn, db: Session = Depends(get_db), sweeper: PreviewSweeper = Depends(get_sweeper)
 ) -> None:
     f = db.get(PhotoFile, file_id)
-    if not f or f.photo.event.deleted or f.photo.event.is_canary:
+    if not f:
         raise HTTPException(404, "No such file")  # e.g. its pending row was dropped while uploading
+    require_live(f.photo)
     if f.state == FileState.present and f.path == body.path:
         return  # the importer retries; the report already stands
     if f.state not in (FileState.pending, FileState.present):

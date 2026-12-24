@@ -158,6 +158,18 @@ def create_guest_app(owner_app: FastAPI) -> FastAPI:
     guest = _bare_app(f"{APP_NAME} hub (guests)", behind_tunnel=True)
     guest.state = owner_app.state
 
+    @guest.exception_handler(StorageError)
+    def storage_failed(_: Request, e: StorageError):
+        log.warning("storage: %s", e)
+        return JSONResponse(
+            {"detail": "The photos can't be reached right now. Try again in a few minutes."}, status_code=503
+        )
+
+    @guest.exception_handler(MarkError)
+    def mark_unsayable(_: Request, e: MarkError):
+        log.warning("a guest download failed: %s", e)
+        return JSONResponse({"detail": "This photo can't be downloaded right now."}, status_code=503)
+
     @guest.get("/api/auth/me", tags=["auth"])
     def guest_me() -> auth.Me:
         return auth.Me(owner=False, public_surface=True)

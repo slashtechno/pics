@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from pics.config import HubSettings
+from pics.hub.attachment import attachment
 from pics.hub.deps import get_db, get_settings, get_storage
 from pics.hub.events.deps import get_event
 from pics.hub.events.models import Event
@@ -150,14 +151,10 @@ def export(
         name, make = entries[0]
         name = PurePosixPath(name).name
         media = "image/jpeg" if name.endswith(".jpg") else "application/octet-stream"
-        return Response(make(), media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+        return Response(make(), media_type=media, headers=attachment(name))
     # Read the first file now: once the zip starts streaming, the status is sent and a failure can only cut it short.
     first_name, make_first = entries[0]
     first = [make_first()]
     entries[0] = (first_name, first.pop)  # pop: the bytes are freed once written, not held for the whole download
-    filename = re.sub(r"[^A-Za-z0-9._-]+", "-", event.name).strip("-") + ".zip"
-    return StreamingResponse(
-        _zip(entries),
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    filename = (re.sub(r"[^\w.-]+", "-", event.name).strip("-") or "photos") + ".zip"
+    return StreamingResponse(_zip(entries), media_type="application/zip", headers=attachment(filename))

@@ -81,7 +81,7 @@ class PhotoFile(Base):
     state: Mapped[FileState] = mapped_column(default=FileState.pending)
     path: Mapped[str | None]  # copyparty path while present
     trash_path: Mapped[str | None]  # copyparty path while trashed
-    trashed_at: Mapped[datetime | None]  # starts the purge countdown
+    trashed_at: Mapped[datetime | None]  # starts the purge countdown; UTC, see hub/clock.py
 
     photo: Mapped[Photo] = relationship(back_populates="files")
 

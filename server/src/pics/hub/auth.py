@@ -1,4 +1,4 @@
-"""Owner login: a password, or Tinyauth through OIDC. The browser gets a signed cookie; the importer
+"""Owner login: a password, or any OpenID Connect provider. The browser gets a signed cookie; the importer
 sends a bearer token.
 
 `require_owner` guards the owner router. The guest app (`create_guest_app` in hub/app.py) never
@@ -6,12 +6,16 @@ mounts that router, so what the internet can reach is decided by which app a por
 """
 
 import hmac
+import logging
+from typing import Literal
 
+import httpx
 from authlib.integrations.base_client import OAuthError
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+from joserfc.errors import JoseError
 from pydantic import BaseModel
 
 from pics.config import HubSettings
@@ -19,6 +23,7 @@ from pics.hub.deps import get_security_log, get_settings
 from pics.hub.security.guards import same_origin
 from pics.hub.security.log import SecurityLog
 
+log = logging.getLogger(__name__)
 COOKIE = "pics_session"
 SESSION_DAYS = 30
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -30,9 +35,14 @@ def _signer(settings: HubSettings) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(settings.secret_key, salt="owner-session")
 
 
+def _is_password(given: bytes, settings: HubSettings) -> bool:
+    """Compared as bytes: `compare_digest` raises on a str that isn't ASCII."""
+    return hmac.compare_digest(given, settings.password.encode())
+
+
 def _bearer_ok(request: Request, settings: HubSettings) -> bool:
     bearer = request.headers.get("authorization", "").removeprefix("Bearer ")
-    return bool(bearer) and hmac.compare_digest(bearer, settings.password)
+    return _is_password(bearer.encode("latin-1"), settings)  # latin-1 is how Starlette decoded the header
 
 
 def _session_value(settings: HubSettings, method: str) -> str:
@@ -76,10 +86,10 @@ def _record_login(request: Request, security: SecurityLog) -> None:
 
 
 def make_oauth(settings: HubSettings) -> OAuth:
-    """The OIDC client for Tinyauth. Discovery happens when the browser starts the login round trip."""
+    """The OIDC client. Discovery happens when the browser starts the login round trip."""
     oauth = OAuth()
     oauth.register(
-        name="tinyauth",
+        name="oidc",
         server_metadata_url=settings.oidc_issuer.rstrip("/") + "/.well-known/openid-configuration",
         client_id=settings.oidc_client_id,
         client_secret=settings.oidc_client_secret,
@@ -104,7 +114,7 @@ class LoginIn(BaseModel):
 class Me(BaseModel):
     """Who "you" are on this surface. `public_surface` is the guest app's tell: it has no login, so
     the SPA sends /login and /import home instead of showing forms that can never work. `oidc` is
-    whether this app offers the Tinyauth button."""
+    whether this app offers the single sign-on button."""
 
     owner: bool
     public_surface: bool = False
@@ -119,7 +129,7 @@ def login(
     settings: HubSettings = Depends(get_settings),
     security: SecurityLog = Depends(get_security_log),
 ) -> Me:
-    if not hmac.compare_digest(body.password, settings.password):
+    if not _is_password(body.password.encode(errors="surrogatepass"), settings):
         security.record("login_failed", request.state.client_ip)
         raise HTTPException(401, "Wrong password")
     _record_login(request, security)
@@ -128,19 +138,29 @@ def login(
 
 
 def _redirect_url(request: Request, settings: HubSettings) -> str:
-    """The callback Tinyauth sends the browser back to: the configured address, else the one this request came to.
-    Tinyauth refuses any address it was not given, so a forged Host or X-Forwarded-Proto only breaks the forger's own login."""
+    """The callback the provider sends the browser back to: the configured address, else the one this request came to.
+    The provider refuses any address it was not given, so a forged Host or X-Forwarded-Proto only breaks the forger's own login."""
     if settings.oidc_redirect_url:
         return settings.oidc_redirect_url
     scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
     return f"{scheme}://{request.headers['host']}/api/auth/oidc/callback"
 
 
+def _back_to_login(error: Literal["refused", "expired", "unavailable"], cause: Exception | None = None) -> RedirectResponse:
+    """The browser navigates to the OIDC routes itself, so a failure must land on a page. The login page words each `error`."""
+    if cause:
+        log.warning("OIDC sign-in failed: %r", cause)
+    return RedirectResponse(f"/login?error={error}", status_code=303)
+
+
 @public_router.get("/oidc/login")
 async def oidc_login(request: Request, settings: HubSettings = Depends(get_settings)):
     if not settings.oidc_enabled:
         raise HTTPException(404)
-    return await request.app.state.oauth.tinyauth.authorize_redirect(request, _redirect_url(request, settings))
+    try:
+        return await request.app.state.oauth.oidc.authorize_redirect(request, _redirect_url(request, settings))
+    except (httpx.HTTPError, ValueError) as e:  # ValueError: the issuer's address answers with something that isn't JSON
+        return _back_to_login("unavailable", e)
 
 
 @public_router.get("/oidc/callback")
@@ -152,14 +172,16 @@ async def oidc_callback(
     if not settings.oidc_enabled:
         raise HTTPException(404)
     try:
-        token = await request.app.state.oauth.tinyauth.authorize_access_token(request)
-    except OAuthError as e:  # a wrong or expired state, or the provider refusing: not a server fault
-        raise HTTPException(400, "Sign-in failed, start again") from e
+        token = await request.app.state.oauth.oidc.authorize_access_token(request)
+    except (OAuthError, JoseError) as e:  # a wrong or expired state or ID token, or the provider refusing
+        return _back_to_login("expired", e)
+    except (httpx.HTTPError, ValueError) as e:
+        return _back_to_login("unavailable", e)
     info = token.get("userinfo") or {}
-    # Only the Tinyauth user name counts: an email in HUB_OIDC_USERS is not a way in.
+    # Only the user name counts: an email in HUB_OIDC_USERS is not a way in.
     if info.get("preferred_username") not in settings.oidc_user_list:
         security.record("login_failed", request.state.client_ip)
-        raise HTTPException(403, "Not the owner")
+        return _back_to_login("refused")
     _record_login(request, security)
     response = RedirectResponse("/", status_code=303)
     _set_session(response, settings, "oidc")

@@ -5,13 +5,11 @@ Selfies are embedded in memory and discarded; only the search's IP and result co
 """
 
 import io
-import warnings
 from datetime import date
 from typing import Literal
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
@@ -20,7 +18,8 @@ from sqlalchemy.orm import Session
 
 from pics.analysis import faces as face_model
 from pics.analysis.preview import open_jpeg
-from pics.config import HubSettings
+from pics.config import HubSettings, models_dir
+from pics.hub.attachment import attachment
 from pics.hub.deps import get_db, get_previews, get_security_log, get_settings, get_stats, get_storage
 from pics.hub.events.models import Event
 from pics.hub.photos.models import Face, Photo, PhotoNumber
@@ -123,18 +122,16 @@ def gallery(
 
 def _open_selfie(data: bytes) -> Image.Image:
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            img = Image.open(io.BytesIO(data))
-            if img.width * img.height > MAX_SELFIE_PIXELS:
-                raise HTTPException(413, "That photo is too big. Try a smaller one.")
-            return ImageOps.exif_transpose(img).convert("RGB")
-    except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError):
+        img = Image.open(io.BytesIO(data))
+        if img.width * img.height > MAX_SELFIE_PIXELS:
+            raise HTTPException(413, "That photo is too big. Try a smaller one.")
+        return ImageOps.exif_transpose(img).convert("RGB")
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
         raise HTTPException(422, "That file isn't a photo we can read.") from None
 
 
 @router.post("/search/selfie")  # limited by hub/ratelimit.py
-async def search_selfie(
+def search_selfie(
     selfie: UploadFile,
     request: Request,
     event: Event = Depends(shared_event),
@@ -143,12 +140,12 @@ async def search_selfie(
     security: SecurityLog = Depends(get_security_log),
     stats: Stats = Depends(get_stats),
 ) -> SearchResult:
-    data = await selfie.read(MAX_SELFIE_BYTES + 1)
+    data = selfie.file.read(MAX_SELFIE_BYTES + 1)
     if len(data) > MAX_SELFIE_BYTES:
         raise HTTPException(413, "That photo is too big. Try a smaller one.")
     img = _open_selfie(data)
     img.thumbnail((1600, 1600))
-    me = face_model.largest(await run_in_threadpool(face_model.detect, img, settings.data_dir / "models"))
+    me = face_model.largest(face_model.detect(img, models_dir(settings.data_dir)))
     if not me:
         raise HTTPException(422, "No face found. Try a clear, front-on photo in good light.")
 
@@ -243,5 +240,5 @@ def photo_image(
     stats.record(event.id, variant, photo_id=photo.id)  # "view" or "download"; a grid loads every thumbnail, so those aren't counted
     if variant == "download":
         security.record("download", ip, f'event {event.id} "{event.name}", photo {photo.id} ({photo.stem})')
-        headers["Content-Disposition"] = f'attachment; filename="{photo.stem}.jpg"'
+        headers |= attachment(f"{photo.stem}.jpg")
     return Response(body, media_type="image/jpeg", headers=headers)

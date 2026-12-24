@@ -7,10 +7,10 @@ crash (file found at its destination, source gone) is adopted instead of retried
 """
 
 from collections.abc import Callable
-from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from pics.hub.clock import utc_now
 from pics.hub.photos.models import FileState, PhotoFile
 from pics.hub.trash.plan import Move
 from pics.storage import Storage, StorageError
@@ -49,7 +49,7 @@ def _move_one(move: Move, db: Session, storage: Storage) -> str | None:
             return f"{move.name}: {e}"
     f = db.get(PhotoFile, move.file_id)
     if move.to_trash:
-        f.state, f.trash_path, f.trashed_at = FileState.trashed, move.dest, datetime.now()
+        f.state, f.trash_path, f.trashed_at = FileState.trashed, move.dest, utc_now()
     else:
         f.state, f.trash_path, f.trashed_at = FileState.present, None, None
     db.commit()
