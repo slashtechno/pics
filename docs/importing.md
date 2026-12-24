@@ -50,4 +50,4 @@ Both run where the importer runs, and need its settings. `<event>` is an id or a
 
 ## Models
 
-insightface downloads `buffalo_l` on first use. Its license is non-commercial ([README](../README.md#face-model-license)); selling photos through pics would need a different face model. RapidOCR's models ship inside its package.
+insightface downloads `buffalo_l` on first use. Its license is non-commercial ([README](../README.md#license)); selling photos through pics would need a different face model. RapidOCR's models ship inside its package.
